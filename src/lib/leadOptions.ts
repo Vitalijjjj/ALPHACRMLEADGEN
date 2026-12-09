@@ -142,6 +142,17 @@ export const LEAD_SERVICES = [
   "Індив Інтернет магазин",
 ];
 
+// «Де побачили» — where the client says they saw us (stored in Lead.heardFrom).
+export const HEARD_FROM = ["Пошук Google", "YouTube", "Instagram", "TikTok", "Порадили знайомі", "Інше"];
+export const HEARD_FROM_ACCENT: Record<string, string> = {
+  "Пошук Google": "#4285F4",
+  YouTube: "#FF4D4D",
+  Instagram: "#E4405F",
+  TikTok: "#25F4EE",
+  "Порадили знайомі": "#4ade80",
+  "Інше": "#a1a1aa",
+};
+
 // Channel where the conversation with the client happens (stored in Lead.messenger).
 export const COMMUNICATION_CHANNELS = ["WhatsApp", "Telegram", "Viber"];
 

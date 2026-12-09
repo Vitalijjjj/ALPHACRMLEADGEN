@@ -357,7 +357,7 @@ function AccountsEditor({ fin, save, onClose }: { fin: FinanceSettings; save: (f
         <ListEdit label="Власники (отримують дивіденди)" items={draft.owners} onChange={(owners) => setDraft((d) => ({ ...d, owners }))} placeholder="Ім'я власника" />
         <ListEdit label="Категорії витрат бізнесу" items={draft.categories} onChange={(categories) => setDraft((d) => ({ ...d, categories }))} placeholder="Нова категорія" />
         <ListEdit label="Підрядники (список «Кому»)" items={draft.contractors} onChange={(contractors) => setDraft((d) => ({ ...d, contractors }))} placeholder="Ім'я підрядника" />
-        <ListEdit label="Рекламні майданчики" items={draft.adPlatforms} onChange={(adPlatforms) => setDraft((d) => ({ ...d, adPlatforms }))} placeholder="Meta, Google…" />
+        <ListEdit label="Рекламні майданчики" items={draft.adPlatforms} onChange={(adPlatforms) => setDraft((d) => ({ ...d, adPlatforms }))} placeholder="Facebook Ads, Google Ads…" />
         <label className="flex items-center gap-2 text-[var(--text-muted)]">
           Місяць починається з числа
           <input value={draft.monthStartDay} inputMode="numeric" onChange={(e) => setDraft((d) => ({ ...d, monthStartDay: Number(e.target.value) || 10 }))} className={`${input} w-16 tabular-nums`} />

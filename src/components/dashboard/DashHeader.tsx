@@ -1,15 +1,17 @@
 "use client";
 
-import { BarChart3, Briefcase, Handshake, LayoutGrid, Megaphone, PiggyBank, Table2, Trophy, Smartphone } from "lucide-react";
+import { BarChart3, Globe, Briefcase, Handshake, LayoutGrid, Megaphone, PiggyBank, SearchCheck, Table2, Trophy, Smartphone } from "lucide-react";
 import type { PageKey } from "@/lib/access";
 
-export type DashTab = "overview" | "leads" | "sales" | "ads" | "projects" | "finance" | "pnl" | "story" | "partners";
+export type DashTab = "overview" | "leads" | "sales" | "ads" | "seo" | "site" | "projects" | "finance" | "pnl" | "story" | "partners";
 // «Дашборд» group of the sidebar: every report of the company in one place.
 export const DASH_TABS: { key: DashTab; label: string; href: string; icon: typeof LayoutGrid; page: PageKey }[] = [
   { key: "overview", label: "Огляд", href: "/", icon: LayoutGrid, page: "dash_overview" },
   { key: "leads", label: "Ліди і конверсії", href: "/conversions", icon: BarChart3, page: "dash_leads" },
   { key: "sales", label: "Продажі", href: "/sales", icon: Trophy, page: "dash_sales" },
   { key: "ads", label: "Реклама", href: "/ads", icon: Megaphone, page: "ads" },
+  { key: "seo", label: "SEO", href: "/seo", icon: SearchCheck, page: "dash_seo" },
+  { key: "site", label: "Сайт", href: "/site", icon: Globe, page: "dash_site" },
   { key: "projects", label: "Проєкти", href: "/pnl/project-stats", icon: Briefcase, page: "dash_projects" },
   { key: "finance", label: "Фінанси", href: "/pnl/overview", icon: PiggyBank, page: "dash_finance" },
   { key: "pnl", label: "P&L", href: "/pnl", icon: Table2, page: "dash_pnl" },

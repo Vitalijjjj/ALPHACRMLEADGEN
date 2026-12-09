@@ -12,7 +12,7 @@ import {
 } from "@/lib/taskAutomation";
 import {
   PAGE_GROUPS, FUNNEL_ACTIONS, NO_PERM, FULL_PERM, normPerm, newRoleId, NOTIFY, DEFAULT_NOTIFY,
-  type Role, type FunnelPerm, type AccessSettings,
+  type Role, type FunnelPerm, type AccessSettings, type PageKey,
 } from "@/lib/access";
 import { useAccess } from "@/lib/useAccess";
 import SourceRename from "@/components/leads/SourceRename";
@@ -1329,6 +1329,42 @@ function AccessEditor({ draft, saved, onChange }: { draft: CrmSettings; saved: C
   );
 }
 
+// «Вкладки меню»: сховати вкладки, якими не користуєшся (для всіх, і для власника). Сторінка не видаляється — лише зникає з меню.
+function HiddenPagesEditor({ hidden, onChange }: { hidden: PageKey[]; onChange: (next: PageKey[]) => void }) {
+  const toggle = (k: PageKey) => onChange(hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k]);
+  return (
+    <section className={`${card} p-3 sm:p-4 space-y-3`}>
+      <div>
+        <h2 className="text-sm font-semibold text-[var(--text)]">Вкладки меню</h2>
+        <p className="text-xs text-[var(--text-muted)] mt-1">Зніми галочку — вкладка зникне з меню для всіх. Дані не видаляються, повернути можна будь-коли.</p>
+      </div>
+      {PAGE_GROUPS.map((g) => {
+        const pages = g.pages.filter((p) => p.key !== "settings");
+        if (!pages.length) return null;
+        return (
+          <div key={g.label} className="space-y-1.5">
+            <div className="text-[11px] uppercase tracking-wider text-[var(--text-dim)]">{g.label}</div>
+            <div className="flex flex-wrap gap-1.5">
+              {pages.map((p) => {
+                const on = !hidden.includes(p.key);
+                return (
+                  <button key={p.key} onClick={() => toggle(p.key)} aria-pressed={on}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border cursor-pointer transition-colors ${on ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--text)]" : "border-[var(--border)] text-[var(--text-dim)] line-through"}`}>
+                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${on ? "bg-[var(--accent)] border-[var(--accent)]" : "border-[var(--border)]"}`}>
+                      {on && <Check size={10} strokeWidth={3} className="text-black" />}
+                    </span>
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const qc = useQueryClient();
   const { settings, loaded, save, saving } = useCrmSettings();
@@ -1564,7 +1600,12 @@ export default function SettingsPage() {
 
       {tab === "fields" && <FieldsEditor funnel={funnel} onChange={updateFunnel} />}
 
-      {tab === "access" && me?.owner && <AccessEditor draft={draft} saved={settings} onChange={(access) => setDraft((d) => d && { ...d, access })} />}
+      {tab === "access" && me?.owner && (
+        <div className="space-y-4">
+          <HiddenPagesEditor hidden={draft.hiddenPages} onChange={(hiddenPages) => setDraft((d) => d && { ...d, hiddenPages })} />
+          <AccessEditor draft={draft} saved={settings} onChange={(access) => setDraft((d) => d && { ...d, access })} />
+        </div>
+      )}
 
       {tab === "tasks" && <TasksEditor draft={draft} funnel={funnel} onChange={(tasks) => setDraft((d) => d && { ...d, tasks })} />}
 

@@ -60,6 +60,7 @@ interface Lead {
   pushAt: string | null;
   pushComment: string | null;
   messenger: string | null;
+  heardFrom?: string | null;
   sourceDetail: string | null;
   calendarAt: string | null;
   calendarStatus: string | null;
@@ -271,16 +272,24 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
     return () => clearTimeout(t);
   }, [fetchLeads]);
 
+  const [focusTask, setFocusTask] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+
   // Глобальний пошук з хедера: /leads?q=... підставляє пошук, /leads?open=<id> відкриває ліда.
   // Параметри одразу знімаються з URL, щоб повторний перехід спрацював знову.
   useEffect(() => {
     const q = searchParams.get("q");
     const open = searchParams.get("open");
     const v = searchParams.get("view");
+    // ?task=<id> — відкрито із задачі: картка ліда стартує на «Справах» з цією задачею; ?from=tasks — закриття веде назад
+    const task = searchParams.get("task");
+    const from = searchParams.get("from");
     if (q) setSearch(q);
     if (open) setOpenLead(open);
     if (v === "kanban" || v === "list") setView(v);
-    if (q || open || v) router.replace(pathname, { scroll: false });
+    if (task) setFocusTask(task);
+    if (from === "tasks") setReturnTo("/tasks");
+    if (q || open || v || task || from) router.replace(pathname, { scroll: false });
   }, [searchParams, router, pathname]);
 
   // /leads/5 → open lead #5 (or say it was deleted)
@@ -307,6 +316,8 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   }, [syncUrl]);
   function closeLead() {
     setOpenLead(null);
+    setFocusTask(null);
+    if (returnTo) { setReturnTo(null); router.push(returnTo); return; }
     if (syncUrl && window.location.pathname !== "/leads") window.history.replaceState(null, "", "/leads");
   }
 
@@ -703,6 +714,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
               pushAt: editLead.pushAt ? toWarsawInput(editLead.pushAt) : "",
               pushComment: editLead.pushComment ?? "",
               messenger: editLead.messenger ?? "",
+              heardFrom: editLead.heardFrom ?? "",
               createdAt: editLead.createdAt?.slice(0, 10) ?? "",
             }}
           />
@@ -715,8 +727,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           leadId={openLead}
           onClose={closeLead}
           onUpdate={fetchLeads}
-          onOpenLead={setOpenLead}
+          onOpenLead={(id) => { setFocusTask(null); setReturnTo(null); setOpenLead(id); }}
           onLoaded={leadLoaded}
+          focusTaskId={focusTask ?? undefined}
         />
       )}
 

@@ -6,7 +6,7 @@ import { uk } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, Plus, X, Check } from "lucide-react";
 import { PRIORITY_META } from "@/lib/taskAutomation";
 import { leadDisplayName } from "@/lib/leadOptions";
-import { bucketOf, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
 
 const PER_DAY = 5;
 const WD = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
@@ -66,7 +66,7 @@ export default function TasksCalendar({
       {/* phone: the 7-column grid is unreadable — a day-by-day agenda of the month instead */}
       <div className="md:hidden">
         <MiniMonth days={days} month={month} today={today} count={(d) => dayTasks(d).filter((t) => t.status !== "DONE").length}
-          overdue={(d) => dayTasks(d).some((t) => t.status !== "DONE" && bucketOf(t.deadline) === "overdue")}
+          overdue={(d) => dayTasks(d).some((t) => t.status !== "DONE" && taskBucket(t) === "overdue")}
           onPick={(d) => document.getElementById(`agenda-${format(d, "yyyy-MM-dd")}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />
         {(() => {
           const inMonthDays = days.filter((d) => isSameMonth(d, month) && (dayTasks(d).length || isSameDay(d, today)));
@@ -85,7 +85,7 @@ export default function TasksCalendar({
                 <div className="pb-2">
                   {list.map((t) => {
                     const done = t.status === "DONE";
-                    const overdue = !done && bucketOf(t.deadline) === "overdue";
+                    const overdue = !done && taskBucket(t) === "overdue";
                     const color = done ? "#22c55e" : overdue ? "#ef4444" : (PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM).color;
                     return (
                       <div key={t.id} className="flex items-center gap-1 pr-3">
@@ -124,7 +124,7 @@ export default function TasksCalendar({
               const isToday = isSameDay(d, today);
               const other = !isSameMonth(d, month);
               const weekend = i % 7 >= 5;
-              const overdue = list.filter((t) => t.status !== "DONE" && bucketOf(t.deadline) === "overdue").length;
+              const overdue = list.filter((t) => t.status !== "DONE" && taskBucket(t) === "overdue").length;
               return (
                 <div
                   key={d.toISOString()}
@@ -215,7 +215,7 @@ function MiniMonth({ days, month, today, count, overdue, onPick }: { days: Date[
 
 function Chip({ t, onOpen }: { t: TaskItem; onOpen: (t: TaskItem) => void }) {
   const done = t.status === "DONE";
-  const overdue = !done && bucketOf(t.deadline) === "overdue";
+  const overdue = !done && taskBucket(t) === "overdue";
   const color = done ? "#22c55e" : overdue ? "#ef4444" : (PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM).color;
   return (
     <button

@@ -2,10 +2,11 @@ import { addDays, endOfWeek, isSameDay, startOfDay, startOfWeek } from "date-fns
 import type { TaskItem } from "@/components/tasks/taskUtils";
 
 // Columns of the «Терміни» board (like Bitrix): by deadline, done ones on the right.
-export type DueCol = "overdue" | "today" | "week" | "next" | "later" | "none" | "done";
+export type DueCol = "overdue" | "quiet" | "today" | "week" | "next" | "later" | "none" | "done";
 
 export const DUE_COLS: { key: DueCol; label: string; color: string; hint?: string }[] = [
   { key: "overdue", label: "Прострочені", color: "#ef4444" },
+  { key: "quiet", label: "НДЗ — коли буде час", color: "#64748b", hint: "Ліди на НДЗ / «Не відповідає»: не рахуються простроченими" },
   { key: "today", label: "На сьогодні", color: "#C98C0A" },
   { key: "week", label: "На цьому тижні", color: "#38bdf8" },
   { key: "next", label: "На наступному тижні", color: "#818cf8" },
@@ -20,7 +21,7 @@ export function dueCol(t: TaskItem, now = new Date()): DueCol {
   if (t.status === "DONE") return "done";
   if (!t.deadline) return "none";
   const d = new Date(t.deadline);
-  if (d < now) return "overdue";
+  if (d < now) return t.quiet ? "quiet" : "overdue";
   if (isSameDay(d, now)) return "today";
   if (d <= endOfWeek(now, WEEK)) return "week";
   if (d <= endOfWeek(addDays(now, 7), WEEK)) return "next";

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { BELL_KEY } from "@/components/tasks/useTaskActions";
-import { bucketOf, fmtDue, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, fmtDue, type TaskItem } from "@/components/tasks/taskUtils";
 
 export interface LeadTasks { count: number; overdue: number; next: TaskItem }
 
@@ -22,7 +22,7 @@ export function useOpenTasksByLead(): Map<string, LeadTasks> {
   for (const t of q.data ?? []) {
     const id = t.lead?.id;
     if (!id) continue;
-    const late = bucketOf(t.deadline) === "overdue" ? 1 : 0;
+    const late = taskBucket(t) === "overdue" ? 1 : 0;
     const cur = map.get(id);
     // tasks come sorted by deadline → the first one is the nearest
     if (!cur) map.set(id, { count: 1, overdue: late, next: t });

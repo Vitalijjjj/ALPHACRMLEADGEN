@@ -10,7 +10,7 @@ import { FieldLabel, FormFooter, PeoplePicker, Segmented, TemplateCards, fieldCl
 import { useCrmSettings } from "@/lib/useCrmSettings";
 import { useAccess } from "@/lib/useAccess";
 import { TASK_PRIORITIES, type TaskPriority } from "@/lib/taskAutomation";
-import { localDate } from "@/components/tasks/taskUtils";
+import { localDate, type TaskItem } from "@/components/tasks/taskUtils";
 
 export interface NewTask {
   title: string;
@@ -60,11 +60,12 @@ export function useMyAssignee(): string {
 }
 
 // «Нова справа»: template → what → when (day tiles + hours) → priority → who (+ Telegram reminder)
-export default function TaskModal({ open, onClose, onCreate, title: heading = "Нова справа", initialDeadline, subtitle }: {
+export default function TaskModal({ open, onClose, onCreate, title: headingProp, initialDeadline, subtitle, task }: {
   open: boolean;
   onClose: () => void;
   onCreate: (t: NewTask) => Promise<void | boolean>;
   title?: string;
+  task?: TaskItem | null;   // editing an existing task: the form opens filled in, the button saves
   initialDeadline?: string; // yyyy-MM-ddTHH:mm
   subtitle?: string;        // «Угода #123 · Іван» — for whom
 }) {
@@ -84,10 +85,31 @@ export default function TaskModal({ open, onClose, onCreate, title: heading = "�
   const [assignee, setAssignee] = useState("");
   const [remind, setRemind] = useState("none");
   const [busy, setBusy] = useState(false);
+  const heading = headingProp ?? (task ? "Редагувати справу" : "Нова справа");
 
   useEffect(() => {
     if (!open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reset the form on open */
+    if (task) {
+      const tp = TEMPLATES.find((x) => x.key && x.title === task.title);
+      setTpl(tp?.key ?? "");
+      setTitle(task.title);
+      setPriority((task.priority as TaskPriority) || "MEDIUM");
+      setDescription(task.description ?? "");
+      if (task.deadline) {
+        const at = new Date(task.deadline);
+        setDate(localDate(at));
+        setTime(`${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`);
+        const min = task.remindAt ? Math.round((at.getTime() - new Date(task.remindAt).getTime()) / 60_000) : null;
+        setRemind(REMIND.find((r) => r.min != null && r.min === min)?.key ?? "none");
+      } else {
+        setDate("");
+        setTime("13:00");
+        setRemind("none");
+      }
+      setAssignee(task.assignee ?? "");
+      return;
+    }
     const [d, t] = (initialDeadline ?? "").split("T");
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
     setTpl(TEMPLATES[0].key);
@@ -103,7 +125,7 @@ export default function TaskModal({ open, onClose, onCreate, title: heading = "�
   }, [open]);
   // the access info may arrive after the form opened
   // eslint-disable-next-line react-hooks/set-state-in-effect -- follow the default until changed
-  useEffect(() => { if (open && !assignee && me) setAssignee(me); }, [open, me, assignee]);
+  useEffect(() => { if (open && !task && !assignee && me) setAssignee(me); }, [open, task, me, assignee]);
 
   const days = useMemo(() => {
     const out: { date: string; label: string; sub: string; weekend: boolean }[] = [];
@@ -225,7 +247,9 @@ export default function TaskModal({ open, onClose, onCreate, title: heading = "�
         </div>
 
         <FormFooter onCancel={onClose} busy={busy} color={tplMeta.color}>
-          {busy ? "Створюю…" : <>Створити справу{assignee ? ` · ${assignee}` : ""}</>}
+          {task
+            ? (busy ? "Зберігаю…" : "Зберегти зміни")
+            : (busy ? "Створюю…" : <>Створити справу{assignee ? ` · ${assignee}` : ""}</>)}
         </FormFooter>
       </form>
     </Modal>

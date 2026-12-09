@@ -41,6 +41,7 @@ model Lead {
   pushComment      String?
   pushStage        String?
   messenger        String?
+  heardFrom        String? // «Де побачили» (сказав клієнт)
   calendarAt       DateTime?
   calendarStatus   String?
   funnelId         String?    // воронка (null = перша воронка з налаштувань)
@@ -338,4 +339,255 @@ model CaseLink {
   niche     String?
   geo       String?
   createdAt DateTime @default(now())
+}
+
+// ── SEO / Google Search Console (вкладка «Дашборд → SEO»). Один сайт — alphadigitalua.com.
+// Таблиці створюються ліниво в src/lib/seoSchema.ts (деплой не запускає міграції).
+
+// Ресурс Search Console, з якого тягнемо дані, і стан завантаження
+model GscProperty {
+  id          String    @id @default(cuid())
+  property    String    @unique // sc-domain:alphadigitalua.com або https://www.alphadigitalua.com/
+  permission  String
+  cursor      DateTime? @db.Date // наступний день історії, який ще не завантажено
+  historyDone Boolean   @default(false)
+  lastSyncAt  DateTime?
+  lastError   String?
+  lastErrorAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// День × країна × пристрій (підсумки сайту)
+model GscDaily {
+  date        DateTime @db.Date
+  country     String // ISO-3 малими («ukr»)
+  device      String // DESKTOP | MOBILE | TABLET
+  clicks      Int
+  impressions Int
+  position    Float
+
+  @@id([date, country, device])
+}
+
+// День × запит × країна × пристрій
+model GscQueryDay {
+  date        DateTime @db.Date
+  query       String
+  country     String
+  device      String
+  clicks      Int
+  impressions Int
+  position    Float
+
+  @@id([date, query, country, device])
+  @@index([query])
+}
+
+// День × сторінка
+model GscPageDay {
+  date        DateTime @db.Date
+  page        String
+  clicks      Int
+  impressions Int
+  position    Float
+
+  @@id([date, page])
+}
+
+// «Ключові запити»: групи послуг (SERVICE) і брендові (BRAND)
+model SeoKeyGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  kind      String   @default("SERVICE")
+  page      String? // сторінка сайту, яку просуваємо під групу
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  keys      SeoKey[]
+}
+
+model SeoKey {
+  id        String      @id @default(cuid())
+  groupId   String
+  group     SeoKeyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  query     String // малими, пробіли стиснуто (як у Search Console)
+  main      Boolean     @default(false) // головний ключ сайту — у картці зверху
+  sortOrder Int         @default(0)
+  hidden    Boolean     @default(false) // прибраний ключ не видаляється, а ховається
+
+  @@unique([groupId, query])
+}
+
+// Ручні позиції: запит, за яким стежимо
+model SeoQuery {
+  id        String        @id @default(cuid())
+  query     String        @unique
+  page      String?
+  note      String?
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  positions SeoPosition[]
+}
+
+// Позиція на дату; порожня = «поза топом». Одна на запит на день (повторне внесення перезаписує)
+model SeoPosition {
+  id        String   @id @default(cuid())
+  queryId   String
+  seoQuery  SeoQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  position  Int?
+  createdAt DateTime @default(now())
+
+  @@unique([queryId, date])
+}
+
+// ── Сайт / Google Analytics 4 (вкладка «Дашборд → Сайт»). Один ресурс — GA4_PROPERTY_ID.
+// Таблиці створюються ліниво в src/lib/siteSchema.ts (деплой не запускає міграції).
+
+// Стан завантаження ресурсу GA4
+model Ga4State {
+  id          String    @id // = GA4_PROPERTY_ID
+  cursor      DateTime? @db.Date // найраніший уже завантажений день історії
+  historyDone Boolean   @default(false)
+  customDims  String[]  // зареєстровані custom dimensions (customEvent:form, …), які знайшла остання синхронізація
+  lastSyncAt  DateTime?
+  lastError   String?
+  lastErrorAt DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+// Підсумки сайту за день (без розрізів — точно як runReport без dimensions)
+model Ga4Daily {
+  date            DateTime @id @db.Date
+  sessions        Int
+  users           Int
+  newUsers        Int
+  engagedSessions Int
+  durationSec     Float // сума тривалості сесій (середня × сесії)
+  leads           Int   // події success_send_form
+}
+
+// Підсумки за цілий період (чипи 7/28 днів/3/6/12 міс і попередні до них) — GA4 рахує сесії й унікальних
+// користувачів за період інакше, ніж сума днів, тож для цих періодів картки беруть число звідси
+model Ga4Period {
+  from            DateTime @db.Date
+  to              DateTime @db.Date
+  sessions        Int
+  users           Int
+  newUsers        Int
+  engagedSessions Int
+  durationSec     Float
+
+  @@id([from, to])
+}
+
+// День × розріз: dim = channel | source | landing | device
+model Ga4SliceDay {
+  date            DateTime @db.Date
+  dim             String
+  value           String
+  sessions        Int
+  users           Int
+  newUsers        Int
+  engagedSessions Int
+  durationSec     Float
+  leads           Int
+
+  @@id([date, dim, value])
+}
+
+// День × подія (усі eventName — нові з'являються самі)
+model Ga4EventDay {
+  date      DateTime @db.Date
+  eventName String
+  count     Int
+  users     Int
+
+  @@id([date, eventName])
+}
+
+// Заявки success_send_form: день × form × сторінка × source × service × channel (порожньо — параметр не зареєстровано в GA4)
+model Ga4FormDay {
+  date    DateTime @db.Date
+  form    String
+  page    String
+  source  String
+  service String
+  channel String
+  count   Int
+
+  @@id([date, form, page, source, service, channel])
+}
+
+// ── Сайт / Microsoft Clarity (блок «Поведінка (Clarity)» у вкладці «Сайт»). API віддає лише 1–3 останні дні
+// і дозволяє 10 запитів на добу на проєкт → CRM робить 1 запит на добу й копить історію сама.
+// Таблиці створюються ліниво в src/lib/siteSchema.ts.
+
+// Лічильник запитів: один рядок = один запит до Clarity за київську добу (PK = день → більше 1 на добу неможливо)
+model ClarityFetch {
+  day     DateTime  @id @db.Date // київський день запиту
+  at      DateTime  @default(now())
+  ok      Boolean   @default(false)
+  status  Int?      // HTTP-статус відповіді Clarity
+  error   String?
+  rows    Int       @default(0)
+  dataDay DateTime? @db.Date // під яким днем збережено дані (середина вікна «останні 24 год»)
+  raw     Json?     // відповідь API як є (для перерахунку без нового запиту)
+}
+
+// Поведінка: день × сторінка (без ?query) × пристрій. Час і доскрол — середні на сесію
+model ClarityDay {
+  date             DateTime @db.Date
+  url              String
+  device           String
+  sessions         Int
+  botSessions      Int
+  users            Int
+  scrollDepth      Float? // середня глибина скролу, %
+  totalTimeSec     Float?
+  activeTimeSec    Float? // час залученості (активний)
+  deadClicks       Int
+  rageClicks       Int
+  quickbacks       Int
+  excessiveScrolls Int
+  scriptErrors     Int
+  errorClicks      Int
+  extra            Json? // % сесій із кожним сигналом та інші числа, які повертає API
+
+  @@id([date, url, device])
+}
+
+// ── Реклама / Facebook Ads з Google-таблиці (ADS_SHEET_ID, аркуш «FB → CRM»; формат — docs/ads-feed.md).
+// День × оголошення. Повторний імпорт тих самих date + ad_id перезаписує рядок. Створюється ліниво в src/lib/adsSchema.ts.
+model AdDaily {
+  date         DateTime @db.Date // день (YYYY-MM-DD, як у рекламному кабінеті)
+  adId         String
+  campaignId   String
+  campaignName String   @default("")
+  adsetId      String   @default("")
+  adsetName    String   @default("")
+  adName       String   @default("")
+  spend        Float    // у валюті кабінету
+  currency     String   // UAH | USD | EUR
+  rate         Float    @default(1) // курс НБУ до гривні на дату
+  spendUah     Float
+  impressions  Int      @default(0)
+  reach        Int      @default(0)
+  clicks       Int      @default(0)
+  leads        Int      @default(0) // ліди за Facebook
+  importedAt   DateTime @default(now())
+
+  @@id([date, adId])
+  @@index([campaignId])
+}
+
+// «CRM → Facebook»: які події вже вивантажено в Google-таблицю (кожна подія ліда пишеться один раз)
+model AdsExport {
+  leadId     String   // Lead.id (без FK: лід можуть видалити, запис лишається)
+  event      String   // lead | qualified | sale | lost_not_target
+  eventTime  DateTime
+  exportedAt DateTime @default(now())
+
+  @@id([leadId, event])
+  @@index([exportedAt])
 }

@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
       ] }] },
       select: {
         id: true, number: true, name: true, projectName: true, amount: true, currency: true,
-        createdAt: true, closedAt: true, status: true, closeReason: true, funnelId: true, source: true, sourceDetail: true,
+        createdAt: true, closedAt: true, status: true, closeReason: true, funnelId: true, source: true, sourceDetail: true, heardFrom: true,
         activities: { where: { type: "STATUS_CHANGE" }, select: { content: true, createdAt: true } },
       },
     }),
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
     const d = (x: Date | null) => (x ? ymd(x) : null);
     return {
       d: ymd(l.createdAt), c: l.closedAt ? ymd(l.closedAt) : null, inR: l.createdAt >= from && l.createdAt < to,
-      src, ad: !!type, camp, st: m.stageId, k: m.kind === "win" ? "w" : m.kind === "loss" ? "l" : "a",
+      src, ad: !!type, camp, hf: l.heardFrom ?? null, st: m.stageId, k: m.kind === "win" ? "w" : m.kind === "loss" ? "l" : "a",
       r: m.kind === "loss" ? (l.closeReason ?? (l.status !== "LOST" ? l.status : null)) : null,
       tD: d(m.tAt), qD: d(m.qAt), pD: d(m.pAt), wD: d(m.wAt),
       id: l.id, n: l.number, name: l.projectName || l.name, eur: toEur(l.amount, l.currency, fx),

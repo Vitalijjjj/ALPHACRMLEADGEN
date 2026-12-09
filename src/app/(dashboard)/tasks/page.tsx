@@ -4,13 +4,13 @@ import { useState, useEffect, useCallback } from "react";
 import { startOfMonth, subMonths } from "date-fns";
 import { CalendarDays, Columns3, List, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import TaskModal, { type NewTask } from "@/components/tasks/TaskModal";
-import LeadDrawer from "@/components/leads/LeadDrawer";
 import TasksTable from "@/components/tasks/TasksTable";
 import TasksBoard from "@/components/tasks/TasksBoard";
 import TasksCalendar from "@/components/tasks/TasksCalendar";
 import { useTaskActions, BELL_KEY } from "@/components/tasks/useTaskActions";
-import { bucketOf, sortDone, sortOpen, localDate, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, sortDone, sortOpen, localDate, type TaskItem } from "@/components/tasks/taskUtils";
 import { inMonth } from "@/components/tasks/taskViews";
 import { leadDisplayName } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -41,12 +41,12 @@ function save(key: string, v: unknown) {
 // Tasks: «Список» / «Терміни» (board by deadline) / «Календар» + the extended search (who, status, period, type, deadline, funnel).
 export default function TasksPage() {
   const qc = useQueryClient();
+  const router = useRouter();
   const { settings } = useCrmSettings();
   const { access } = useAccess();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [create, setCreate] = useState<{ deadline?: string } | null>(null);
-  const [openLeadId, setOpenLeadId] = useState<string | null>(null);
 
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<TaskFilter>(EMPTY_TASK_FILTER);
@@ -120,7 +120,8 @@ export default function TasksPage() {
   }
   const move = (t: TaskItem, d: Date | null) => patch(t, { deadline: d ? d.toISOString() : null }, { deadline: d ? d.toISOString() : null });
   const assign = (t: TaskItem, a: string | null) => patch(t, { assignee: a }, { assignee: a });
-  const openLead = (t: TaskItem) => { if (t.lead) setOpenLeadId(t.lead.id); };
+  // задача → сторінка її ліда / проєкту, вкладка «Справи», ця задача підсвічена; закриття картки повертає сюди
+  const openLead = (t: TaskItem) => { if (t.lead) router.push(`/leads/${t.lead.number}?task=${t.id}&from=tasks`); };
   const calendarFor = (t: TaskItem) => {
     const cal = t.lead && settings.tasks.rules.find((r) => r.id === t.autoRuleId)?.calendar;
     return cal ? () => actions.openCalendar(t, t.lead!) : undefined;
@@ -159,10 +160,11 @@ export default function TasksPage() {
   const dueOk = (t: TaskItem) => {
     if (filter.due === "any" || t.status === "DONE") return true;
     if (filter.due === "none") return !t.deadline;
-    const b = bucketOf(t.deadline);
+    const b = taskBucket(t);
     if (filter.due === "overdue") return b === "overdue";
+    if (filter.due === "quiet") return !!t.quiet;
     if (filter.due === "today") return b === "today";
-    return !!t.deadline && b !== "overdue" && new Date(t.deadline).getTime() - Date.parse(new Date().toDateString()) < 7 * DAY;
+    return !!t.deadline && b !== "overdue" && b !== "quiet" && new Date(t.deadline).getTime() - Date.parse(new Date().toDateString()) < 7 * DAY;
   };
   const scoped = base.filter((t) => periodOk(t) && dueOk(t));
   const open = sortOpen(scoped.filter((t) => t.status !== "DONE"));
@@ -170,8 +172,9 @@ export default function TasksPage() {
   const listRows = filter.status === "open" ? open : filter.status === "done" ? done : [...open, ...done];
 
   const allOpen = base.filter((t) => t.status !== "DONE");
-  const overdue = allOpen.filter((t) => bucketOf(t.deadline) === "overdue").length;
-  const today = allOpen.filter((t) => bucketOf(t.deadline) === "today").length;
+  const overdue = allOpen.filter((t) => taskBucket(t) === "overdue").length;
+  const today = allOpen.filter((t) => !t.quiet && taskBucket(t) === "today").length;
+  const quiet = allOpen.filter((t) => t.quiet).length;
   const mineOnly = !isAdmin || (filter.who.length === 1 && filter.who[0] === ME);
 
   const seg = (on: boolean) =>
@@ -188,6 +191,12 @@ export default function TasksPage() {
             {allOpen.length} в роботі
             {overdue > 0 && <span className="text-red-400"> · {overdue} прострочено</span>}
             {today > 0 && <span className="text-amber-400"> · {today} на сьогодні</span>}
+            {quiet > 0 && (
+              <button onClick={() => { setView("list"); setFilter({ ...filter, status: "open", due: "quiet", period: "all" }); }}
+                className="text-[var(--text-dim)] hover:text-[var(--text-muted)] cursor-pointer" title="Ліди на НДЗ / «Не відповідає» — не рахуються простроченими">
+                {" "}· {quiet} НДЗ
+              </button>
+            )}
           </p>
         </div>
         {overdue > 0 && (
@@ -254,9 +263,6 @@ export default function TasksPage() {
 
       {actions.modal}
 
-      {openLeadId && (
-        <LeadDrawer leadId={openLeadId} onClose={() => setOpenLeadId(null)} onUpdate={fetchTasks} />
-      )}
     </div>
   );
 }

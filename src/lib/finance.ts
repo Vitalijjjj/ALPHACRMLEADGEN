@@ -191,7 +191,7 @@ export function defaultFinance(): FinanceSettings {
     owners: ["Артур Копча", "Віталій Гураль"],
     categories: DEFAULT_CATEGORIES,
     contractors: ["Андрій", "Лідія", "Аліна"],
-    adPlatforms: ["Meta", "Google", "TikTok"],
+    adPlatforms: ["Facebook Ads", "Google Ads", "TikTok"],
     payers: [],
   };
 }

@@ -5,7 +5,7 @@ import { Check, User, Zap } from "lucide-react";
 import { format } from "date-fns";
 import { PRIORITY_META } from "@/lib/taskAutomation";
 import { leadDisplayName } from "@/lib/leadOptions";
-import { bucketOf, sortDone, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, sortDone, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
 import { DUE_COLS, dueCol, deadlineFor, type DueCol } from "@/components/tasks/taskViews";
 import { DuePill } from "@/components/tasks/TasksTable";
 
@@ -30,7 +30,7 @@ export default function TasksBoard({
   const cols = DUE_COLS.filter((c) => c.key !== "done" || showDone).map((c) => {
     const items = tasks.filter((t) => dueCol(t, now) === c.key);
     return { ...c, total: items.length, items: c.key === "done" ? sortDone(items).slice(0, DONE_LIMIT) : sortOpen(items) };
-  });
+  }).filter((c) => c.key !== "quiet" || c.total > 0); // колонка НДЗ — лише коли там щось є
 
   function onDragEnd(r: DropResult) {
     if (!r.destination || r.destination.droppableId === r.source.droppableId) return;
@@ -48,7 +48,7 @@ export default function TasksBoard({
     <DragDropContext onDragEnd={onDragEnd}>
       <div className="flex gap-3 overflow-x-auto pb-3 -mx-3 px-3 sm:-mx-1 sm:px-1 snap-x snap-mandatory sm:snap-proximity scroll-px-3 sm:scroll-px-1">
         {cols.map((c) => {
-          const canDrop = c.key !== "overdue" && (c.key !== "week" || deadlineFor("week", { deadline: null } as TaskItem) !== undefined);
+          const canDrop = c.key !== "overdue" && c.key !== "quiet" && (c.key !== "week" || deadlineFor("week", { deadline: null } as TaskItem) !== undefined);
           return (
             <div key={c.key} className="w-[85vw] max-w-[340px] sm:w-[272px] shrink-0 snap-start flex flex-col max-h-[calc(100dvh-260px)] sm:max-h-[calc(100vh-220px)]">
               <div className="flex items-center gap-2 px-3 py-2 rounded-t-xl border border-b-0 border-[var(--border)]"
@@ -95,7 +95,7 @@ export default function TasksBoard({
 
 function Card({ t, dragging, onToggle, onOpenLead }: { t: TaskItem; dragging: boolean; onToggle: (t: TaskItem, done: boolean) => void; onOpenLead: (t: TaskItem) => void }) {
   const done = t.status === "DONE";
-  const b = bucketOf(t.deadline);
+  const b = taskBucket(t);
   const pr = PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM;
   return (
     <div
@@ -111,7 +111,9 @@ function Card({ t, dragging, onToggle, onOpenLead }: { t: TaskItem; dragging: bo
           {done && <Check size={10} strokeWidth={3} className="text-black" />}
         </button>
         <div className="min-w-0 flex-1">
-          <div className={`text-[13px] leading-snug ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"}`}>
+          {/* клік по задачі (як у списку й календарі) → картка ліда з цією задачею */}
+          <div onClick={t.lead ? () => onOpenLead(t) : undefined} title={t.lead ? "Відкрити ліда з цією задачею" : undefined}
+            className={`text-[13px] leading-snug ${t.lead ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"}`}>
             {t.autoRuleId && <Zap size={10} className="inline -mt-0.5 mr-1 text-[var(--accent)]" />}
             {t.title}
           </div>

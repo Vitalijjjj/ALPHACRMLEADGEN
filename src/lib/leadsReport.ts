@@ -8,6 +8,7 @@ export interface ReportLead {
   src: string;        // source (ad type name or lead source)
   ad: boolean;        // ad source (spend from the cashflow)
   camp: string | null;
+  hf: string | null;  // «Де побачили» (сказав клієнт)
   st: string;         // current stage id
   k: "a" | "w" | "l"; // active / win / loss
   r: string | null;   // loss reason id
@@ -66,6 +67,28 @@ export function countOf(leads: ReportLead[], r: { from: string; to: string }): C
   }
   return c;
 }
+// «Де побачили»: the leads that came in the range, grouped by what the client said —
+// how many became targeted / bought (any time later), lead → sale %.
+export const HEARD_NONE = "Не вказано";
+export interface HeardRow { hf: string; leads: number; targeted: number; sales: number }
+export function heardFromRows(leads: ReportLead[], order: string[]): { rows: HeardRow[]; total: HeardRow } {
+  const map = new Map<string, HeardRow>();
+  const total: HeardRow = { hf: "Разом", leads: 0, targeted: 0, sales: 0 };
+  for (const l of leads) {
+    if (!l.inR) continue;
+    const key = l.hf?.trim() || HEARD_NONE;
+    const r = map.get(key) ?? { hf: key, leads: 0, targeted: 0, sales: 0 };
+    for (const x of [r, total]) {
+      x.leads++;
+      if (l.tD) x.targeted++;
+      if (l.wD) x.sales++;
+    }
+    map.set(key, r);
+  }
+  const rank = (k: string) => (k === HEARD_NONE ? 1e9 : order.indexOf(k) < 0 ? order.length : order.indexOf(k));
+  return { rows: [...map.values()].sort((a, b) => rank(a.hf) - rank(b.hf) || b.leads - a.leads), total };
+}
+
 export const ratio = ([n, base]: [number, number]) => (base > 0 ? (n / base) * 100 : null);
 
 export const OTHER_COLORS = ["#a78bfa", "#34d399", "#f472b6", "#fbbf24", "#60a5fa", "#fb923c", "#2dd4bf", "#e879f9", "#94a3b8"];

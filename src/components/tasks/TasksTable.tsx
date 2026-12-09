@@ -4,7 +4,7 @@ import { Check, Zap, CalendarPlus, Trash2, AlertTriangle, Clock, RotateCcw } fro
 import { format } from "date-fns";
 import { PRIORITY_META } from "@/lib/taskAutomation";
 import { leadDisplayName } from "@/lib/leadOptions";
-import { bucketOf, fmtDue, relDue, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, fmtDue, relDue, type TaskItem } from "@/components/tasks/taskUtils";
 import ListPager, { usePager } from "@/components/ui/ListPager";
 
 // «Список»: one row per task — name + deal, deadline pill, priority, responsible (changeable right here).
@@ -58,7 +58,7 @@ export default function TasksTable({
           <tbody>
             {pager.visible.map((t) => {
               const done = t.status === "DONE";
-              const b = bucketOf(t.deadline);
+              const b = taskBucket(t);
               const pr = PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM;
               const cal = !done ? calendarFor(t) : undefined;
               return (
@@ -73,15 +73,18 @@ export default function TasksTable({
                     </button>
                   </td>
                   <td className="py-2 pr-3 max-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {t.autoRuleId && <Zap size={11} className="shrink-0 text-[var(--accent)]" aria-label="Автозадача" />}
-                      <span className={`truncate ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"}`}>{t.title}</span>
-                    </div>
-                    {t.lead && (
-                      <button onClick={() => onOpenLead(t)} className="block max-w-full truncate text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer mt-0.5">
-                        {leadDisplayName(t.lead)}
-                      </button>
-                    )}
+                    <button onClick={() => onOpenLead(t)} disabled={!t.lead} title={t.lead ? "Відкрити ліда з цією задачею" : undefined}
+                      className="group/title block max-w-full text-left cursor-pointer disabled:cursor-default">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {t.autoRuleId && <Zap size={11} className="shrink-0 text-[var(--accent)]" aria-label="Автозадача" />}
+                        <span className={`truncate transition-colors ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"} ${t.lead ? "group-hover/title:text-[var(--accent)]" : ""}`}>{t.title}</span>
+                      </span>
+                      {t.lead && (
+                        <span className="block max-w-full truncate text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {leadDisplayName(t.lead)} · #{t.lead.number}
+                        </span>
+                      )}
+                    </button>
                   </td>
                   <td className="py-2 pr-3">
                     {done ? (
@@ -155,7 +158,7 @@ function MobileTask({ t, people, onToggle, onDelete, onOpenLead, onAssign, cal }
   cal?: () => void;
 }) {
   const done = t.status === "DONE";
-  const b = bucketOf(t.deadline);
+  const b = taskBucket(t);
   const pr = PRIORITY_META[t.priority] ?? PRIORITY_META.MEDIUM;
   const overdue = !done && b === "overdue";
   return (
@@ -223,6 +226,7 @@ function MobileTask({ t, people, onToggle, onDelete, onOpenLead, onAssign, cal }
 export function DuePill({ deadline, bucket, compact }: { deadline: string; bucket: string; compact?: boolean }) {
   const style =
     bucket === "overdue" ? { color: "#f87171", background: "rgba(239,68,68,0.12)", borderColor: "rgba(239,68,68,0.3)" }
+    : bucket === "quiet" ? { color: "var(--text-muted)", background: "rgba(148,163,184,0.08)", borderColor: "rgba(148,163,184,0.22)" }
     : bucket === "today" ? { color: "#fbbf24", background: "rgba(201,140,10,0.14)", borderColor: "rgba(201,140,10,0.35)" }
     : bucket === "tomorrow" ? { color: "#4ade80", background: "rgba(34,197,94,0.1)", borderColor: "rgba(34,197,94,0.28)" }
     : { color: "#7dd3fc", background: "rgba(56,189,248,0.08)", borderColor: "rgba(56,189,248,0.25)" };

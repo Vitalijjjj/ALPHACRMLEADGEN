@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const {
     name, instagram, telegram, phone, email, comment, source, sourceDetail, geo, niche, amount, tags, status,
-    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, createdAt,
+    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, heardFrom, createdAt,
     funnelId, closeReason, currency, projectName, payer, partnerId,
   } = body;
 
@@ -133,6 +133,7 @@ export async function POST(req: NextRequest) {
       pushComment: pushComment || null,
       pushStage: pushStage || null,
       messenger: messenger || null,
+      heardFrom: typeof heardFrom === "string" && heardFrom.trim() ? heardFrom.trim() : null,
       ...(createdAt ? { createdAt: new Date(createdAt) } : {}),
     },
   });

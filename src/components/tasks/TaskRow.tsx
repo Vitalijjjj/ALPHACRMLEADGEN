@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, Zap, CalendarPlus, Trash2, RotateCcw, User, AlertTriangle, Clock } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Check, Pencil, Zap, CalendarPlus, Trash2, RotateCcw, User, AlertTriangle, Clock } from "lucide-react";
 import { format } from "date-fns";
 import { PRIORITY_META } from "@/lib/taskAutomation";
 import { leadDisplayName } from "@/lib/leadOptions";
-import { bucketOf, fmtDue, relDue, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, fmtDue, relDue, type TaskItem } from "@/components/tasks/taskUtils";
 
 // One task line: checkbox, title, «авто» mark, priority, deadline, responsible person, actions.
 export default function TaskRow({
@@ -13,23 +14,33 @@ export default function TaskRow({
   onDelete,
   onCalendar,
   onOpenLead,
+  onEdit,
   showLead = false,
+  highlight = false,
 }: {
   task: TaskItem;
   onToggle: (done: boolean) => void;
   onDelete?: () => void;
   onCalendar?: () => void;
   onOpenLead?: () => void;
+  onEdit?: () => void;      // click on the task → edit it (open tasks only)
   showLead?: boolean;
+  highlight?: boolean;      // opened from «Задачі» / the bell: this is the task → scroll to it and mark it
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (highlight) ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [highlight]);
   const done = task.status === "DONE";
-  const bucket = bucketOf(task.deadline);
+  const editable = !done && !!onEdit;
+  const bucket = taskBucket(task);
   const pr = PRIORITY_META[task.priority] ?? PRIORITY_META.MEDIUM;
   const dueColor = done ? "var(--text-dim)" : bucket === "overdue" ? "#f87171" : bucket === "today" ? "#fbbf24" : "var(--text-muted)";
 
   return (
     <div
-      className={`group flex items-start gap-2.5 px-2.5 py-2 rounded-lg border transition-colors ${done ? "bg-transparent border-white/[0.04]" : "bg-[var(--surface-2)] border-white/[0.05] hover:border-white/[0.1]"}`}
+      ref={ref}
+      className={`group flex items-start gap-2.5 px-2.5 py-2 rounded-lg border transition-colors ${done ? "bg-transparent border-white/[0.04]" : "bg-[var(--surface-2)] border-white/[0.05] hover:border-white/[0.1]"} ${highlight ? "ring-2 ring-[var(--accent)]/70 shadow-[0_0_18px_-4px_var(--accent-glow)]" : ""}`}
       style={!done && bucket === "overdue" ? { borderColor: "rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.05)" } : undefined}
     >
       <button
@@ -41,16 +52,21 @@ export default function TaskRow({
         {done && <Check size={10} strokeWidth={3} className="text-black" />}
       </button>
 
-      <div className="flex-1 min-w-0">
+      <div
+        className={`flex-1 min-w-0 ${editable ? "cursor-pointer" : ""}`}
+        onClick={editable ? onEdit : undefined}
+        title={editable ? "Редагувати справу" : undefined}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
           {task.autoRuleId && (
             <span title="Автозадача (Налаштування → Задачі)" className="shrink-0 text-[var(--accent)]"><Zap size={11} /></span>
           )}
-          <span className={`text-sm truncate ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"}`}>{task.title}</span>
+          <span className={`text-sm truncate ${done ? "line-through text-[var(--text-muted)]" : "text-[var(--text)]"} ${editable ? "group-hover:text-[var(--accent)] transition-colors" : ""}`}>{task.title}</span>
+          {editable && <Pencil size={11} className="shrink-0 text-[var(--text-dim)] opacity-0 group-hover:opacity-100 transition-opacity" />}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px]">
           {showLead && task.lead && (
-            <button onClick={onOpenLead} className="text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer truncate max-w-[220px]">
+            <button onClick={(e) => { e.stopPropagation(); onOpenLead?.(); }} className="text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer truncate max-w-[220px]">
               {leadDisplayName(task.lead)}
             </button>
           )}

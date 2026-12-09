@@ -11,7 +11,7 @@ import { canNotify, type NotifyKey } from "@/lib/access";
 import { useAccess } from "@/lib/useAccess";
 import { BELL_KEY, useTaskActions } from "@/components/tasks/useTaskActions";
 import { useMyAssignee } from "@/components/tasks/TaskModal";
-import { bucketOf, fmtDue, relDue, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
+import { taskBucket, fmtDue, relDue, sortOpen, type TaskItem } from "@/components/tasks/taskUtils";
 
 const WEEK = 7 * 86_400_000;
 const SEEN_KEY = "bell-seen";
@@ -122,12 +122,13 @@ export default function NotificationsBell() {
   // only the signed-in person's tasks (owner → «Артур», Аліна → «Аліна»…)
   const myAssignee = useMyAssignee();
   const me = access?.owner ? myAssignee : access?.name ?? "";
-  const tasks = sortOpen((q.data ?? []).filter((t) => !!me && t.assignee === me));
-  const overdue = tasks.filter((t) => bucketOf(t.deadline) === "overdue");
-  const today = tasks.filter((t) => bucketOf(t.deadline) === "today");
+  // НДЗ / «Не відповідає» — без поспіху, у дзвіночок не потрапляють
+  const tasks = sortOpen((q.data ?? []).filter((t) => !!me && t.assignee === me && !t.quiet));
+  const overdue = tasks.filter((t) => taskBucket(t) === "overdue");
+  const today = tasks.filter((t) => taskBucket(t) === "today");
   // «ті, які будуть» — the coming week
   const soon = tasks
-    .filter((t) => { const b = bucketOf(t.deadline); return (b === "tomorrow" || b === "later") && new Date(t.deadline!).getTime() - q.dataUpdatedAt < WEEK; })
+    .filter((t) => { const b = taskBucket(t); return (b === "tomorrow" || b === "later") && new Date(t.deadline!).getTime() - q.dataUpdatedAt < WEEK; })
     .slice(0, 8);
   const fresh = (l: { createdAt: string }) => new Date(l.createdAt).getTime() > seen;
   const leads = feed.data?.leads ?? [], projects = feed.data?.projects ?? [], payments = feed.data?.payments ?? [];
@@ -157,7 +158,7 @@ export default function NotificationsBell() {
   function go(t: TaskItem) {
     if (!t.lead) return;
     setOpen(false);
-    router.push(`/leads/${t.lead.number}`);
+    router.push(`/leads/${t.lead.number}?task=${t.id}`);
   }
   function openLead(number: number) {
     toggle();

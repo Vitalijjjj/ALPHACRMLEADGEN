@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import CalendarModal from "@/components/leads/CalendarModal";
 import {
-  COMMUNICATION_CHANNELS, CHANNEL_ACCENT, PUSH_STAGES, LEAD_SERVICES, PAYMENT_SYSTEMS,
+  COMMUNICATION_CHANNELS, CHANNEL_ACCENT, PUSH_STAGES, LEAD_SERVICES, PAYMENT_SYSTEMS, HEARD_FROM, HEARD_FROM_ACCENT,
   leadDisplayName, hasRealName,
 } from "@/lib/leadOptions";
 import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/ui/MessengerIcon";
@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import TaskModal, { type NewTask } from "@/components/tasks/TaskModal";
 import TaskRow from "@/components/tasks/TaskRow";
+import { quietStageIds } from "@/lib/taskAutomation";
 import { useTaskActions, BELL_KEY } from "@/components/tasks/useTaskActions";
 import { useStageGuard } from "@/components/tasks/useStageGuard";
 import { toast } from "@/components/ui/toast";
@@ -82,6 +83,7 @@ interface LeadDetail {
   pushComment: string | null;
   pushStage: string | null;
   messenger: string | null;
+  heardFrom: string | null;
   funnelId: string | null;
   closeReason: string | null;
   closedAt: string | null;
@@ -556,20 +558,25 @@ export default function LeadDrawer({
   onUpdate,
   onOpenLead,
   onLoaded,
+  focusTaskId,
 }: {
   leadId: string;
   onClose: () => void;
   onUpdate: () => void;
   onOpenLead?: (id: string) => void; // jump to a linked lead (transfer source / copy)
   onLoaded?: (number: number) => void; // lead data arrived (used to put /leads/<number> in the address bar)
+  focusTaskId?: string; // opened from a task (/leads/5?task=…): start on «Справи» with that task marked
 }) {
   const { sources: leadSources } = useLeadSources();
   const [lead, setLead] = useState<LeadDetail | null>(null);
-  const [tab, setTab] = useState<Tab>("main");
+  const [tab, setTab] = useState<Tab>(focusTaskId ? "tasks" : "main");
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- another task of the same lead opened from the bell
+  useEffect(() => { if (focusTaskId) setTab("tasks"); }, [focusTaskId]);
   const tabsRef = useRef<HTMLDivElement>(null);
   useDragScroll(tabsRef, !!lead);
   const [composer, setComposer] = useState<"note" | "task" | "transfer">("note");
   const [taskOpen, setTaskOpen] = useState(false);
+  const [editTask, setEditTask] = useState<Task | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [transferred, setTransferred] = useState<{ id: string; number: number; name: string } | null>(null);
   const [linking, setLinking] = useState(false);
@@ -733,6 +740,25 @@ export default function LeadDrawer({
     onUpdate();
   }
 
+  async function saveTask(task: Task, data: NewTask) {
+    const { status: _status, ...patch } = data; // editing never changes the status
+    void _status;
+    setLead((l) => l && { ...l, tasks: l.tasks.map((t) => (t.id === task.id ? { ...t, ...patch } : t)) }); // optimistic
+    const res = await fetch(`/api/tasks/${task.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...patch, description: patch.description ?? null }),
+    });
+    if (!res.ok) {
+      toastError("Не вдалося зберегти справу");
+      fetchLead();
+      return false;
+    }
+    qc.invalidateQueries({ queryKey: BELL_KEY });
+    fetchLead();
+    onUpdate();
+  }
+
   function toggleTask(task: Task, done: boolean) {
     const status = done ? "DONE" : "TODO";
     setLead((l) => l && { ...l, tasks: l.tasks.map((t) => (t.id === task.id ? { ...t, status, completedAt: done ? new Date().toISOString() : null } : t)) });
@@ -777,12 +803,16 @@ export default function LeadDrawer({
   const closedInfo = stage.kind !== "active" ? { color: stage.color, label: stage.label } : null;
   const openTasks = sortOpen(lead.tasks.filter((t) => t.status !== "DONE"));
   const doneTasks = sortDone(lead.tasks.filter((t) => t.status === "DONE"));
+  // лід на НДЗ / «Не відповідає» — його справи не «прострочені»
+  const quiet = quietStageIds(settings.funnels).has(lead.status);
   const taskRow = (t: Task) => (
     <TaskRow
       key={t.id}
-      task={t}
+      task={quiet ? { ...t, quiet } : t}
+      highlight={t.id === focusTaskId}
       onToggle={(done) => toggleTask(t, done)}
       onDelete={() => taskActions.remove(t)}
+      onEdit={() => setEditTask(t)}
       onCalendar={calendarFor(t)}
     />
   );
@@ -962,6 +992,29 @@ export default function LeadDrawer({
                       <Field label={label} kind="select" options={leadSources.map((s) => s.value)} value={lead.source ?? ""} onSave={(v) => patch({ source: v })} />
                       <Field label="Кампанія / деталі" value={lead.sourceDetail ?? ""} onSave={(v) => patch({ sourceDetail: v })} />
                     </div>
+      );
+      case "heardFrom": return (
+        <div className="py-1.5">
+          <div className="text-[10px] uppercase tracking-wide text-[var(--text-dim)] mb-1">{label}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {[...HEARD_FROM, ...(lead.heardFrom && !HEARD_FROM.includes(lead.heardFrom) ? [lead.heardFrom] : [])].map((h) => {
+              const active = lead.heardFrom === h;
+              const accent = HEARD_FROM_ACCENT[h] ?? "#a1a1aa";
+              return (
+                <button
+                  key={h}
+                  onClick={() => patch({ heardFrom: active ? null : h })}
+                  className="px-2.5 py-0.5 rounded-lg text-xs transition-all cursor-pointer border"
+                  style={active
+                    ? { background: `${accent}22`, color: accent, borderColor: `${accent}55` }
+                    : { background: "transparent", color: "var(--text-muted)", borderColor: "var(--border)" }}
+                >
+                  {h}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       );
       case "geo": return (
         <Field label={label} value={lead.geo ?? ""} onSave={(v) => patch({ geo: v })} />
@@ -1801,6 +1854,9 @@ export default function LeadDrawer({
       </Modal>
 
       <TaskModal open={taskOpen} onClose={() => setTaskOpen(false)} onCreate={createTask}
+        subtitle={lead ? `${funnel.payments ? projectTitle(lead) : leadDisplayName(lead)} · #${lead.number}` : undefined} />
+      <TaskModal open={!!editTask} task={editTask} onClose={() => setEditTask(null)}
+        onCreate={(d) => (editTask ? saveTask(editTask, d) : Promise.resolve())}
         subtitle={lead ? `${funnel.payments ? projectTitle(lead) : leadDisplayName(lead)} · #${lead.number}` : undefined} />
     </>
   );

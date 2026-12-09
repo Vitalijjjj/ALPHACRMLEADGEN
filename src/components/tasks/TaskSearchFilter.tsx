@@ -18,7 +18,7 @@ export interface TaskFilter {
   period: "all" | "month" | "prev" | "range";            // by deadline (done tasks — by completion)
   from: string; to: string;
   kind: "all" | "auto" | "manual";
-  due: "any" | "overdue" | "today" | "week" | "none";   // open tasks by their deadline
+  due: "any" | "overdue" | "quiet" | "today" | "week" | "none";   // open tasks by their deadline
   funnels: string[];
 }
 export const EMPTY_TASK_FILTER: TaskFilter = { who: [], status: "open", period: "all", from: "", to: "", kind: "all", due: "any", funnels: [] };
@@ -27,12 +27,13 @@ export interface SavedTaskFilter { id: string; name: string; filter: TaskFilter 
 const STATUS = [{ v: "open", l: "В роботі" }, { v: "done", l: "Виконані" }, { v: "any", l: "Усі" }] as const;
 const PERIOD = [{ v: "all", l: "Усі місяці" }, { v: "month", l: "Цей місяць" }, { v: "prev", l: "Минулий місяць" }, { v: "range", l: "Свої дати" }] as const;
 const KIND = [{ v: "all", l: "Усі" }, { v: "auto", l: "Автозадачі" }, { v: "manual", l: "Ручні" }] as const;
-const DUE = [{ v: "any", l: "Будь-який" }, { v: "overdue", l: "Прострочені" }, { v: "today", l: "На сьогодні" }, { v: "week", l: "На тиждень" }, { v: "none", l: "Без терміну" }] as const;
+const DUE = [{ v: "any", l: "Будь-який" }, { v: "overdue", l: "Прострочені" }, { v: "quiet", l: "НДЗ (без поспіху)" }, { v: "today", l: "На сьогодні" }, { v: "week", l: "На тиждень" }, { v: "none", l: "Без терміну" }] as const;
 const label = <T extends string>(list: readonly { v: T; l: string }[], v: T) => list.find((x) => x.v === v)?.l ?? v;
 
 const QUICK: { key: string; label: string; f: () => TaskFilter }[] = [
   { key: "mine", label: "Мої в роботі", f: () => ({ ...EMPTY_TASK_FILTER, who: [ME] }) },
   { key: "overdue", label: "Прострочені", f: () => ({ ...EMPTY_TASK_FILTER, due: "overdue" }) },
+  { key: "quiet", label: "НДЗ — коли буде час", f: () => ({ ...EMPTY_TASK_FILTER, due: "quiet" }) },
   { key: "today", label: "На сьогодні", f: () => ({ ...EMPTY_TASK_FILTER, due: "today" }) },
   { key: "week", label: "На тиждень", f: () => ({ ...EMPTY_TASK_FILTER, due: "week" }) },
   { key: "done", label: "Виконані цього місяця", f: () => ({ ...EMPTY_TASK_FILTER, status: "done", period: "month" }) },

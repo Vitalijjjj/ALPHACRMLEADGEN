@@ -8,7 +8,7 @@ import { CURRENCIES, CURRENCY_SYMBOL } from "@/lib/currency";
 import { getFunnel, resolveStage } from "@/lib/crmSettings";
 import { cleanPhone } from "@/lib/leadFilter";
 import { useCrmSettings } from "@/lib/useCrmSettings";
-import { PAYMENT_SYSTEMS, LEAD_SERVICES as SERVICES, COMMUNICATION_CHANNELS } from "@/lib/leadOptions";
+import { PAYMENT_SYSTEMS, LEAD_SERVICES as SERVICES, COMMUNICATION_CHANNELS, HEARD_FROM, HEARD_FROM_ACCENT } from "@/lib/leadOptions";
 import { useAdCampaigns } from "@/lib/useAdCampaigns";
 import { groupNum } from "@/lib/numInput";
 import { useLeadSources } from "@/lib/useLeadSources";
@@ -48,6 +48,7 @@ export interface LeadFormData {
   pushComment: string;
   pushStage: string;
   messenger: string;
+  heardFrom?: string;
   createdAt: string;
 }
 
@@ -106,6 +107,7 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
     pushComment: initial?.pushComment ?? "",
     pushStage: initial?.pushStage ?? "",
     messenger: initial?.messenger ?? "",
+    heardFrom: initial?.heardFrom ?? "",
     createdAt: initial?.createdAt ?? new Date().toISOString().slice(0, 10),
   });
   // «Ще поля» open by itself when one of them is filled (editing)
@@ -212,6 +214,13 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
             })()}
           </div>
         )}
+      </div>
+
+      {/* where the client says they saw us */}
+      <div>
+        <FieldLabel>Де побачили (сказав клієнт)</FieldLabel>
+        <ChipRow options={[...HEARD_FROM, ...(data.heardFrom && !HEARD_FROM.includes(data.heardFrom) ? [data.heardFrom] : [])].map((h) => ({ key: h, label: h, color: HEARD_FROM_ACCENT[h] ?? "#a1a1aa" }))}
+          value={data.heardFrom ?? ""} onChange={(k) => put({ heardFrom: k === data.heardFrom ? "" : k })} />
       </div>
 
       {/* stage the lead lands on */}

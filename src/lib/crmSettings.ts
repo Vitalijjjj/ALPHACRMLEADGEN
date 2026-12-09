@@ -10,7 +10,7 @@
 import { LEAD_STATUSES, LOSS_STATUSES, LEGACY_ACTIVE_MAP } from "@/lib/leadOptions";
 import { normalizeFilter, type LeadFilter } from "@/lib/leadFilter";
 import { defaultTaskSettings, normalizeTaskSettings, type TaskSettings } from "@/lib/taskAutomation";
-import { defaultAccess, normalizeAccess, type AccessSettings } from "@/lib/access";
+import { defaultAccess, normalizeAccess, PAGES, type AccessSettings, type PageKey } from "@/lib/access";
 
 export type StageKind = "active" | "win" | "loss";
 
@@ -76,6 +76,7 @@ export const BUILTIN_FIELDS: { key: string; label: string; section: string }[] =
   { key: "service", label: "Послуга", section: "deal" },
   { key: "niche", label: "Ніша", section: "deal" },
   { key: "source", label: "Джерело", section: "deal" },
+  { key: "heardFrom", label: "Де побачили", section: "deal" },
   { key: "geo", label: "Місто / гео", section: "deal" },
   { key: "comment", label: "Коментар", section: "deal" },
   { key: "siteStructure", label: "Структура сайту", section: "project" },
@@ -109,7 +110,9 @@ export interface FunnelFields {
 }
 
 // Built-ins added after funnels were first saved — they appear in existing funnels automatically.
-const LATER_BUILTINS = new Set(["kpAt"]);
+const LATER_BUILTINS = new Set(["kpAt", "heardFrom"]);
+// Where a later built-in is inserted in an existing funnel: right after this field (same block).
+const LATER_AFTER: Record<string, string> = { kpAt: "amount", heardFrom: "source" };
 
 export function defaultFunnelFields(): FunnelFields {
   return {
@@ -166,6 +169,13 @@ export interface CrmSettings {
   processes: TransferProcess[];
   tasks: TaskSettings; // відповідальні + автозадачі стадій
   access: AccessSettings; // ролі користувачів (доступ до вкладок і воронок)
+  hiddenPages: PageKey[]; // вкладки, сховані з меню для всіх (Налаштування → Доступи → «Вкладки меню»)
+}
+
+// «Налаштування» сховати не можна — інакше їх не повернути
+const HIDEABLE = new Set<string>(PAGES.map((p) => p.key).filter((k) => k !== "settings"));
+function normHiddenPages(raw: unknown): PageKey[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter((k): k is PageKey => typeof k === "string" && HIDEABLE.has(k)))] : [];
 }
 
 export const CRM_SETTINGS_KEY = "crm";
@@ -265,7 +275,7 @@ export function newId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
 
-export const DEFAULT_CRM_SETTINGS: CrmSettings = { funnels: [defaultFunnel()], savedFilters: [], processes: [], tasks: defaultTaskSettings(), access: defaultAccess() };
+export const DEFAULT_CRM_SETTINGS: CrmSettings = { funnels: [defaultFunnel()], savedFilters: [], processes: [], tasks: defaultTaskSettings(), access: defaultAccess(), hiddenPages: [] };
 
 // ── Normalization (makes stored JSON safe to use, upgrades old shape { dealStatuses }) ──
 
@@ -346,7 +356,7 @@ function normFields(raw: unknown): FunnelFields {
   for (const b of BUILTIN_FIELDS) {
     if (seenSet.has(b.key) || seen.has(b.key)) continue;
     const section = sectionIds.has(b.section) ? b.section : CONTACT_SECTION;
-    const after = b.key === "kpAt" ? items.findIndex((i) => i.builtin && i.id === "amount") : -1;
+    const after = LATER_AFTER[b.key] ? items.findIndex((i) => i.builtin && i.id === LATER_AFTER[b.key]) : -1;
     const field: CardField = { id: b.key, builtin: true, label: b.label, section, type: "text", options: [] };
     if (after >= 0) items.splice(after + 1, 0, { ...field, section: items[after].section });
     else items.push(field);
@@ -444,17 +454,18 @@ function normProcesses(raw: unknown, funnels: Funnel[]): TransferProcess[] {
 }
 
 export function normalizeCrmSettings(raw: unknown): CrmSettings {
-  const v = (raw && typeof raw === "object" ? raw : {}) as { funnels?: unknown; dealStatuses?: unknown; savedFilters?: unknown; processes?: unknown; tasks?: unknown; access?: unknown };
+  const v = (raw && typeof raw === "object" ? raw : {}) as { funnels?: unknown; dealStatuses?: unknown; savedFilters?: unknown; processes?: unknown; tasks?: unknown; access?: unknown; hiddenPages?: unknown };
   const savedFilters = normSavedFilters(v.savedFilters);
   const tasks = normalizeTaskSettings(v.tasks);
   const access = normalizeAccess(v.access);
+  const hiddenPages = normHiddenPages(v.hiddenPages);
   if (Array.isArray(v.funnels) && v.funnels.length) {
     const funnels = v.funnels.map(normFunnel).filter((f): f is Funnel => !!f);
-    if (funnels.length) return { funnels, savedFilters, processes: normProcesses(v.processes, funnels), tasks, access };
+    if (funnels.length) return { funnels, savedFilters, processes: normProcesses(v.processes, funnels), tasks, access, hiddenPages };
   }
   // old shape: { dealStatuses: [...] }
   const deal = Array.isArray(v.dealStatuses) ? v.dealStatuses.filter((s): s is string => typeof s === "string") : undefined;
-  return { funnels: [defaultFunnel(deal)], savedFilters, processes: [], tasks, access };
+  return { funnels: [defaultFunnel(deal)], savedFilters, processes: [], tasks, access, hiddenPages };
 }
 
 // ── Helpers used by the UI ──
@@ -514,7 +525,7 @@ export function cardField(funnel: Funnel, key: string): CardField | undefined {
 
 // Built-in fields whose value can be typed as a fixed value / copied into a custom field as text.
 export const SIMPLE_BUILTINS = new Set([
-  "telegram", "instagram", "email", "messenger", "amount", "service", "niche", "source", "geo", "comment",
+  "telegram", "instagram", "email", "messenger", "amount", "service", "niche", "source", "heardFrom", "geo", "comment",
   "siteStructure", "paymentSystem", "projectDeadline", "pushStage", "pushComment",
 ]);
 

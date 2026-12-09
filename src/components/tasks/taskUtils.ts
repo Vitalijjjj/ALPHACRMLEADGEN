@@ -24,32 +24,40 @@ export interface TaskItem {
   status: string;
   priority: string;
   deadline: string | null;
+  remindAt?: string | null;
   assignee: string | null;
   autoRuleId?: string | null;
   autoKind?: string | null;
   autoStage?: string | null;
   completedAt?: string | null;
   createdAt?: string;
+  quiet?: boolean; // лід на НДЗ / «Не відповідає»: без поспіху, не «прострочена»
   lead?: TaskLead | null;
 }
 
-export type Bucket = "overdue" | "today" | "tomorrow" | "later" | "none";
+export type Bucket = "overdue" | "quiet" | "today" | "tomorrow" | "later" | "none";
 
 export const BUCKETS: { key: Bucket; label: string; color: string }[] = [
   { key: "overdue", label: "Прострочені", color: "#ef4444" },
+  { key: "quiet", label: "НДЗ — коли буде час", color: "#64748b" },
   { key: "today", label: "Сьогодні", color: "#C98C0A" },
   { key: "tomorrow", label: "Завтра", color: "#38bdf8" },
   { key: "later", label: "Пізніше", color: "#94a3b8" },
   { key: "none", label: "Без терміну", color: "#64748b" },
 ];
 
-export function bucketOf(deadline: string | null, now = new Date()): Bucket {
+export function bucketOf(deadline: string | null, now = new Date(), quiet = false): Bucket {
   if (!deadline) return "none";
   const d = new Date(deadline);
-  if (d.getTime() < now.getTime()) return "overdue";
+  if (d.getTime() < now.getTime()) return quiet ? "quiet" : "overdue";
   if (isToday(d)) return "today";
   if (isTomorrow(d)) return "tomorrow";
   return "later";
+}
+
+// the bucket of a task: НДЗ-задачі, що минули, — «quiet», а не «overdue»
+export function taskBucket(t: Pick<TaskItem, "deadline" | "quiet">, now = new Date()): Bucket {
+  return bucketOf(t.deadline, now, !!t.quiet);
 }
 
 // «Сьогодні, 13:00» · «Завтра, 13:00» · «пт, 14 лист., 13:00»

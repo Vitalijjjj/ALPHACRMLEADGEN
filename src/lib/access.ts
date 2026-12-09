@@ -9,7 +9,7 @@
 // when it has any report of the dashboard / any finance page (the shared data APIs check them).
 export type PageKey =
   | "dashboard" | "pnl"
-  | "dash_overview" | "dash_leads" | "dash_sales" | "ads" | "dash_projects" | "dash_finance" | "dash_pnl" | "dash_story" | "dash_partners"
+  | "dash_overview" | "dash_leads" | "dash_sales" | "ads" | "dash_projects" | "dash_finance" | "dash_pnl" | "dash_story" | "dash_partners" | "dash_seo" | "dash_site"
   | "crm" | "projects" | "cases" | "tasks"
   | "fin_cashflow" | "fin_schedule" | "fin_accounts" | "fin_team" | "fin_subs"
   | "pushes" | "settings";
@@ -22,6 +22,8 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
     { key: "dash_leads", label: "Ліди і конверсії", href: "/conversions" },
     { key: "dash_sales", label: "Продажі", href: "/sales" },
     { key: "ads", label: "Реклама", href: "/ads" },
+    { key: "dash_seo", label: "SEO", href: "/seo" },
+    { key: "dash_site", label: "Сайт", href: "/site" },
     { key: "dash_projects", label: "Проєкти", href: "/pnl/project-stats" },
     { key: "dash_finance", label: "Фінанси", href: "/pnl/overview" },
     { key: "dash_pnl", label: "P&L", href: "/pnl" },
@@ -47,7 +49,7 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
   ] },
 ];
 export const PAGES: PageDef[] = PAGE_GROUPS.flatMap((g) => g.pages);
-const DASH_KEYS: PageKey[] = ["dash_overview", "dash_leads", "dash_sales", "dash_projects", "dash_finance", "dash_pnl", "dash_story", "dash_partners"];
+const DASH_KEYS: PageKey[] = ["dash_overview", "dash_leads", "dash_sales", "dash_projects", "dash_finance", "dash_pnl", "dash_story", "dash_partners", "dash_seo", "dash_site"];
 const FIN_KEYS: PageKey[] = ["projects", "dash_projects", "dash_finance", "dash_pnl", "fin_cashflow", "fin_schedule", "fin_accounts", "fin_team", "fin_subs"];
 
 // + the umbrella keys a role gets by itself

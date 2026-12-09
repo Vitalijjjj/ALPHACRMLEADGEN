@@ -4,7 +4,7 @@
 // the server maps it to Prisma (src/lib/leadFilterServer.ts).
 
 import {
-  LEAD_SOURCES, LEAD_SERVICES, COMMUNICATION_CHANNELS, PAYMENT_SYSTEMS, PUSH_STAGES, CALENDAR_STATUSES,
+  LEAD_SOURCES, LEAD_SERVICES, COMMUNICATION_CHANNELS, PAYMENT_SYSTEMS, PUSH_STAGES, CALENDAR_STATUSES, HEARD_FROM,
 } from "@/lib/leadOptions";
 
 export type AmountOp = "eq" | "gt" | "lt" | "range";
@@ -67,6 +67,7 @@ export const FILTER_FIELDS: FilterFieldDef[] = [
   // Маркетинг
   { key: "sources", label: "Джерело", section: "marketing", type: "multi", options: LEAD_SOURCES.map((s) => s.value) },
   { key: "campaign", label: "Кампанія", section: "marketing", type: "text" },
+  { key: "heardFrom", label: "Де побачили", section: "marketing", type: "multi", options: HEARD_FROM },
   // Дати
   { key: "created", label: "Дата створення", section: "dates", type: "date" },
   { key: "updated", label: "Дата оновлення", section: "dates", type: "date" },

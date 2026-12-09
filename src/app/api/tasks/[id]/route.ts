@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { getCrmSettings } from "@/lib/crmSettingsServer";
-import { promptForDoneTask, processStepOf } from "@/lib/taskAutomationServer";
+import { createNextQuietStep, promptForDoneTask, processStepOf } from "@/lib/taskAutomationServer";
 import { runTransfer, type TransferResult } from "@/lib/transferServer";
 import type { TaskPrompt } from "@/lib/taskAutomation";
 import type { Access } from "@/lib/access";
@@ -34,7 +34,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof body.title === "string" && body.title.trim()) data.title = body.title.trim();
   if (body.description !== undefined) data.description = body.description || null;
   if (body.deadline !== undefined) data.deadline = body.deadline ? new Date(body.deadline) : null;
-  if (body.remindAt !== undefined) data.remindAt = body.remindAt ? new Date(body.remindAt) : null;
+  if (body.remindAt !== undefined) {
+    data.remindAt = body.remindAt ? new Date(body.remindAt) : null;
+    // a moved reminder must fire again
+    if ((existing.remindAt?.getTime() ?? null) !== ((data.remindAt as Date | null)?.getTime() ?? null)) data.remindSent = false;
+  }
   if (body.assignee !== undefined) data.assignee = body.assignee || null;
   if (PRIORITIES.has(body.priority)) data.priority = body.priority;
   if (STATUSES.has(body.status)) {
@@ -54,6 +58,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       data: { leadId, dealId: existing.dealId ?? undefined, type: "TASK_DONE", content: `Задача виконана: ${existing.title}` },
     });
     const settings = await getCrmSettings();
+    // НДЗ: наступний пуш ставиться тільки тепер (до питання — щоб «Ні» бачило запланований крок)
+    await createNextQuietStep(settings, existing);
     prompt = await promptForDoneTask(settings, existing);
     // a task bound to a business process («Передати на допродаж підписки») hands the deal over
     const bound = processStepOf(settings, existing);

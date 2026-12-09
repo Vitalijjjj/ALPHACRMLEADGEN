@@ -107,6 +107,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body.remindAt         !== undefined) data.remindAt         = body.remindAt ? new Date(body.remindAt) : null;
     if (body.pushStage        !== undefined) data.pushStage        = body.pushStage || null;
     if (body.messenger        !== undefined) data.messenger        = body.messenger || null;
+    if (body.heardFrom        !== undefined) data.heardFrom        = typeof body.heardFrom === "string" && body.heardFrom.trim() ? body.heardFrom.trim() : null;
     if (body.calendarAt       !== undefined) data.calendarAt       = body.calendarAt ? parseWarsawDate(body.calendarAt) : null;
     if (body.kpAt             !== undefined) data.kpAt             = body.kpAt ? new Date(body.kpAt) : null; // ISO (real instant)
     if (body.calendarStatus   !== undefined) data.calendarStatus   = body.calendarStatus || null;

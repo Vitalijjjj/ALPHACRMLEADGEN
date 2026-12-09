@@ -8,6 +8,7 @@ import PeriodPicker, { type PeriodValue } from "@/components/finance/PeriodPicke
 import { fmtMoney, periodOf, periodRange } from "@/lib/finance";
 import type { AdType } from "@/lib/adTypes";
 import { CampaignModal, TypeModal } from "@/components/ads/AdModals";
+import AdsReports from "@/components/ads/AdsReports";
 import { DAY, useAdsOverview, ymd, type AdCampaignRow, type AdPayment, type AdsOverview } from "@/components/ads/adsData";
 
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
@@ -43,7 +44,7 @@ export default function AdsPage() {
   const hasCampaignTypes = types.some((t) => t.mode !== "spend");
 
   return (
-    <div className="p-3 sm:p-6 space-y-4 relative z-10">
+    <div className="p-3 sm:p-6 space-y-4">
       <DashHeader tab="ads" right={<>
         <PeriodPicker value={period} onChange={setPeriod} startDay={1} align="right" />
         {hasCampaignTypes && (
@@ -94,6 +95,10 @@ export default function AdsPage() {
       ) : (
         <TypeView key={current.name} data={data} type={current} onEdit={(c) => setCampaignModal({ item: c })} />
       )}
+
+      <div className="pt-2 border-t border-[var(--border)]">
+        <AdsReports from={from} to={to} />
+      </div>
 
       {data && campaignModal && <CampaignModal settings={data.settings} item={campaignModal.item} type={current?.name ?? ""} onClose={() => setCampaignModal(null)} />}
       {data && typeModal && <TypeModal settings={data.settings} type={typeModal.type} onClose={() => setTypeModal(null)} />}

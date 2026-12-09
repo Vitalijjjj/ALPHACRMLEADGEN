@@ -294,6 +294,18 @@ function isValidTz(tz: string): boolean {
   }
 }
 
+// ── «Тихі» стадії ──
+// Обхідні стадії (НДЗ, «Не відповідає» — `skip` у налаштуваннях воронки) відпрацьовуються, коли є час:
+// справи лідів на них не потрапляють у «Прострочені» / дзвіночок, а пуші ставляться по одному
+// (наступний — лише коли відмітив попередній), а не всі наперед.
+export function quietStageIds(funnels: Funnel[]): Set<string> {
+  return new Set(funnels.flatMap((f) => f.stages.filter((s) => s.skip).map((s) => s.id)));
+}
+
+export function isQuietStage(funnel: Funnel, stageId: string | null | undefined): boolean {
+  return !!stageId && !!funnel.stages.find((s) => s.id === stageId)?.skip;
+}
+
 // ── Matching rules to stages ──
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

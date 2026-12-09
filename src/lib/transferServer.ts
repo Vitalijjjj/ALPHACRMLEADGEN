@@ -7,7 +7,7 @@ import { fieldRule, SIMPLE_BUILTINS, type CrmSettings, type FieldRule, type Tran
 // Lead columns behind each built-in card field.
 const BUILTIN_COLUMNS: Record<string, (keyof Lead)[]> = {
   telegram: ["telegram"], instagram: ["instagram"], email: ["email"], messenger: ["messenger"],
-  amount: ["amount", "currency"], service: ["service"], niche: ["niche"], source: ["source", "sourceDetail"], geo: ["geo"],
+  amount: ["amount", "currency"], service: ["service"], niche: ["niche"], source: ["source", "sourceDetail"], heardFrom: ["heardFrom"], geo: ["geo"],
   comment: ["comment"], siteStructure: ["siteStructure"], paymentSystem: ["paymentSystem"],
   projectDeadline: ["projectDeadline"], extraLang: ["hasExtraLang", "languages"], usedServices: ["usedServices"],
   pushStage: ["pushStage"], pushAt: ["pushAt"], pushComment: ["pushComment"], caseUrl: ["caseUrl"],

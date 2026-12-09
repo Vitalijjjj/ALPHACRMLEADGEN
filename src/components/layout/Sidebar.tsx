@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useMobileMenu } from "@/lib/useMobileMenu";
 import { useAccess } from "@/lib/useAccess";
+import { useCrmSettings } from "@/lib/useCrmSettings";
 import { canPage, type PageKey } from "@/lib/access";
 import { PNL_SECTIONS, pnlSection } from "@/components/finance/pnlNav";
 import { DASH_TABS } from "@/components/dashboard/DashHeader";
@@ -173,8 +174,10 @@ const glassStyle: React.CSSProperties = {
 function NavContent({ onLinkClick }: { onLinkClick?: () => void }) {
   const path = usePathname();
   const { access, loaded } = useAccess();
-  // until the role is known show nothing extra (avoids flashing pages the user cannot open)
-  const allowed = (key: PageKey) => loaded && canPage(access, key);
+  const { settings } = useCrmSettings();
+  // until the role is known show nothing extra (avoids flashing pages the user cannot open);
+  // вкладки, сховані в «Налаштування → Доступи → Вкладки меню», не показуються нікому
+  const allowed = (key: PageKey) => loaded && canPage(access, key) && !settings.hiddenPages.includes(key);
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canLead, forbidden, requireAccess, visibleLeadsWhere } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
+import { quietStageIds } from "@/lib/taskAutomation";
 
 const leadSelect = {
   id: true, name: true, number: true, phone: true, status: true, funnelId: true,
@@ -35,7 +36,9 @@ export async function GET(req: NextRequest) {
     orderBy: [{ deadline: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
   });
 
-  return NextResponse.json(tasks);
+  // ліди на НДЗ / «Не відповідає» — їхні справи не горять у «Прострочених»
+  const quiet = quietStageIds(accessSettings.funnels);
+  return NextResponse.json(tasks.map((t) => ({ ...t, quiet: !!t.lead && quiet.has(t.lead.status) })));
 }
 
 export async function POST(req: NextRequest) {

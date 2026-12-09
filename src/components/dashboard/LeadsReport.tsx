@@ -3,14 +3,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Filter, Layers, PieChart, Radio, RotateCcw, TrendingDown, X,
+  BarChart3, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Eye, Filter, Layers, PieChart, Radio, RotateCcw, TrendingDown, X,
 } from "lucide-react";
 import { fmtMoney } from "@/lib/finance";
 import { Card } from "@/components/finance/PnlHomeTab";
 import TrendChart from "@/components/finance/TrendChart";
 import PeriodPicker, { type PeriodValue } from "@/components/finance/PeriodPicker";
 import DashHeader from "@/components/dashboard/DashHeader";
-import { countOf, ratio, sourceColor, type Counts, type LeadsReportData, type ReportLead } from "@/lib/leadsReport";
+import { countOf, heardFromRows, HEARD_NONE, ratio, sourceColor, type Counts, type LeadsReportData, type ReportLead } from "@/lib/leadsReport";
+import { HEARD_FROM, HEARD_FROM_ACCENT } from "@/lib/leadOptions";
 
 const DAY = 86_400_000;
 const MONTHS_SHORT = ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"];
@@ -188,6 +189,9 @@ export default function LeadsReport() {
       {/* conversion by sources */}
       <SourcesTable data={data} picked={picked} colorOf={colorOf} spendOf={spendOf} kind={kind} sourcesSel={sources} />
 
+      {/* where the client saw us */}
+      <HeardFromTable picked={picked} />
+
       {/* loss reasons */}
       <ReasonsTable data={data} picked={picked} colorOf={colorOf} />
     </div>
@@ -344,6 +348,48 @@ function SourcesTable({ data, picked, colorOf, spendOf, kind, sourcesSel }: {
         </div>
       )}
       <div className="mt-2 text-[10px] text-[var(--text-dim)]">Цільові, КП, продажі — скільки їх було в цьому періоді (за днем етапу). Під ними — % переходу з попереднього етапу. В роботі, не продали, дублі, не ЦА і «Лід → продаж» — про нових лідів цього періоду.</div>
+    </Card>
+  );
+}
+
+// «Де побачили (сказав клієнт)»: the leads of the period by the answer — targeted, sales, lead → sale
+function HeardFromTable({ picked }: { picked: ReportLead[] }) {
+  const { rows, total } = heardFromRows(picked, HEARD_FROM);
+  const told = total.leads - (rows.find((r) => r.hf === HEARD_NONE)?.leads ?? 0);
+  const max = Math.max(1, ...rows.map((r) => r.leads));
+  const cols = "minmax(0,1.6fr) repeat(4,minmax(42px,0.7fr))";
+  const colorOf = (k: string) => (k === HEARD_NONE ? "#6b7280" : HEARD_FROM_ACCENT[k] ?? "#a1a1aa");
+  const line = (r: typeof total, isTotal?: boolean) => (
+    <div key={isTotal ? "__t" : r.hf} className={`grid gap-x-1.5 sm:gap-x-2 items-center px-2 py-2 ${isTotal ? "border-t border-white/[0.08] bg-[#141416] font-semibold" : "border-b border-white/[0.04]"}`} style={{ gridTemplateColumns: cols }}>
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
+          {!isTotal && <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: colorOf(r.hf) }} />}
+          <span className={`min-w-0 break-words leading-tight text-[13px] sm:text-sm ${r.hf === HEARD_NONE ? "text-[var(--text-muted)]" : "text-[var(--text)]"}`} title={r.hf}>{r.hf}</span>
+        </span>
+        {!isTotal && <span className="mt-1 block h-1 rounded-full bg-white/[0.04] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(r.leads / max) * 100}%`, background: colorOf(r.hf), opacity: 0.7 }} /></span>}
+      </span>
+      <N v={r.leads} strong sub={isTotal ? undefined : pctText(pct(r.leads, total.leads))} />
+      <N v={r.targeted} sub={pctText(pct(r.targeted, r.leads))} />
+      <N v={r.sales} strong tone="good" />
+      <span className="text-right text-sm font-semibold tabular-nums" style={{ color: r.sales ? "#c4b5fd" : "var(--text-dim)" }} title={`${r.sales} з ${r.leads} лідів цього періоду вже купили`}>{pctText(pct(r.sales, r.leads))}</span>
+    </div>
+  );
+  return (
+    <Card icon={Eye} color="#38bdf8" title="Де побачили (сказав клієнт)" right={<span className="text-[11px] text-[var(--text-dim)] tabular-nums">вказано {told} з {total.leads}</span>}>
+      {!total.leads ? <div className="py-8 text-center text-sm text-[var(--text-dim)]">Немає нових лідів за цими налаштуваннями</div> : (
+        <div>
+          <div className="grid gap-x-1.5 sm:gap-x-2 px-2 pb-2 text-[10px] uppercase sm:tracking-wider text-[var(--text-dim)] border-b border-white/[0.06]" style={{ gridTemplateColumns: cols }}>
+            <span>Де побачили</span>
+            <span className="text-right">Ліди</span>
+            <span className="text-right">Цільові</span>
+            <span className="text-right">Продажі</span>
+            <span className="text-right"><span className="sm:hidden">Конв.</span><span className="hidden sm:inline">Конверсія</span></span>
+          </div>
+          {rows.map((r) => line(r))}
+          {line(total, true)}
+        </div>
+      )}
+      <div className="mt-2 text-[10px] text-[var(--text-dim)]">Нові ліди періоду за відповіддю клієнта «Де побачили». Цільові й продажі — скільки з цих лідів стали цільовими / купили (будь-коли). Конверсія — лід → продаж. Поле заповнюється в картці ліда.</div>
     </Card>
   );
 }

@@ -40,6 +40,7 @@ export async function searchWhere(search: string): Promise<Prisma.LeadWhereInput
       { sourceDetail: ci(s) },
       { service: ci(s) },
       { messenger: ci(s) },
+      { heardFrom: ci(s) },
       ...(ids.length ? [{ id: { in: ids } }] : []),
       ...(/^\d{1,9}$/.test(s) ? [{ number: parseInt(s, 10) }] : []),
     ],
@@ -56,8 +57,8 @@ const TEXT_COLUMNS: Record<string, "name" | "email" | "niche" | "geo" | "comment
   campaign: "sourceDetail", siteStructure: "siteStructure", languages: "languages", projectDeadline: "projectDeadline",
 };
 // Multi-select fields with exact values: filter key → Lead column.
-const MULTI_COLUMNS: Record<string, "service" | "messenger" | "paymentSystem" | "pushStage" | "calendarStatus"> = {
-  services: "service", messengers: "messenger", paymentSystems: "paymentSystem", pushStages: "pushStage", calendarStatuses: "calendarStatus",
+const MULTI_COLUMNS: Record<string, "service" | "messenger" | "heardFrom" | "paymentSystem" | "pushStage" | "calendarStatus"> = {
+  services: "service", messengers: "messenger", heardFrom: "heardFrom", paymentSystems: "paymentSystem", pushStages: "pushStage", calendarStatuses: "calendarStatus",
 };
 // Date fields: filter key → Lead column ("closed" is special, see below).
 const DATE_COLUMNS: Record<string, "createdAt" | "updatedAt" | "pushAt" | "calendarAt" | "remindAt"> = {

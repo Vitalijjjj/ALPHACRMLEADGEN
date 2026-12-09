@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Briefcase, CheckSquare, Menu, Users, Wallet } from "lucide-react";
 import { useMobileMenu } from "@/lib/useMobileMenu";
 import { useAccess } from "@/lib/useAccess";
+import { useCrmSettings } from "@/lib/useCrmSettings";
 import { canPage, type PageKey } from "@/lib/access";
 
 // Phone bottom bar: the 4 screens used on the go + «Меню» (the full sidebar). Hidden from lg up.
@@ -19,7 +20,9 @@ export default function MobileNav() {
   const path = usePathname();
   const { access, loaded } = useAccess();
   const { isOpen, toggle } = useMobileMenu();
-  const items = loaded ? ITEMS.filter((i) => canPage(access, i.key)) : [];
+  const { settings } = useCrmSettings();
+  // як у Sidebar: вкладки, сховані в «Налаштування → Доступи → Вкладки меню», зникають і з нижньої панелі
+  const items = loaded ? ITEMS.filter((i) => canPage(access, i.key) && !settings.hiddenPages.includes(i.key)) : [];
   const activeHref = items.find((i) => path === i.match || path.startsWith(i.match))?.href;
 
   return (

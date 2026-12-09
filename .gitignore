@@ -47,3 +47,6 @@ bot/instagram-session.json
 bot/node_modules/
 bot/.env
 .env*.local
+
+# night queues (local only)
+night*/

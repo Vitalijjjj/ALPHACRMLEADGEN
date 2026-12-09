@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getFunnel, type CrmSettings, type TransferProcess } from "@/lib/crmSettings";
-import { computeDue, nextStageIn, rulesForStage, yesStageIn, type AutoRule, type AutoStep, type TaskPrompt } from "@/lib/taskAutomation";
+import { computeDue, isQuietStage, nextStageIn, rulesForStage, yesStageIn, type AutoRule, type AutoStep, type TaskPrompt } from "@/lib/taskAutomation";
 
 type Client = typeof db | Prisma.TransactionClient;
 
@@ -47,6 +47,8 @@ export async function syncStageTasks(client: Client, settings: CrmSettings, lead
 
   const tz = settings.tasks.timezone;
   const assignee = await pickAssignee(client, settings, lead.id);
+  // НДЗ-подібна стадія → лише перший крок; наступні створює createNextQuietStep, коли попередній виконано
+  const oneByOne = isQuietStage(funnel, lead.status);
   const created: string[] = [];
   for (const rule of rules) {
     // already has planned tasks of this rule (e.g. the stage did not really change) → leave them
@@ -55,7 +57,7 @@ export async function syncStageTasks(client: Client, settings: CrmSettings, lead
     });
     if (open) continue;
     let base = new Date();
-    const data = rule.steps.map((s) => {
+    const data = (oneByOne ? rule.steps.slice(0, 1) : rule.steps).map((s) => {
       const due = computeDue(s.when, base, tz, lead.kpAt ?? null);
       base = due;
       return {
@@ -85,6 +87,42 @@ export async function syncStageTasks(client: Client, settings: CrmSettings, lead
       },
     });
   }
+}
+
+// НДЗ-подібна стадія: виконав пуш → ставимо наступний крок правила, рахуючи час від «зараз»
+// (не від дедлайну попереднього — тому пропущені дні не накопичуються в прострочене).
+export async function createNextQuietStep(
+  settings: CrmSettings,
+  task: { id: string; title: string; autoRuleId: string | null; autoKind: string | null; autoStage: string | null; leadId: string | null; assignee: string | null; createdAt: Date }
+) {
+  const rule = findRule(settings, task.autoRuleId);
+  if (!rule || !task.leadId || !task.autoStage || task.autoKind === "repeat" || task.autoKind === "final") return null;
+  const lead = await db.lead.findUnique({ where: { id: task.leadId }, select: { status: true, funnelId: true, kpAt: true } });
+  if (!lead || lead.status !== task.autoStage) return null;
+  if (!isQuietStage(getFunnel(settings, lead.funnelId), lead.status)) return null;
+  const i = rule.steps.findIndex((s) => s.title === task.title);
+  const next = i >= 0 ? rule.steps[i + 1] : undefined;
+  if (!next || next.title === task.title) return null;
+  // уже є (відмітив → зняв → знову відмітив, або старі задачі, створені всі одразу)
+  const exists = await db.task.count({
+    where: { leadId: task.leadId, autoRuleId: rule.id, autoStage: task.autoStage, title: next.title, createdAt: { gte: task.createdAt }, NOT: { id: task.id } },
+  });
+  if (exists) return null;
+  const created = await db.task.create({
+    data: {
+      title: next.title,
+      priority: next.priority,
+      deadline: computeDue(next.when, new Date(), settings.tasks.timezone, lead.kpAt ?? null),
+      status: "TODO",
+      assignee: next.assignee || task.assignee || (settings.tasks.defaultAssignee || null),
+      leadId: task.leadId,
+      autoRuleId: rule.id,
+      autoKind: next.when.mode === "meeting" ? "meeting" : next.ask ? "step" : "silent",
+      autoStage: task.autoStage,
+    },
+  });
+  await db.activity.create({ data: { leadId: task.leadId, type: "TASK_CREATED", content: `Автозадача: ${created.title}` } });
+  return created;
 }
 
 // «Дата і час КП» changed → the planned «Провести КП» tasks move to that time.
