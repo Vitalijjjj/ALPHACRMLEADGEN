@@ -16,6 +16,7 @@ import {
 } from "@/lib/access";
 import { useAccess } from "@/lib/useAccess";
 import SourceRename from "@/components/leads/SourceRename";
+import SyncAll from "@/components/settings/SyncAll";
 import { Modal } from "@/components/ui/modal";
 import { LEGACY_MIGRATION } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -1491,6 +1492,7 @@ export default function SettingsPage() {
           <h1 className="text-lg font-semibold text-[var(--text)]">Налаштування CRM</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Воронки, стадії, поля картки, виграш/програш, бізнес-процеси, задачі, доступи</p>
         </div>
+        {me?.owner && <SyncAll />}
       </div>
 
       {/* Funnels */}
