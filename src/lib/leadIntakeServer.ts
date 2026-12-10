@@ -24,6 +24,7 @@ export interface IntakeInput {
   at?: Date; // when the request was made
   tech: Record<string, string>; // TECH_FIELDS values
   answers: [string, string][]; // other form answers → comment
+  notify?: boolean; // false → no Telegram message (the sender already notifies the team)
 }
 
 export type IntakeResult =
@@ -50,7 +51,7 @@ const ALIAS: Record<string, string[]> = {
   fb_platform: ["fb_platform", "platform"],
   page_url: ["page_url", "page", "url", "landing", "landing_url", "referer", "referrer"],
 };
-const SKIP = new Set(["key", "secret", "token", "is_organic", "is_test", "page_id", "page_name", "form_name", "comment_internal"]);
+const SKIP = new Set(["key", "secret", "token", "notify", "is_organic", "is_test", "page_id", "page_name", "form_name", "comment_internal"]);
 const TECH = new Set(TECH_FIELDS.map((f) => f.key));
 
 function str(v: unknown): string {
@@ -105,6 +106,7 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
     name, phone: take("phone"), email: take("email"), telegram: take("telegram"), instagram: take("instagram"),
     source: take("source"), sourceDetail: campaign && !/^\d{5,25}$/.test(campaign) ? campaign : undefined,
     at: parseAt(take("at")), tech, answers: [],
+    notify: !["0", "false", "no"].includes(flat.notify ?? ""),
   };
   if (campaign && /^\d{5,25}$/.test(campaign) && !tech.campaign_id) tech.campaign_id = campaign;
   for (const k of order) if (!used.has(k) && !SKIP.has(k) && !TECH.has(k) && !Object.values(ALIAS).some((a) => a.includes(k))) input.answers.push([label[k], flat[k]]);
@@ -205,7 +207,7 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
     console.error("intake: auto tasks", e);
   }
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  await sendTelegram(
+  if (x.notify !== false) await sendTelegram(
     [`<b>Новий лід #${lead.number}</b> · ${esc(source)}${detail ? ` · ${esc(detail)}` : ""}`, x.name && esc(x.name), phone && esc(phone), email && esc(email)]
       .filter(Boolean).join("\n"),
   ).catch(() => false);
