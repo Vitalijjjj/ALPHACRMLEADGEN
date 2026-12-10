@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import { ChevronRight, Info } from "lucide-react";
-import { fmtMoney, txPeriod } from "@/lib/finance";
+import { fmtMoney, monthRuleShort, txPeriod } from "@/lib/finance";
 import { pnlSplit, usePnlData, type PnlSplit } from "@/components/finance/pnlData";
 
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
@@ -151,7 +151,7 @@ export default function PnlTableTab({ year }: { year: number }) {
           </table>
         </div>
         <div className="px-5 py-3 border-t border-[var(--border)] text-[11px] text-[var(--text-dim)]">
-          Місяць — з {fin.monthStartDay}-го по {fin.monthStartDay}-те. Клік по стрілці — згорнути / розгорнути рядки. Постійні витрати — «Підписки / ПЗ», «Зв&apos;язок», «Бухгалтерія», «Офіс / техніка», «Банк / комісії» без проєкту; решта — змінні.
+          {monthRuleShort(fin.monthStartDay)}. Клік по стрілці — згорнути / розгорнути рядки. Постійні витрати — «Підписки / ПЗ», «Зв&apos;язок», «Бухгалтерія», «Офіс / техніка», «Банк / комісії» без проєкту; решта — змінні.
         </div>
       </div>
 

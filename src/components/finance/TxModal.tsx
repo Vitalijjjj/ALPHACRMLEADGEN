@@ -9,7 +9,7 @@ import {
 import { Modal } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import {
-  ADS_CAT, CONV_CAT, CURRENCIES, WD_CAT, kindOf, projectTitle, PRESET_META, TAX6_CAT, TAX_CATS, TAX_PER_PAYMENT, fmtMoney, periodForNew, periodLabel, periodOf, presetOf, shiftPeriod,
+  ADS_CAT, CONV_CAT, CURRENCIES, WD_CAT, kindOf, projectTitle, PRESET_META, TAX6_CAT, TAX_CATS, TAX_PER_PAYMENT, dayOrd, fmtMoney, periodForNew, startDayAt, periodLabel, periodOf, presetOf, shiftPeriod,
   type TxKind, type TxPreset,
 } from "@/lib/finance";
 import { leadDisplayName } from "@/lib/leadOptions";
@@ -204,9 +204,10 @@ export default function TxModal({
   const uah = Number.isFinite(n) ? n * r : 0;
   const unpaid = stages.filter((s) => !s.paidAt || s.id === edit?.stageId);
 
-  // the 10th: before the dividend split → old month, after it → new month
+  // the split day (10th; from 2027 the 1st): before the dividend split → old month, after it → new month
   const dateObj = new Date(`${date}T12:00`);
-  const onBoundary = dateObj.getDate() === fin.monthStartDay;
+  const splitDay = startDayAt(dateObj, fin.monthStartDay);
+  const onBoundary = dateObj.getDate() === splitDay;
   const sameDay = edit && localDate(new Date(edit.date)) === date && edit.kind === kind;
   const auto = sameDay && edit?.autoPeriod ? { period: edit.autoPeriod, boundary: onBoundary, split: false } : periodForNew(journal.filter((t) => t.id !== edit?.id), kind, dateObj, fin.monthStartDay);
   const autoPeriod = auto.period;
@@ -579,7 +580,7 @@ export default function TxModal({
           {onBoundary && kind !== "owner" && splitToday && (
             <div className="rounded-xl border border-[#C98C0A]/25 bg-[#C98C0A]/[0.05] px-3 py-2">
               <div className="text-[11px] text-[var(--text-muted)] mb-1.5">
-                {fin.monthStartDay}-те — день поділу дивідендів. {auto.split ? "Поділ уже внесено — операція йде в новий місяць." : "Поділу ще не було — операція закриває старий місяць."}
+                {dayOrd(splitDay)} — день поділу дивідендів. {auto.split ? "Поділ уже внесено — операція йде в новий місяць." : "Поділу ще не було — операція закриває старий місяць."}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {([["До поділу", oldP], ["Після поділу", newP]] as const).map(([l, p]) => (

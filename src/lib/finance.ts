@@ -129,7 +129,7 @@ export interface FinanceSettings {
   accounts: Account[];
   fops: FopTax[];
   taxRealFrom: string;            // з цього місяця податки — реальні операції (попап 6%, автосписання 9-го); раніше — нараховувались
-  monthStartDay: number;          // 10 → місяць з 10-го по 10-те (виплати власникам 10-го — у попередній місяць)
+  monthStartDay: number;          // 10 → місяць з 10-го по 10-те (виплати власникам 10-го — у попередній місяць); з 2027-01 — календарний (CALENDAR_FROM)
   taxes: { esv: number; fops: number; single: number; military: number }; // фіксовані за місяць, грн
   plan: Record<string, number>;   // план чистого прибутку на місяць ("2026-10" → 265000)
   planTurnover: Record<string, number>; // план обороту (усі надходження) на місяць
@@ -301,9 +301,23 @@ export function accountShort(a: Pick<Account, "name" | "group" | "currency">): s
 export const fixedTaxes = (f: FinanceSettings) => f.taxes.esv * f.taxes.fops + f.taxes.single + f.taxes.military;
 
 // ── periods: a month runs from `startDay` to `startDay - 1` of the next month ──
+// From January 2027 the owners split the money on the 1st: months are calendar ones (December 2026 = 10.12 → 31.12).
+export const CALENDAR_FROM = "2027-01";
+const CALENDAR_FROM_DATE = new Date(2027, 0, 1);
+/** Start day in effect on a date (the split day: 10 till the end of 2026, then 1). */
+export const startDayAt = (date: Date | string, startDay = 10) => (new Date(date) >= CALENDAR_FROM_DATE ? 1 : startDay);
+/** Start day of a period. */
+export const startDayOf = (period: string, startDay = 10) => (period >= CALENDAR_FROM ? 1 : startDay);
+/** «10-те» / «1-ше» */
+export const dayOrd = (d: number) => `${d}-${d === 1 ? "ше" : d === 2 ? "ге" : d === 3 ? "тє" : "те"}`;
+/** The month rule in a few words, for hints. */
+export const monthRuleShort = (startDay = 10, now: Date = new Date()) => now >= CALENDAR_FROM_DATE
+  ? "Місяць — календарний: 1-го ділимо гроші, ці виплати йдуть у попередній місяць"
+  : `Місяць — з ${startDay}-го по ${dayOrd(startDay)} (з січня 2027 — календарний, ділимо 1-го)`;
 
 export function periodOf(date: Date | string, startDay = 10): string {
   const d = new Date(date);
+  startDay = startDayAt(d, startDay);
   let y = d.getFullYear();
   let m = d.getMonth(); // 0-based
   if (d.getDate() < startDay) { m -= 1; if (m < 0) { m = 11; y -= 1; } }
@@ -312,7 +326,7 @@ export function periodOf(date: Date | string, startDay = 10): string {
 
 export function periodRange(period: string, startDay = 10): { from: Date; to: Date } {
   const [y, m] = period.split("-").map(Number);
-  return { from: new Date(y, m - 1, startDay), to: new Date(y, m, startDay) }; // [from, to)
+  return { from: new Date(y, m - 1, startDayOf(period, startDay)), to: new Date(y, m, startDayOf(shiftPeriod(period, 1), startDay)) }; // [from, to)
 }
 
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
@@ -374,7 +388,7 @@ export function withFxDiff<T extends TxLike>(txs: T[]): T[] {
 // anything else on the 10th counts as the old month until we know the split already happened).
 export function autoPeriod(kind: string, date: Date | string, startDay = 10): string {
   const p = periodOf(date, startDay);
-  return new Date(date).getDate() === startDay ? shiftPeriod(p, -1) : p;
+  return new Date(date).getDate() === startDayAt(date, startDay) ? shiftPeriod(p, -1) : p;
 }
 export const txPeriod = (t: TxLike, startDay = 10) => t.period || t.autoPeriod || autoPeriod(t.kind, t.date, startDay);
 
@@ -382,7 +396,7 @@ export const txPeriod = (t: TxLike, startDay = 10) => t.period || t.autoPeriod |
 const orderKey = (t: Pick<TxLike, "date" | "createdAt">) => [new Date(t.date).getTime(), t.createdAt ? new Date(t.createdAt).getTime() : 0] as const;
 const after = (a: readonly [number, number], b: readonly [number, number]) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
 
-// Moment of the dividend split that closes `old` (first dividend paid for it within 5 days before the boundary 10th, or on it).
+// Moment of the dividend split that closes `old` (first dividend paid for it within 5 days before the boundary day — the 10th, from 2027 the 1st — or on it).
 function splitMoment(txs: TxLike[], old: string, startDay: number): readonly [number, number] | null {
   const boundary = periodRange(old, startDay).to; // 10th 00:00 of the next month
   const fromT = boundary.getTime() - 5 * 86_400_000;
@@ -392,7 +406,7 @@ function splitMoment(txs: TxLike[], old: string, startDay: number): readonly [nu
     if (t.kind !== "owner") continue;
     const d = new Date(t.date).getTime();
     if (d < fromT || d >= toT) continue;
-    if ((t.period || periodOf(new Date(d - (new Date(d).getDate() === startDay ? 86_400_000 : 0)), startDay)) !== old) continue;
+    if ((t.period || periodOf(new Date(d - (new Date(d).getDate() === startDayAt(new Date(d), startDay) ? 86_400_000 : 0)), startDay)) !== old) continue;
     const k = orderKey(t);
     if (!best || after(best, k)) best = k;
   }
@@ -406,7 +420,7 @@ export function assignPeriods<T extends TxLike>(txs: T[], startDay = 10): T[] {
     if (t.period) return t;
     const d = new Date(t.date);
     const base = periodOf(d, startDay);
-    if (d.getDate() !== startDay) return { ...t, autoPeriod: base };
+    if (d.getDate() !== startDayAt(d, startDay)) return { ...t, autoPeriod: base };
     const old = shiftPeriod(base, -1);
     if (t.kind === "owner") return { ...t, autoPeriod: old };
     if (!cache.has(old)) cache.set(old, splitMoment(txs, old, startDay));
@@ -418,7 +432,7 @@ export function assignPeriods<T extends TxLike>(txs: T[], startDay = 10): T[] {
 // Month for a new operation dated `date` (entered now), given the journal.
 export function periodForNew(txs: TxLike[], kind: string, date: Date, startDay = 10): { period: string; boundary: boolean; split: boolean } {
   const base = periodOf(date, startDay);
-  if (date.getDate() !== startDay) return { period: base, boundary: false, split: false };
+  if (date.getDate() !== startDayAt(date, startDay)) return { period: base, boundary: false, split: false };
   const old = shiftPeriod(base, -1);
   if (kind === "owner") return { period: old, boundary: true, split: false };
   const split = !!splitMoment(txs, old, startDay);
@@ -426,7 +440,7 @@ export function periodForNew(txs: TxLike[], kind: string, date: Date, startDay =
 }
 
 // «з 10-го по 10-те» — the month rule in words, for hints.
-export const periodRule = (startDay = 10) => `місяць — з ${startDay}-го по ${startDay}-те: ${startDay}-го ділимо гроші, ці виплати власникам ідуть у місяць, що закривається`;
+export const periodRule = (startDay = 10, now: Date = new Date()) => { const d = startDayAt(now, startDay); return d === 1 ? "місяць — календарний: 1-го ділимо гроші, ці виплати власникам ідуть у місяць, що закривається" : `місяць — з ${d}-го по ${dayOrd(d)}: ${d}-го ділимо гроші, ці виплати власникам ідуть у місяць, що закривається`; };
 
 type TaxFin = Pick<FinanceSettings, "accounts" | "taxRealFrom" | "monthStartDay">;
 const realTax = (t: TxLike, fin: TaxFin) => t.kind === "tax" && txPeriod(t, fin.monthStartDay) >= fin.taxRealFrom;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { uk } from "date-fns/locale";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { periodLabel, periodOf, periodRange, shiftPeriod } from "@/lib/finance";
+import { monthRuleShort, periodLabel, periodOf, periodRange, shiftPeriod } from "@/lib/finance";
 import { localDate } from "@/components/tasks/taskUtils";
 
 // What the ledger shows: a finance month (10th → 10th, with the dividend split rule), all time, or any dates.
@@ -111,7 +111,7 @@ export default function PeriodPicker({ value, onChange, startDay, align = "left"
                 {x.label}
               </button>
             ))}
-            <div className="hidden sm:block mt-auto px-3 pt-3 text-[10px] leading-snug text-[var(--text-dim)]">Місяць — з {startDay}-го по {startDay}-те</div>
+            <div className="hidden sm:block mt-auto px-3 pt-3 text-[10px] leading-snug text-[var(--text-dim)]">{startDay === 1 ? "Календарний місяць" : monthRuleShort(startDay)}</div>
           </div>
           <div className="p-3.5">
             <div className="relative z-10 flex items-center justify-between mb-2">
