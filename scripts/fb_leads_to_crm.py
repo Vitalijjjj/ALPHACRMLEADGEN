@@ -27,6 +27,7 @@ LOG = DIR / "log.txt"
 TOKEN_FILE = HOME / "gural-leads" / "txt.txt"
 PAGE = "824977654021460"
 API = "https://graph.facebook.com/v23.0/"
+NAME_KEYS = {"full_name", "Віталій"}  # form questions that hold the client's name
 START = "2026-12-09T22:00:00+00:00"  # 10.12.2026 00:00 за Києвом: старіші ліди в CRM не створюються
 MAX_PAGES = 5
 FIELDS = "id,created_time,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id,platform,is_organic,field_data"
@@ -118,7 +119,9 @@ def main():
         body["notify"] = "0"  # the team already gets this lead in Telegram from leads_to_telegram.py
         for x in l.get("field_data", []):
             v = (x.get("values") or [""])[0]
-            body[x["name"]] = labels.get(x["name"], {}).get(v, v)
+            # the name question of «Форма без бабок» has the key «Віталій» — it is the client's name
+            key = "full_name" if x["name"] in NAME_KEYS else x["name"]
+            body[key] = labels.get(x["name"], {}).get(v, v)
         req = urllib.request.Request(crm + "/api/leads/intake", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", "x-webhook-secret": secret})
         try:

@@ -72,6 +72,8 @@ export const BUILTIN_FIELDS: { key: string; label: string; section: string }[] =
   { key: "email", label: "Email", section: "contact" },
   { key: "messenger", label: "Канал комунікації", section: "contact" },
   { key: "amount", label: "Сума", section: "deal" },
+  { key: "budget", label: "Бюджет", section: "deal" },
+  { key: "siteWhen", label: "Коли потрібен сайт", section: "deal" },
   { key: "kpAt", label: "Дата і час КП", section: "deal" },
   { key: "service", label: "Послуга", section: "deal" },
   { key: "niche", label: "Ніша", section: "deal" },
@@ -110,9 +112,11 @@ export interface FunnelFields {
 }
 
 // Built-ins added after funnels were first saved — they appear in existing funnels automatically.
-const LATER_BUILTINS = new Set(["kpAt", "heardFrom"]);
+const LATER_BUILTINS = new Set(["kpAt", "heardFrom", "budget", "siteWhen"]);
 // Where a later built-in is inserted in an existing funnel: right after this field (same block).
-const LATER_AFTER: Record<string, string> = { kpAt: "amount", heardFrom: "source" };
+// …and only into funnels that have that field.
+const ANCHORED_ONLY = new Set(["budget", "siteWhen"]);
+const LATER_AFTER: Record<string, string> = { kpAt: "amount", heardFrom: "source", budget: "amount", siteWhen: "budget" };
 
 export function defaultFunnelFields(): FunnelFields {
   return {
@@ -358,6 +362,7 @@ function normFields(raw: unknown): FunnelFields {
     const section = sectionIds.has(b.section) ? b.section : CONTACT_SECTION;
     const after = LATER_AFTER[b.key] ? items.findIndex((i) => i.builtin && i.id === LATER_AFTER[b.key]) : -1;
     const field: CardField = { id: b.key, builtin: true, label: b.label, section, type: "text", options: [] };
+    if (after < 0 && ANCHORED_ONLY.has(b.key)) { seen.add(b.key); continue; } // a funnel without «Сума» (partners) doesn't need them
     if (after >= 0) items.splice(after + 1, 0, { ...field, section: items[after].section });
     else items.push(field);
     seen.add(b.key);
@@ -525,7 +530,7 @@ export function cardField(funnel: Funnel, key: string): CardField | undefined {
 
 // Built-in fields whose value can be typed as a fixed value / copied into a custom field as text.
 export const SIMPLE_BUILTINS = new Set([
-  "telegram", "instagram", "email", "messenger", "amount", "service", "niche", "source", "heardFrom", "geo", "comment",
+  "telegram", "instagram", "email", "messenger", "amount", "service", "niche", "source", "heardFrom", "geo", "comment", "budget", "siteWhen",
   "siteStructure", "paymentSystem", "projectDeadline", "pushStage", "pushComment",
 ]);
 

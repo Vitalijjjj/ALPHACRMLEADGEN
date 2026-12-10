@@ -4,7 +4,7 @@
 // the server maps it to Prisma (src/lib/leadFilterServer.ts).
 
 import {
-  LEAD_SOURCES, LEAD_SERVICES, COMMUNICATION_CHANNELS, PAYMENT_SYSTEMS, PUSH_STAGES, CALENDAR_STATUSES, HEARD_FROM,
+  LEAD_SOURCES, LEAD_SERVICES, COMMUNICATION_CHANNELS, PAYMENT_SYSTEMS, PUSH_STAGES, CALENDAR_STATUSES, HEARD_FROM, SITE_WHEN,
 } from "@/lib/leadOptions";
 
 export type AmountOp = "eq" | "gt" | "lt" | "range";
@@ -57,6 +57,8 @@ export const FILTER_FIELDS: FilterFieldDef[] = [
   { key: "hasExtraLang", label: "Додаткова мова", section: "lead", type: "bool" },
   { key: "languages", label: "Мови", section: "lead", type: "text" },
   { key: "projectDeadline", label: "Дедлайн проєкту", section: "lead", type: "text" },
+  { key: "budget", label: "Бюджет", section: "lead", type: "text" },
+  { key: "siteWhen", label: "Коли потрібен сайт", section: "lead", type: "multi", options: SITE_WHEN },
   // Контакт
   { key: "phone", label: "Телефон", section: "contact", type: "text", placeholder: "Можна кінець номера, напр. 4501" },
   { key: "telegram", label: "Telegram", section: "contact", type: "text" },

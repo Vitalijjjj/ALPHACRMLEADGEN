@@ -42,6 +42,8 @@ model Lead {
   pushStage        String?
   messenger        String?
   heardFrom        String? // «Де побачили» (сказав клієнт)
+  budget           String? // «Бюджет» — з форми («350€», «600€+») або вручну
+  siteWhen         String? // «Коли потрібен сайт» — «Зараз» / «За місяць» / «Цікавлюсь»
   calendarAt       DateTime?
   calendarStatus   String?
   funnelId         String?    // воронка (null = перша воронка з налаштувань)

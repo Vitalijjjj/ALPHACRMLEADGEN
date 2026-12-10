@@ -153,6 +153,15 @@ export const HEARD_FROM_ACCENT: Record<string, string> = {
   "Інше": "#a1a1aa",
 };
 
+// «Коли потрібен сайт» — answer of the lead form (stored in Lead.siteWhen).
+export const SITE_WHEN = ["Зараз", "За місяць", "Цікавлюсь"];
+export const SITE_WHEN_ACCENT: Record<string, string> = { "Зараз": "#4ade80", "За місяць": "#fbbf24", "Цікавлюсь": "#a1a1aa" };
+/** «за_місяць» / «ЗАРАЗ» → «За місяць» / «Зараз» */
+export const normSiteWhen = (v: string) => {
+  const s = v.replace(/_/g, " ").trim().toLowerCase();
+  return SITE_WHEN.find((o) => o.toLowerCase() === s) ?? (s ? s[0].toUpperCase() + s.slice(1) : "");
+};
+
 // Channel where the conversation with the client happens (stored in Lead.messenger).
 export const COMMUNICATION_CHANNELS = ["WhatsApp", "Telegram", "Viber"];
 

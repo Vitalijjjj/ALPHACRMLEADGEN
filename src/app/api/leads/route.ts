@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const {
     name, instagram, telegram, phone, email, comment, source, sourceDetail, geo, niche, amount, tags, status,
-    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, heardFrom, createdAt,
+    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, heardFrom, budget, siteWhen, createdAt,
     funnelId, closeReason, currency, projectName, payer, partnerId,
   } = body;
 
@@ -132,6 +132,8 @@ export async function POST(req: NextRequest) {
       pushStage: pushStage || null,
       messenger: messenger || null,
       heardFrom: typeof heardFrom === "string" && heardFrom.trim() ? heardFrom.trim() : null,
+      budget: typeof budget === "string" && budget.trim() ? budget.trim() : null,
+      siteWhen: typeof siteWhen === "string" && siteWhen.trim() ? siteWhen.trim() : null,
       ...(createdAt ? { createdAt: new Date(createdAt) } : {}),
       // technical: when the request came in (Kyiv) — editable in the card, compared with GA4 / Facebook
       customFields: (() => { const w = kyivDateTime(createdAt ? new Date(createdAt) : new Date()); return { [LEAD_DATE]: w.date, [LEAD_TIME]: w.time }; })(),

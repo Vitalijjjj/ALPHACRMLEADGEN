@@ -52,13 +52,13 @@ const LOST_VALUES = statusMatchValues("LOST");
 const CLOSED_STATUSES = [...WON_VALUES, ...LOST_VALUES];
 
 // Text fields: filter key → Lead column (contains, case-insensitive).
-const TEXT_COLUMNS: Record<string, "name" | "email" | "niche" | "geo" | "comment" | "sourceDetail" | "siteStructure" | "languages" | "projectDeadline"> = {
+const TEXT_COLUMNS: Record<string, "name" | "email" | "niche" | "geo" | "comment" | "sourceDetail" | "siteStructure" | "languages" | "projectDeadline" | "budget"> = {
   name: "name", email: "email", niche: "niche", geo: "geo", comment: "comment",
-  campaign: "sourceDetail", siteStructure: "siteStructure", languages: "languages", projectDeadline: "projectDeadline",
+  campaign: "sourceDetail", siteStructure: "siteStructure", languages: "languages", projectDeadline: "projectDeadline", budget: "budget",
 };
 // Multi-select fields with exact values: filter key → Lead column.
-const MULTI_COLUMNS: Record<string, "service" | "messenger" | "heardFrom" | "paymentSystem" | "pushStage" | "calendarStatus"> = {
-  services: "service", messengers: "messenger", heardFrom: "heardFrom", paymentSystems: "paymentSystem", pushStages: "pushStage", calendarStatuses: "calendarStatus",
+const MULTI_COLUMNS: Record<string, "service" | "messenger" | "heardFrom" | "paymentSystem" | "pushStage" | "calendarStatus" | "siteWhen"> = {
+  services: "service", messengers: "messenger", heardFrom: "heardFrom", paymentSystems: "paymentSystem", pushStages: "pushStage", calendarStatuses: "calendarStatus", siteWhen: "siteWhen",
 };
 // Date fields: filter key → Lead column ("closed" is special, see below).
 const DATE_COLUMNS: Record<string, "createdAt" | "updatedAt" | "pushAt" | "calendarAt" | "remindAt"> = {

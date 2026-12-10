@@ -75,6 +75,8 @@ export function ensureSchema(): Promise<void> {
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "sourceLeadNumber" INTEGER`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "kpAt" TIMESTAMP(3)`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "heardFrom" TEXT`);
+      await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "budget" TEXT`);
+      await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "siteWhen" TEXT`);
       await db.$executeRawUnsafe(`ALTER TABLE "Activity" ADD COLUMN IF NOT EXISTS "pinned" BOOLEAN`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "caseUrl" TEXT`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "partnerId" TEXT`);

@@ -18,6 +18,7 @@ import MessengerIcon from "@/components/ui/MessengerIcon";
 import { timeAgo } from "@/lib/timeAgo";
 import { getFunnel, resolveStage, LEGACY_LOSS_REASONS, type CrmSettings } from "@/lib/crmSettings";
 import StageBar from "@/components/leads/StageBar";
+import { touchesOf } from "@/lib/touches";
 import CloseLeadModal from "@/components/leads/CloseLeadModal";
 import LeadSearchFilter, { type FilterOptions } from "@/components/leads/LeadSearchFilter";
 import FunnelPicker from "@/components/leads/FunnelPicker";
@@ -61,6 +62,7 @@ interface Lead {
   pushComment: string | null;
   messenger: string | null;
   heardFrom?: string | null;
+  customFields?: unknown;
   sourceDetail: string | null;
   calendarAt: string | null;
   calendarStatus: string | null;
@@ -628,6 +630,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                 <td className="px-3 py-2">
                   <StageBar
                     resolved={resolveStage(settings, lead)}
+                    touches={touchesOf(lead).length}
                     onChange={(st) => moveStage(lead, st)}
                     onFinish={() => setClosingLead({ lead })}
                   />

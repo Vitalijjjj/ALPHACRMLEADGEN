@@ -4,6 +4,7 @@ import { ensureAdsSchema } from "@/lib/adsSchema";
 import { a1, adsSheetId, ensureSheet, readValues, sheetTitles } from "@/lib/sheetsApi";
 import { normPhone } from "@/lib/adsExport";
 import { intakeLead } from "@/lib/leadIntakeServer";
+import { normSiteWhen } from "@/lib/leadOptions";
 import { getFinance, rateOn } from "@/lib/financeServer";
 import { getFx } from "@/lib/fxServer";
 import { toEur, type FxRates } from "@/lib/currency";
@@ -203,16 +204,18 @@ async function linkFbLeads(sheet: string) {
   const head = (values[0] ?? []).map((h) => String(h ?? "").trim().toLowerCase());
   const col = (n: string) => head.indexOf(n);
   const c = { meta: col("meta_lead_id"), at: col("created_time"), ad: col("ad_id"), adset: col("adset_id"), camp: col("campaign_id"), form: col("form_id"), platform: col("platform"), phone: col("phone"),
-    name: col("full_name") >= 0 ? col("full_name") : col("name"), email: col("email"), campName: col("campaign_name") };
+    name: col("full_name") >= 0 ? col("full_name") : col("name"), email: col("email"), campName: col("campaign_name"),
+    budget: head.findIndex((h) => /бюджет|budget/.test(h)), when: head.findIndex((h) => /коли|when/.test(h)) };
   if (c.ad < 0 || (c.phone < 0 && c.meta < 0)) throw new Error(`аркуш «${FB_LEADS_SHEET}»: немає колонок ad_id і phone / meta_lead_id`);
   const cell = (r: unknown[], i: number) => (i < 0 ? "" : String(r[i] ?? "").trim());
   const fb = values.slice(1).map((r) => ({
     meta: goodId(cell(r, c.meta)), at: new Date(cell(r, c.at)), ad: goodId(cell(r, c.ad)), adset: goodId(cell(r, c.adset)),
     camp: goodId(cell(r, c.camp)), form: goodId(cell(r, c.form)), platform: cell(r, c.platform), phone: normPhone(cell(r, c.phone)),
     rawPhone: cell(r, c.phone), name: cell(r, c.name), email: cell(r, c.email), campName: cell(r, c.campName),
+    budget: cell(r, c.budget).replace(/_/g, " "), when: normSiteWhen(cell(r, c.when)),
   })).filter((x) => x.ad);
 
-  const leads = await db.lead.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true, createdAt: true, customFields: true } });
+  const leads = await db.lead.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true, createdAt: true, customFields: true, budget: true, siteWhen: true } });
   const byPhone = new Map<string, typeof leads>();
   const byMeta = new Map<string, (typeof leads)[number]>();
   for (const l of leads) {
@@ -253,8 +256,9 @@ async function linkFbLeads(sheet: string) {
     if (f.meta) next.meta_lead_id = f.meta;
     if (f.form) next.fb_form_id = f.form;
     if (f.platform) next.fb_platform = f.platform;
-    if (Object.keys(next).every((k) => String(cf[k] ?? "") === String(next[k] ?? ""))) continue;
-    await db.lead.update({ where: { id: lead.id }, data: { customFields: next as object } });
+    const fill = { ...(f.budget && !lead.budget ? { budget: f.budget } : {}), ...(f.when && !lead.siteWhen ? { siteWhen: f.when } : {}) };
+    if (!Object.keys(fill).length && Object.keys(next).every((k) => String(cf[k] ?? "") === String(next[k] ?? ""))) continue;
+    await db.lead.update({ where: { id: lead.id }, data: { customFields: next as object, ...fill } });
     updated++;
   }
   let created = 0;
@@ -265,7 +269,7 @@ async function linkFbLeads(sheet: string) {
     if (f.meta) tech.meta_lead_id = f.meta;
     if (f.form) tech.fb_form_id = f.form;
     if (f.platform) tech.fb_platform = f.platform;
-    const r = await intakeLead({ name: f.name, phone: f.rawPhone, email: f.email, source: "Таргет", sourceDetail: f.campName || undefined, at: f.at, tech, answers: [] }, "sheet");
+    const r = await intakeLead({ name: f.name, phone: f.rawPhone, email: f.email, source: "Таргет", sourceDetail: f.campName || undefined, at: f.at, tech, answers: [], budget: f.budget || undefined, siteWhen: f.when || undefined }, "sheet");
     if (r.ok && r.created) created++;
     else if (!r.ok) unmatched++;
   }

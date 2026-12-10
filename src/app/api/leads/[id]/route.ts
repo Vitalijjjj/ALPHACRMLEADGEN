@@ -108,6 +108,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body.pushStage        !== undefined) data.pushStage        = body.pushStage || null;
     if (body.messenger        !== undefined) data.messenger        = body.messenger || null;
     if (body.heardFrom        !== undefined) data.heardFrom        = typeof body.heardFrom === "string" && body.heardFrom.trim() ? body.heardFrom.trim() : null;
+    if (body.budget           !== undefined) data.budget           = typeof body.budget === "string" && body.budget.trim() ? body.budget.trim() : null;
+    if (body.siteWhen         !== undefined) data.siteWhen         = typeof body.siteWhen === "string" && body.siteWhen.trim() ? body.siteWhen.trim() : null;
     if (body.calendarAt       !== undefined) data.calendarAt       = body.calendarAt ? parseWarsawDate(body.calendarAt) : null;
     if (body.kpAt             !== undefined) data.kpAt             = body.kpAt ? new Date(body.kpAt) : null; // ISO (real instant)
     if (body.calendarStatus   !== undefined) data.calendarStatus   = body.calendarStatus || null;

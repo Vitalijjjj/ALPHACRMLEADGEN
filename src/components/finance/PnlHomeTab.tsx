@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowDownLeft, Briefcase, Check, Coins, Crown, HandCoins
 import { Modal } from "@/components/ui/modal";
 import { groupNum, numText, parseNum } from "@/lib/numInput";
 import { toastError } from "@/components/ui/toast";
-import { ADS_CAT, accountBalances, fmtMoney, periodLabel, periodRange, shiftPeriod, stageStatus } from "@/lib/finance";
+import { ADS_CAT, accountBalances, fmtMoney, isPersonal, periodLabel, periodRange, shiftPeriod, stageStatus } from "@/lib/finance";
 import { DividendModal } from "@/components/finance/CashflowTab";
 import { SCHEDULE_KEY, rowCurrency, type ScheduleRow } from "@/components/finance/useFinance";
 import { pct, pnlSplit, projectStats, usePnlData } from "@/components/finance/pnlData";
@@ -74,7 +74,7 @@ export default function PnlHomeTab({ value, onPick, canEdit, onOpenProjects }: {
 
   // money now
   const bal = accountBalances(fin.accounts, d.txs, { EUR: fx.eurUah, USD: fx.usdUah });
-  const live = fin.accounts.filter((a) => !a.archived);
+  const live = fin.accounts.filter((a) => !a.archived && !isPersonal(a));
   const accUah = (id: string, cur: string) => d.toUah(bal[id] ?? 0, cur);
   const crypto = live.filter((a) => a.offBooks).reduce((sum, a) => sum + accUah(a.id, a.currency), 0);
   const GROUP_COLORS = ["#C98C0A", "#38bdf8", "#22c55e", "#a855f7", "#f472b6", "#f97316", "#94a3b8"];

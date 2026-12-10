@@ -16,7 +16,7 @@ export const FB_CASH_PLATFORM = "Facebook Ads";
  * and per sale for every campaign. Operations made this way carry createdBy = FB_CASH.createdBy and are rewritten on every import.
  */
 export const FB_CASH = {
-  accountId: "a_comp_vit",          // «Гроші компанії «Віталій»» (рішення власника 09.12.2026)
+  accountId: "a_fb_ads",            // «Рекламний кабінет Facebook»: витрати за таблицею; списання з карток — перекази сюди (10.12.2026)
   from: "2025-09-01",               // уся історія з таблиці
   createdBy: "Facebook Ads (таблиця)",
   trafficType: "Таргет",

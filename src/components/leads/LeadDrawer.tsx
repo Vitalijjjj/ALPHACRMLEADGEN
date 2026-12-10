@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import CalendarModal from "@/components/leads/CalendarModal";
 import {
-  COMMUNICATION_CHANNELS, CHANNEL_ACCENT, PUSH_STAGES, LEAD_SERVICES, PAYMENT_SYSTEMS, HEARD_FROM, HEARD_FROM_ACCENT,
+  COMMUNICATION_CHANNELS, CHANNEL_ACCENT, PUSH_STAGES, LEAD_SERVICES, PAYMENT_SYSTEMS, HEARD_FROM, HEARD_FROM_ACCENT, SITE_WHEN, SITE_WHEN_ACCENT,
   leadDisplayName, hasRealName,
 } from "@/lib/leadOptions";
 import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/ui/MessengerIcon";
@@ -87,6 +87,8 @@ interface LeadDetail {
   pushStage: string | null;
   messenger: string | null;
   heardFrom: string | null;
+  budget?: string | null;
+  siteWhen?: string | null;
   funnelId: string | null;
   closeReason: string | null;
   closedAt: string | null;
@@ -1021,6 +1023,32 @@ export default function LeadDrawer({
       );
       case "geo": return (
         <Field label={label} value={lead.geo ?? ""} onSave={(v) => patch({ geo: v })} />
+      );
+      case "budget": return (
+        <Field label={label} value={lead.budget ?? ""} placeholder="350€, 600€+… — з форми або вручну" onSave={(v) => patch({ budget: v })} />
+      );
+      case "siteWhen": return (
+        <div className="py-1.5">
+          <div className="text-[10px] uppercase tracking-wide text-[var(--text-dim)] mb-1">{label}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {[...SITE_WHEN, ...(lead.siteWhen && !SITE_WHEN.includes(lead.siteWhen) ? [lead.siteWhen] : [])].map((h) => {
+              const active = lead.siteWhen === h;
+              const accent = SITE_WHEN_ACCENT[h] ?? "#a1a1aa";
+              return (
+                <button
+                  key={h}
+                  onClick={() => patch({ siteWhen: active ? null : h })}
+                  className="px-2.5 py-0.5 rounded-lg text-xs transition-all cursor-pointer border"
+                  style={active
+                    ? { background: `${accent}22`, color: accent, borderColor: `${accent}55` }
+                    : { background: "transparent", color: "var(--text-muted)", borderColor: "var(--border)" }}
+                >
+                  {h}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       );
       case "comment": return (
         <Field label={label} kind="textarea" value={lead.comment ?? ""} onSave={(v) => patch({ comment: v })} />

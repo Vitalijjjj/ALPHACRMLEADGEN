@@ -47,13 +47,14 @@ export const isTxKind = (v: unknown): v is TxKind => typeof v === "string" && v 
 export const CURRENCIES = ["UAH", "EUR", "USD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-export type AccountKind = "fop" | "paypal" | "crypto" | "card" | "company" | "other";
+export type AccountKind = "fop" | "paypal" | "crypto" | "card" | "company" | "personal" | "other";
 export const ACCOUNT_KINDS: { key: AccountKind; label: string; color: string }[] = [
   { key: "fop", label: "ФОП", color: "#C98C0A" },
   { key: "company", label: "Гроші компанії", color: "#22c55e" },
   { key: "card", label: "Карти", color: "#a78bfa" },
   { key: "paypal", label: "PayPal", color: "#60a5fa" },
   { key: "crypto", label: "Крипта", color: "#f97316" },
+  { key: "personal", label: "Особисті (поза компанією)", color: "#71717a" },
   { key: "other", label: "Інше", color: "#a1a1aa" },
 ];
 export const KIND_META = Object.fromEntries(ACCOUNT_KINDS.map((k) => [k.key, k])) as Record<AccountKind, (typeof ACCOUNT_KINDS)[number]>;
@@ -107,6 +108,8 @@ export function inferKind(a: Pick<Account, "name" | "group" | "offBooks">): Acco
   return "other";
 }
 export const kindOf = (a: Account): AccountKind => a.kind ?? inferKind(a);
+/** Owners' personal money (transit through a ФОП, top-ups from own cards) — shown, but not part of the company's money. */
+export const isPersonal = (a: Account) => kindOf(a) === "personal";
 
 // Monthly taxes of one ФОП (all its accounts share one group): written off automatically on the 9th,
 // so they land in the month that closes on the 10th.

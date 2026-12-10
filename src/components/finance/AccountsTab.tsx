@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Archive, BarChart3, Copy, FileText, Gauge, Landmark, Pencil, Plus, Save, Settings2, X } from "lucide-react";
 import { toast, toastError } from "@/components/ui/toast";
 import {
-  ACCOUNT_KINDS, CURRENCIES, KIND_META, accountBalances, accountShort, fmtMoney, kindOf, newId,
+  ACCOUNT_KINDS, CURRENCIES, KIND_META, accountBalances, accountShort, fmtMoney, isPersonal, kindOf, newId,
   type Account, type AccountKind, type FinanceSettings, type FopTax,
 } from "@/lib/finance";
 import { useFx } from "@/lib/useFx";
@@ -22,17 +22,21 @@ export function fopYear(fop: FopTax, fin: FinanceSettings, txs: TxRow[], year = 
   const ids = new Set(fin.accounts.filter((a) => a.group === fop.group).map((a) => a.id));
   const byId = new Map(txs.map((t) => [t.id, t]));
   const inYear = (t: TxRow) => new Date(t.date).getFullYear() === year;
-  let turnover = 0, taxes = 0;
+  const personal = new Set(fin.accounts.filter(isPersonal).map((a) => a.id));
+  let turnover = 0, taxes = 0, transit = 0;
   for (const t of txs) {
     if (!inYear(t)) continue;
     if (t.kind === "income" && ids.has(t.accountId)) turnover += t.amountUah;
+    // personal money passing through the ФОП (transit) — not the company's, but the bank counts it towards the limit
+    if (t.kind === "transfer" && t.toAccountId && ids.has(t.toAccountId) && personal.has(t.accountId)) transit += t.amountUah;
     if (t.kind === "tax") {
       const parent = t.parentId ? byId.get(t.parentId) : undefined;
       const mine = t.recurringId?.startsWith(`fop:${fop.group}:`) || (parent ? ids.has(parent.accountId) : ids.has(t.accountId));
       if (mine) taxes += t.amountUah;
     }
   }
-  return { turnover, taxes, left: Math.max(0, fop.limit - turnover), share: fop.limit > 0 ? turnover / fop.limit : 0 };
+  const used = turnover + transit;
+  return { turnover, transit, taxes, left: Math.max(0, fop.limit - used), share: fop.limit > 0 ? used / fop.limit : 0 };
 }
 
 // distinct colours for the donut slices
@@ -54,10 +58,10 @@ export default function AccountsTab({ canEdit }: { canEdit: boolean }) {
   const rates = { EUR: fx.eurUah, USD: fx.usdUah };
   const bal = accountBalances(fin.accounts, txs, rates);
   const toUah = (a: Account, v: number) => (a.currency === "UAH" ? v : v * (a.currency === "EUR" ? fx.eurUah : fx.usdUah));
-  const live = fin.accounts.filter((a) => !a.archived);
+  const live = fin.accounts.filter((a) => !a.archived && !isPersonal(a));
   const total = live.reduce((s, a) => s + toUah(a, bal[a.id] ?? 0), 0);
   const byKind = ACCOUNT_KINDS.map((k) => {
-    const list = live.filter((a) => kindOf(a) === k.key);
+    const list = fin.accounts.filter((a) => !a.archived && kindOf(a) === k.key);
     return { ...k, list, sum: list.reduce((s, a) => s + toUah(a, bal[a.id] ?? 0), 0) };
   }).filter((k) => k.list.length);
   // every account with money — one slice each, biggest first
@@ -133,7 +137,12 @@ export default function AccountsTab({ canEdit }: { canEdit: boolean }) {
                 <div className="mt-3.5 flex items-end justify-between gap-3">
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-[var(--text-dim)]">Оборот за рік</div>
-                    <div className="text-xl font-bold tabular-nums text-[var(--text)]">{fmtMoney(y.turnover)}</div>
+                    <div className="text-xl font-bold tabular-nums text-[var(--text)]">{fmtMoney(y.turnover + y.transit)}</div>
+                    {y.transit > 0 && (
+                      <div className="text-[11px] text-[var(--text-dim)] tabular-nums" title="Особисті гроші, що пройшли через ФОП: не гроші компанії, але банк рахує їх у ліміт">
+                        компанія {fmtMoney(y.turnover)} · транзит {fmtMoney(y.transit)}
+                      </div>
+                    )}
                   </div>
                   <div className="text-right">
                     <div className="text-[10px] uppercase tracking-wider text-[var(--text-dim)]">Можна прийняти ще</div>

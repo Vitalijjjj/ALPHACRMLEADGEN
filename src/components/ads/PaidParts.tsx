@@ -198,6 +198,7 @@ export function MonthsChart({ months, mode }: { months: PaidMonth[]; mode: "sale
     m: monthLabel(m.month), spend: Math.round(m.spend),
     cpl: perOf(m.spend, m.leads) ? Math.round(m.spend / m.leads) : null,
     cpt: perOf(m.spend, m.targeted) ? Math.round(m.spend / m.targeted) : null,
+    cps: perOf(m.spend, m.won) ? Math.round(m.spend / m.won) : null,
     net: Math.round(m.net), after: Math.round(afterAds(m)),
   }));
   const fmt = (v: unknown) => (v == null ? "—" : fmtMoney(Number(v)));
@@ -206,7 +207,7 @@ export function MonthsChart({ months, mode }: { months: PaidMonth[]; mode: "sale
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3">
         <h3 className="text-sm font-semibold text-[var(--text)] mr-auto">По місяцях</h3>
         {(mode === "sales"
-          ? [["#f472b6", "Витрачено"], ["#C98C0A", "Ціна ліда"], ["#a78bfa", "Ціна цільового"]]
+          ? [["#f472b6", "Витрачено"], ["#C98C0A", "Ціна ліда"], ["#a78bfa", "Ціна цільового"], ["#22c55e", "Ціна продажу"]]
           : [["#f472b6", "Витрачено"], ["#4ade80", "Чистими з клієнтів"]]
         ).map(([c, l]) => <span key={l} className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}
       </div>
@@ -218,11 +219,13 @@ export function MonthsChart({ months, mode }: { months: PaidMonth[]; mode: "sale
             <YAxis yAxisId="a" tick={{ fill: "#8b8b93", fontSize: 10 }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}к` : String(v))} />
             {mode === "sales" && <YAxis yAxisId="b" orientation="right" tick={{ fill: "#8b8b93", fontSize: 10 }} axisLine={false} tickLine={false} width={44} tickFormatter={(v) => String(v)} />}
             <Tooltip contentStyle={{ background: "#141416", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, fontSize: 12 }} labelStyle={{ color: "#e5e5e5" }}
-              formatter={(v, n) => [fmt(v), n === "spend" ? "Витрачено" : n === "cpl" ? "Ціна ліда" : n === "cpt" ? "Ціна цільового" : "Чистими з клієнтів"]} />
+              formatter={(v, n) => [fmt(v), n === "spend" ? "Витрачено" : n === "cpl" ? "Ціна ліда" : n === "cpt" ? "Ціна цільового" : n === "cps" ? "Ціна продажу" : "Чистими з клієнтів"]} />
             <Bar yAxisId="a" dataKey="spend" fill="#f472b6" fillOpacity={0.55} radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} />
             {mode === "payback" && <Bar yAxisId="a" dataKey="net" fill="#4ade80" fillOpacity={0.7} radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} />}
             {mode === "sales" && <Line yAxisId="b" type="monotone" dataKey="cpl" stroke="#C98C0A" strokeWidth={2} dot={{ r: 2.5 }} connectNulls isAnimationActive={false} />}
             {mode === "sales" && <Line yAxisId="b" type="monotone" dataKey="cpt" stroke="#a78bfa" strokeWidth={2} dot={{ r: 2.5 }} connectNulls isAnimationActive={false} />}
+            {/* sale price is in thousands — on the spend axis, not next to the lead prices */}
+            {mode === "sales" && <Line yAxisId="a" type="monotone" dataKey="cps" stroke="#22c55e" strokeWidth={2} strokeDasharray="5 3" dot={{ r: 3 }} connectNulls isAnimationActive={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

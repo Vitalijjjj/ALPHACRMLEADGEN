@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { PhoneMissed } from "lucide-react";
 import { activeStages, type ResolvedStage } from "@/lib/crmSettings";
+import { TOUCH_MAX } from "@/lib/touches";
 
 // Bitrix-style segmented progress bar for a lead's stage.
 // Filled cells = how far the lead went through the funnel. Clicking a cell moves the lead to that stage;
@@ -13,7 +15,9 @@ export default function StageBar({
   resolved,
   onChange,
   onFinish,
+  touches = 0,
 }: {
+  touches?: number; // «Касання» on the current stage — dots next to the stage name
   resolved: ResolvedStage;
   onChange?: (stageId: string) => void;
   onFinish?: () => void;
@@ -71,11 +75,22 @@ export default function StageBar({
           );
         })}
       </div>
-      <div
-        className="mt-1 text-[11px] leading-tight truncate transition-colors"
-        style={{ color: hoverStage ? hoverStage.color : hover === finalIdx ? "var(--text-muted)" : color }}
-      >
-        {label}
+      <div className="mt-1 flex items-center gap-1.5 min-w-0">
+        <span
+          className="text-[11px] leading-tight truncate transition-colors"
+          style={{ color: hoverStage ? hoverStage.color : hover === finalIdx ? "var(--text-muted)" : color }}
+        >
+          {label}
+        </span>
+        {touches > 0 && hover === null && (
+          <span title={`Касання: ${touches} з ${TOUCH_MAX} без відповіді`} className="flex items-center gap-0.5 shrink-0"
+            style={{ color: touches >= TOUCH_MAX ? "#fb923c" : color }}>
+            <PhoneMissed size={10} />
+            {Array.from({ length: TOUCH_MAX }, (_, i) => (
+              <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < touches ? "currentColor" : "rgba(255,255,255,0.12)" }} />
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

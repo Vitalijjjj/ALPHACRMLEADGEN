@@ -1,8 +1,8 @@
-import { Bitcoin, Building2, CircleDollarSign, CreditCard, Landmark, Wallet, type LucideIcon } from "lucide-react";
+import { Bitcoin, Building2, CircleDollarSign, CreditCard, Landmark, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { KIND_META, kindOf, type Account, type AccountKind } from "@/lib/finance";
 
 export const KIND_ICON: Record<AccountKind, LucideIcon> = {
-  fop: Landmark, company: Building2, card: CreditCard, paypal: CircleDollarSign, crypto: Bitcoin, other: Wallet,
+  fop: Landmark, company: Building2, card: CreditCard, paypal: CircleDollarSign, crypto: Bitcoin, personal: UserRound, other: Wallet,
 };
 export const CUR_SYM: Record<string, string> = { UAH: "₴", USD: "$", EUR: "€" };
 
@@ -18,6 +18,7 @@ export default function AccountIcon({ a, size = 28, plain }: { a?: Account; size
       case "card": return <CreditCard {...props} />;
       case "paypal": return <CircleDollarSign {...props} />;
       case "crypto": return <Bitcoin {...props} />;
+      case "personal": return <UserRound {...props} />;
       default: return <Wallet {...props} />;
     }
   })();

@@ -10,6 +10,7 @@ import { normPhone } from "@/lib/adsExport";
 import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
 import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
+import { normSiteWhen } from "@/lib/leadOptions";
 
 const DUP_DAYS = 30; // the same phone within 30 days → a repeat request on that lead, not a new lead
 
@@ -24,6 +25,9 @@ export interface IntakeInput {
   at?: Date; // when the request was made
   tech: Record<string, string>; // TECH_FIELDS values
   answers: [string, string][]; // other form answers → comment
+  budget?: string;   // «Який у вас бюджет?» → Lead.budget
+  siteWhen?: string; // «Коли потрібен сайт» → Lead.siteWhen
+  niche?: string;    // «Який у вас бізнес» → Lead.niche
   notify?: boolean; // false → no Telegram message (the sender already notifies the team)
 }
 
@@ -109,7 +113,14 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
     notify: !["0", "false", "no"].includes(flat.notify ?? ""),
   };
   if (campaign && /^\d{5,25}$/.test(campaign) && !tech.campaign_id) tech.campaign_id = campaign;
-  for (const k of order) if (!used.has(k) && !SKIP.has(k) && !TECH.has(k) && !Object.values(ALIAS).some((a) => a.includes(k))) input.answers.push([label[k], flat[k]]);
+  for (const k of order) {
+    if (used.has(k) || SKIP.has(k) || TECH.has(k) || Object.values(ALIAS).some((a) => a.includes(k))) continue;
+    // form questions that have their own card fields (the question wording varies from form to form)
+    if (!input.budget && /бюджет|budget/.test(k)) { input.budget = flat[k].replace(/_/g, " "); continue; }
+    if (!input.siteWhen && /коли|when|терм|строк/.test(k)) { input.siteWhen = normSiteWhen(flat[k]); continue; }
+    if (!input.niche && /бізнес|бизнес|business|ніша|ниша|niche/.test(k)) { input.niche = flat[k].replace(/_/g, " "); continue; }
+    input.answers.push([label[k], flat[k]]);
+  }
   return input;
 }
 
@@ -136,6 +147,27 @@ async function campaignName(campaignId: string | undefined): Promise<string | un
 
 const answersText = (a: [string, string][]) => a.map(([k, v]) => `${k}: ${v}`).join("\n");
 
+type Existing = { id: string; budget: string | null; siteWhen: string | null; niche: string | null; customFields: unknown };
+/** Fills what the lead doesn't have yet: form answers with own fields, tech fields, request date / time. Never overwrites. */
+function fillEmpty(l: Existing, x: IntakeInput, tech: Record<string, string>) {
+  const cf = (l.customFields && typeof l.customFields === "object" ? l.customFields : {}) as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...cf };
+  for (const [k, v] of Object.entries(tech)) if (k !== "intake" && !cf[k]) next[k] = v;
+  if (x.at && !cf[LEAD_DATE]) {
+    const w = kyivDateTime(x.at);
+    next[LEAD_DATE] = w.date;
+    next[LEAD_TIME] = w.time;
+  }
+  return {
+    customFields: next as object,
+    ...(x.budget && !l.budget ? { budget: x.budget } : {}),
+    ...(x.siteWhen && !l.siteWhen ? { siteWhen: x.siteWhen } : {}),
+    ...(x.niche && !l.niche ? { niche: x.niche } : {}),
+  };
+}
+const EXISTING = { id: true, number: true, phone: true, budget: true, siteWhen: true, niche: true, customFields: true, createdAt: true } as const;
+const SAME_REQUEST_MS = 2 * 86_400_000; // a lead typed in by hand around the same time = this request, not a repeat
+
 export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Promise<IntakeResult> {
   const phone = x.phone ? cleanPhone(x.phone) : "";
   const pNorm = normPhone(phone);
@@ -151,25 +183,33 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
   if (tech.meta_lead_id) {
     const hit = await db.$queryRaw<{ id: string; number: number }[]>`
       SELECT id, number FROM "Lead" WHERE "customFields"->>'meta_lead_id' = ${tech.meta_lead_id} LIMIT 1`;
-    if (hit[0]) return { ok: true, created: false, id: hit[0].id, number: hit[0].number, reason: "meta" };
+    if (hit[0]) {
+      const l = await db.lead.findUnique({ where: { id: hit[0].id }, select: EXISTING });
+      if (l) await db.lead.update({ where: { id: l.id }, data: fillEmpty(l, x, tech) });
+      return { ok: true, created: false, id: hit[0].id, number: hit[0].number, reason: "meta" };
+    }
   }
 
   // 2) the same phone within 30 days → a repeat request on that lead
   if (pNorm) {
     const since = new Date(Date.now() - DUP_DAYS * 86_400_000);
-    const recent = await db.lead.findMany({ where: { phone: { not: null }, createdAt: { gte: since } }, select: { id: true, number: true, phone: true, customFields: true }, orderBy: { createdAt: "desc" } });
+    const recent = await db.lead.findMany({ where: { phone: { not: null }, createdAt: { gte: since } }, select: EXISTING, orderBy: { createdAt: "desc" } });
     const same = recent.find((l) => (l.phone ?? "").split(/[,;/\n]/).some((p) => normPhone(p) === pNorm));
     if (same) {
       const cf = (same.customFields && typeof same.customFields === "object" ? same.customFields : {}) as Record<string, unknown>;
-      const next: Record<string, unknown> = { ...cf };
-      for (const [k, v] of Object.entries(tech)) if (k !== "intake" && !cf[k]) next[k] = v;
+      // typed in by hand from this very request (no Facebook id yet, created around the request) → just complete it
+      const at = (x.at ?? new Date()).getTime();
+      if (tech.meta_lead_id && !cf.meta_lead_id && Math.abs(same.createdAt.getTime() - at) <= SAME_REQUEST_MS) {
+        await db.lead.update({ where: { id: same.id }, data: fillEmpty(same, x, tech) });
+        return { ok: true, created: false, id: same.id, number: same.number, reason: "meta" };
+      }
       const when = kyivDateTime(x.at ?? new Date());
       await db.$transaction([
-        db.lead.update({ where: { id: same.id }, data: { customFields: next as object } }),
+        db.lead.update({ where: { id: same.id }, data: fillEmpty(same, x, tech) }),
         db.activity.create({
           data: {
             leadId: same.id, type: "NOTE",
-            content: [`Повторна заявка ${when.date.split("-").reverse().join(".")} ${when.time} (${source}${detail ? ` · ${detail}` : ""})`, x.name && `Ім'я: ${x.name}`, answersText(x.answers)].filter(Boolean).join("\n"),
+            content: [`Повторна заявка ${when.date.split("-").reverse().join(".")} ${when.time} (${source}${detail ? ` · ${detail}` : ""})`, x.name && `Ім'я: ${x.name}`, x.budget && `Бюджет: ${x.budget}`, x.siteWhen && `Коли потрібен сайт: ${x.siteWhen}`, answersText(x.answers)].filter(Boolean).join("\n"),
           },
         }),
       ]);
@@ -191,6 +231,9 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
       telegram: x.telegram ? x.telegram.replace(/^@/, "").trim() || null : null,
       instagram: x.instagram ? x.instagram.replace(/^@/, "").trim() || null : null,
       comment: answersText(x.answers) || null,
+      budget: x.budget || null,
+      siteWhen: x.siteWhen || null,
+      niche: x.niche || null,
       source,
       sourceDetail: detail ?? null,
       status,
