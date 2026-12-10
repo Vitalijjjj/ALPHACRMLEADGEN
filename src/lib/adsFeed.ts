@@ -151,7 +151,7 @@ export interface FbImportState {
   read: number; saved: number; days: number; duplicates: number;
   skipped: number; reasons: { reason: string; count: number; rows: number[] }[];
   /** «FB ліди → CRM»: leads of Facebook forms tied to CRM leads (by meta_lead_id / phone) → ad_id in the CRM lead */
-  fbLeads?: { read: number; matched: number; updated: number; unmatched: number; error?: string };
+  fbLeads?: { read: number; matched: number; updated: number; unmatched: number; created?: number; error?: string }; // created — нові ліди, яких ніхто не вносив
   /** daily spend written to the cashflow */
   cash?: { days: number; created: number; updated: number; deleted: number; uah: number; error?: string };
 }

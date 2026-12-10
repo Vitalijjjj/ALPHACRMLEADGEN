@@ -8,6 +8,7 @@ import { cleanPhone } from "@/lib/leadFilter";
 import { canLead, forbidden, requireAccess, visibleLeadsWhere } from "@/lib/accessServer";
 import { syncStageTasks } from "@/lib/taskAutomationServer";
 import { logCreation } from "@/lib/stageFlowServer";
+import { LEAD_DATE, LEAD_TIME, kyivDateTime } from "@/lib/leadIntake";
 
 export async function GET(req: NextRequest) {
   const gate = await requireAccess();
@@ -132,6 +133,8 @@ export async function POST(req: NextRequest) {
       messenger: messenger || null,
       heardFrom: typeof heardFrom === "string" && heardFrom.trim() ? heardFrom.trim() : null,
       ...(createdAt ? { createdAt: new Date(createdAt) } : {}),
+      // technical: when the request came in (Kyiv) — editable in the card, compared with GA4 / Facebook
+      customFields: (() => { const w = kyivDateTime(createdAt ? new Date(createdAt) : new Date()); return { [LEAD_DATE]: w.date, [LEAD_TIME]: w.time }; })(),
     },
   });
 

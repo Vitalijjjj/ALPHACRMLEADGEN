@@ -3,6 +3,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { ensureAdsSchema } from "@/lib/adsSchema";
 import { a1, adsSheetId, ensureSheet, readValues, sheetTitles } from "@/lib/sheetsApi";
 import { normPhone } from "@/lib/adsExport";
+import { intakeLead } from "@/lib/leadIntakeServer";
 import { getFinance, rateOn } from "@/lib/financeServer";
 import { getFx } from "@/lib/fxServer";
 import { toEur, type FxRates } from "@/lib/currency";
@@ -185,6 +186,8 @@ async function syncFbCashflow() {
 
 export const FB_LEADS_SHEET = "FB ліди → CRM";
 const MATCH_DAYS = 30; // a phone match counts only if the CRM lead was created within ±30 days of the Facebook lead
+// From this moment Facebook-form leads nobody entered by hand become CRM leads by themselves (older rows only get linked).
+const AUTO_CREATE_FROM = Date.parse("2026-12-10T00:00:00+02:00");
 const goodId = (v: unknown) => { const t = String(v ?? "").trim(); return /^\d{5,25}$/.test(t) ? t : ""; };
 
 /**
@@ -199,12 +202,14 @@ async function linkFbLeads(sheet: string) {
   const values = await readValues(sheet, a1(FB_LEADS_SHEET, "A1:Z"));
   const head = (values[0] ?? []).map((h) => String(h ?? "").trim().toLowerCase());
   const col = (n: string) => head.indexOf(n);
-  const c = { meta: col("meta_lead_id"), at: col("created_time"), ad: col("ad_id"), adset: col("adset_id"), camp: col("campaign_id"), form: col("form_id"), platform: col("platform"), phone: col("phone") };
+  const c = { meta: col("meta_lead_id"), at: col("created_time"), ad: col("ad_id"), adset: col("adset_id"), camp: col("campaign_id"), form: col("form_id"), platform: col("platform"), phone: col("phone"),
+    name: col("full_name") >= 0 ? col("full_name") : col("name"), email: col("email"), campName: col("campaign_name") };
   if (c.ad < 0 || (c.phone < 0 && c.meta < 0)) throw new Error(`аркуш «${FB_LEADS_SHEET}»: немає колонок ad_id і phone / meta_lead_id`);
   const cell = (r: unknown[], i: number) => (i < 0 ? "" : String(r[i] ?? "").trim());
   const fb = values.slice(1).map((r) => ({
     meta: goodId(cell(r, c.meta)), at: new Date(cell(r, c.at)), ad: goodId(cell(r, c.ad)), adset: goodId(cell(r, c.adset)),
     camp: goodId(cell(r, c.camp)), form: goodId(cell(r, c.form)), platform: cell(r, c.platform), phone: normPhone(cell(r, c.phone)),
+    rawPhone: cell(r, c.phone), name: cell(r, c.name), email: cell(r, c.email), campName: cell(r, c.campName),
   })).filter((x) => x.ad);
 
   const leads = await db.lead.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true, createdAt: true, customFields: true } });
@@ -221,6 +226,7 @@ async function linkFbLeads(sheet: string) {
   // best FB lead per CRM lead (closest in time)
   const best = new Map<string, { lead: (typeof leads)[number]; f: (typeof fb)[number]; gap: number }>();
   let unmatched = 0;
+  const toCreate: (typeof fb)[number][] = [];
   for (const f of fb) {
     let lead = f.meta ? byMeta.get(f.meta) : undefined;
     let gap = 0;
@@ -230,7 +236,11 @@ async function linkFbLeads(sheet: string) {
         .filter((x) => x.gap <= MATCH_DAYS * 86_400_000).sort((a, b) => a.gap - b.gap);
       if (cands[0]) { lead = cands[0].l; gap = cands[0].gap; }
     }
-    if (!lead) { unmatched++; continue; }
+    if (!lead) {
+      if (f.at.getTime() >= AUTO_CREATE_FROM && (f.phone || f.email)) toCreate.push(f);
+      else unmatched++;
+      continue;
+    }
     const prev = best.get(lead.id);
     if (!prev || gap < prev.gap) best.set(lead.id, { lead, f, gap });
   }
@@ -247,7 +257,19 @@ async function linkFbLeads(sheet: string) {
     await db.lead.update({ where: { id: lead.id }, data: { customFields: next as object } });
     updated++;
   }
-  return { read: fb.length, matched: best.size, updated, unmatched };
+  let created = 0;
+  for (const f of toCreate) {
+    const tech: Record<string, string> = { ad_id: f.ad };
+    if (f.adset) tech.adset_id = f.adset;
+    if (f.camp) tech.campaign_id = f.camp;
+    if (f.meta) tech.meta_lead_id = f.meta;
+    if (f.form) tech.fb_form_id = f.form;
+    if (f.platform) tech.fb_platform = f.platform;
+    const r = await intakeLead({ name: f.name, phone: f.rawPhone, email: f.email, source: "Таргет", sourceDetail: f.campName || undefined, at: f.at, tech, answers: [] }, "sheet");
+    if (r.ok && r.created) created++;
+    else if (!r.ok) unmatched++;
+  }
+  return { read: fb.length, matched: best.size, updated, unmatched, created };
 }
 
 // ── Report ──

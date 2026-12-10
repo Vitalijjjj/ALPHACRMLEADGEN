@@ -30,6 +30,7 @@ import { toast } from "@/components/ui/toast";
 import { useAccess } from "@/lib/useAccess";
 import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
+import TechFields from "@/components/leads/TechFields";
 import TouchBar from "@/components/leads/TouchBar";
 import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
 import { PartnerLeads, PartnerPicker } from "@/components/leads/PartnerBlocks";
@@ -1415,6 +1416,8 @@ export default function LeadDrawer({
                   {payTarget && (
                     <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
                   )}
+
+                  <TechFields lead={lead} canEdit={can(access, funnel.id, "edit")} onSave={saveCustom} />
 
                   {funnel.payments && (
                     <DealPayments
