@@ -3,7 +3,7 @@ import { canPage } from "@/lib/access";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { CURRENCIES, TX_META, fmtMoney, isTxKind, withFxDiff } from "@/lib/finance";
-import { getFinance, rateOn, resolveProject, runFopTaxes, runRecurring, syncStagePaid, txCategory } from "@/lib/financeServer";
+import { getFinance, rateOn, resolveProject, runRecurring, syncStagePaid, txCategory } from "@/lib/financeServer";
 
 const leadSelect = { id: true, number: true, name: true, projectName: true, phone: true, funnelId: true, amount: true, currency: true } as const;
 const projectSelect = { id: true, name: true, leadId: true } as const;
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   } else if (!canPage(access, "pnl")) return forbidden("Немає доступу до фінансів");
 
   await runRecurring();
-  await runFopTaxes();
+  // ФОП taxes are no longer written off by themselves on the 9th: «Облік → Податки» (calculation → accountant → «Сплачено»)
   const list = await db.transaction.findMany({
     where: leadId ? { OR: [{ leadId }, { project: { leadId } }] } : {},
     include: { lead: { select: leadSelect }, project: { select: projectSelect } },

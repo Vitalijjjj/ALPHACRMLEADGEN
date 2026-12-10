@@ -11,7 +11,7 @@ export type PageKey =
   | "dashboard" | "pnl"
   | "dash_overview" | "dash_leads" | "dash_sales" | "ads" | "dash_projects" | "dash_finance" | "dash_pnl" | "dash_story" | "dash_partners" | "dash_seo" | "dash_site"
   | "crm" | "projects" | "cases" | "tasks"
-  | "fin_cashflow" | "fin_schedule" | "fin_accounts" | "fin_team" | "fin_subs"
+  | "fin_cashflow" | "fin_schedule" | "fin_accounts" | "fin_team" | "fin_subs" | "fin_taxes"
   | "pushes" | "settings";
 
 export interface PageDef { key: PageKey; label: string; href: string }
@@ -43,6 +43,7 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
     { key: "fin_accounts", label: "Рахунки", href: "/pnl/accounts" },
     { key: "fin_team", label: "Співробітники", href: "/pnl/team" },
     { key: "fin_subs", label: "Підписки", href: "/pnl/subscriptions" },
+    { key: "fin_taxes", label: "Податки", href: "/pnl/taxes" },
   ] },
   { label: "Інше", pages: [
     { key: "settings", label: "Налаштування", href: "/settings" },
@@ -50,7 +51,7 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
 ];
 export const PAGES: PageDef[] = PAGE_GROUPS.flatMap((g) => g.pages);
 const DASH_KEYS: PageKey[] = ["dash_overview", "dash_leads", "dash_sales", "dash_projects", "dash_finance", "dash_pnl", "dash_story", "dash_partners", "dash_seo", "dash_site"];
-const FIN_KEYS: PageKey[] = ["projects", "dash_projects", "dash_finance", "dash_pnl", "fin_cashflow", "fin_schedule", "fin_accounts", "fin_team", "fin_subs"];
+const FIN_KEYS: PageKey[] = ["projects", "dash_projects", "dash_finance", "dash_pnl", "fin_cashflow", "fin_schedule", "fin_accounts", "fin_team", "fin_subs", "fin_taxes"];
 
 // + the umbrella keys a role gets by itself
 export function withImplied(pages: PageKey[]): PageKey[] {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { leadDisplayName } from "@/lib/leadOptions";
 import { formatMoney } from "@/lib/currency";
 import { db } from "@/lib/db";
+import { runTaxNotice } from "@/lib/fopTaxesServer";
 
 
 async function sendTelegram(text: string) {
@@ -26,6 +27,13 @@ async function sendTelegram(text: string) {
 export async function GET(_req: NextRequest) {
   const now = new Date();
   let sent = 0;
+
+  // ── ФОП taxes of the previous month (from the 9th, once a month) ──
+  try {
+    if (await runTaxNotice()) sent++;
+  } catch (e) {
+    console.error("[reminders] tax notice:", e);
+  }
 
   // ── Task reminders (generic) ──
   const tasks = await db.task.findMany({

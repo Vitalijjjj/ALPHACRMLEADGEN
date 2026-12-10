@@ -1,4 +1,4 @@
-import { CalendarClock, Landmark, Repeat, Users, Wallet } from "lucide-react";
+import { CalendarClock, Landmark, Receipt, Repeat, Users, Wallet } from "lucide-react";
 
 // Sections of the «Облік» group (sidebar + page header). The reports (P&L, Фінансовий огляд, Проєкти) live in «Дашборд».
 export const PNL_SECTIONS = [
@@ -7,6 +7,7 @@ export const PNL_SECTIONS = [
   { page: "fin_accounts", href: "/pnl/accounts", label: "Рахунки", icon: Landmark, hint: "Скільки грошей на якому рахунку зараз" },
   { page: "fin_team", href: "/pnl/team", label: "Співробітники", icon: Users, hint: "Зарплати з автосписанням щомісяця — вмикай і вимикай" },
   { page: "fin_subs", href: "/pnl/subscriptions", label: "Підписки", icon: Repeat, hint: "Сервіси й софт з автосписанням щомісяця — вмикай і вимикай" },
+  { page: "fin_taxes", href: "/pnl/taxes", label: "Податки", icon: Receipt, hint: "Податки ФОП за місяць: розрахунок CRM, сума від бухгалтера, сплата" },
 ] as const;
 
 export const pnlSection = (path: string) =>

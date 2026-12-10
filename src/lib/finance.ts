@@ -429,9 +429,12 @@ type TaxFin = Pick<FinanceSettings, "accounts" | "taxRealFrom" | "monthStartDay"
 const realTax = (t: TxLike, fin: TaxFin) => t.kind === "tax" && txPeriod(t, fin.monthStartDay) >= fin.taxRealFrom;
 const isTax6 = (t: TxLike) => t.category === TAX6_CAT;
 
+// 6% as a separate operation on every income — replaced by one monthly payment («Облік → Податки», lib/fopTaxes).
+export const TAX_PER_PAYMENT = false;
+
 // Should this income get a 6% tax operation? (ФОП 3 групи, from the month taxes are real operations)
 export function needsTax6(t: TxLike, fin: TaxFin): boolean {
-  if (t.kind !== "income") return false;
+  if (!TAX_PER_PAYMENT || t.kind !== "income") return false;
   const a = fin.accounts.find((x) => x.id === t.accountId);
   return !!a?.tax6 && txPeriod(t, fin.monthStartDay) >= fin.taxRealFrom;
 }

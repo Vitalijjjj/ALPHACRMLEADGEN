@@ -183,7 +183,7 @@ export async function parseRecurring(b: Record<string, unknown>, partial: boolea
 
 
 
-// ── Автоподатки ФОПів (ЄСВ, єдиний, військовий) ──
+// ── Автоподатки ФОПів (ЄСВ, єдиний, військовий) — НЕ викликається з 12.2026: замінено на «Облік → Податки» (lib/fopTaxesServer) ──
 // Every active ФОП gets its fixed taxes as «Податок» operations on the 9th of every month (from `since`),
 // so they land in the month that closes on the 10th. Marker in `recurringId`: "fop:<group>:<what>".
 export const FOP_TAX_BY = "Автоподатки";

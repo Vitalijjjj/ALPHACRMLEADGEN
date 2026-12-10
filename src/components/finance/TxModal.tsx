@@ -9,7 +9,7 @@ import {
 import { Modal } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
 import {
-  ADS_CAT, CONV_CAT, CURRENCIES, WD_CAT, kindOf, projectTitle, PRESET_META, TAX6_CAT, TAX_CATS, fmtMoney, periodForNew, periodLabel, periodOf, presetOf, shiftPeriod,
+  ADS_CAT, CONV_CAT, CURRENCIES, WD_CAT, kindOf, projectTitle, PRESET_META, TAX6_CAT, TAX_CATS, TAX_PER_PAYMENT, fmtMoney, periodForNew, periodLabel, periodOf, presetOf, shiftPeriod,
   type TxKind, type TxPreset,
 } from "@/lib/finance";
 import { leadDisplayName } from "@/lib/leadOptions";
@@ -216,7 +216,7 @@ export default function TxModal({
   const splitToday = journal.some((t) => t.kind === "owner" && t.id !== edit?.id && localDate(new Date(t.date)) === date);
 
   // linked 6% tax: income to a ФОП 3 групи (from the month taxes are real operations)
-  const withTax = kind === "income" && !!account?.tax6 && txP >= fin.taxRealFrom;
+  const withTax = TAX_PER_PAYMENT && kind === "income" && !!account?.tax6 && txP >= fin.taxRealFrom;
   const foreign = currency !== "UAH";
   const tax6 = Math.round(uah * 6) / 100;
   // foreign income: 6% at the rate the money came in (the field «Курс» = НБУ on the day of crediting), not the sale rate
