@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Info, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Info, Plus, X } from "lucide-react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   POSITION_HINT, deltaOf, fmtCtr, fmtDelta, fmtInt, fmtPos,
@@ -136,31 +136,66 @@ export function metricCols<T extends Totals & { prev?: Totals | null }>(withDelt
 }
 
 // ── mini position chart (1 on top; green — moved up over the period, red — down) ──
-export function Sparkline({ values }: { values: (number | null)[] }) {
-  const pts = values.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v != null);
-  if (pts.length < 2) return <span className="inline-block w-[72px] text-center text-[10px] text-[var(--text-dim)]">—</span>;
-  const W = 72, H = 22;
-  const min = Math.min(...pts.map((p) => p.v)), max = Math.max(...pts.map((p) => p.v));
-  const x = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * W : W / 2);
-  const y = (v: number) => (max === min ? H / 2 : 2 + ((v - min) / (max - min)) * (H - 4)); // smaller position → higher
-  const up = pts[pts.length - 1].v < pts[0].v, same = pts[pts.length - 1].v === pts[0].v;
-  const color = same ? "#94a3b8" : up ? "#4ade80" : "#f87171";
+// ── «Ключові запити»: групи як картки (сума кліків і показів, середня позиція, зміна, графік), тап → запити групи ──
+const fmtDay = (k: string) => k.split("-").reverse().join(".");
+
+/** Position by day; gaps where there were no impressions; green = got better (lower), red = worse */
+export function PosSpark({ values, w = 96, h = 26 }: { values: (number | null)[]; w?: number; h?: number }) {
+  const vals = values.filter((v): v is number => v != null);
+  if (vals.length < 2) return <span className="text-xs text-[var(--text-dim)]">—</span>;
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * (w - 4) + 2 : w / 2);
+  const y = (v: number) => 2 + ((v - lo) / span) * (h - 4); // bigger position → lower
+  const paths: string[] = [];
+  let cur = "";
+  const lone: [number, number][] = [];
+  values.forEach((v, i) => {
+    if (v == null) { if (cur) paths.push(cur); cur = ""; return; }
+    cur += `${cur ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+  });
+  if (cur) paths.push(cur);
+  // single days between gaps → dots, so they don't vanish
+  values.forEach((v, i) => { if (v != null && values[i - 1] == null && values[i + 1] == null) lone.push([x(i), y(v)]); });
+  const first = vals[0], last = vals[vals.length - 1];
+  const color = last < first - 0.05 ? "#4ade80" : last > first + 0.05 ? "#f87171" : "#94a3b8";
   return (
-    <svg width={W} height={H} className="inline-block align-middle" aria-hidden>
-      <polyline fill="none" stroke={color} strokeWidth={1.5} points={pts.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} />
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="inline-block align-middle" aria-hidden>
+      {paths.map((d, i) => <path key={i} d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />)}
+      {lone.map(([cx, cy], i) => <circle key={`d${i}`} cx={cx} cy={cy} r={1.5} fill={color} />)}
     </svg>
   );
 }
 
-// ── «Ключові запити» ──
-export function KeyQueries({ blocks, onAdd, onHide }: { blocks: KeyBlock[]; onAdd: (groupId: string, q: string) => Promise<void>; onHide: (keyId: string) => void }) {
-  const main = blocks.flatMap((b) => b.keys).find((k) => k.main);
+function Metric({ label, cur, prev, k }: { label: string; cur: Totals; prev: Totals; k: "clicks" | "impressions" | "position" }) {
+  const v = k === "position" ? cur.position : cur[k];
+  const show = cur.impressions > 0 || prev.impressions > 0;
   return (
-    <section className={`${card} p-3 sm:p-4 space-y-4`}>
-      <div className="flex flex-wrap items-end gap-3">
+    <span className="flex min-w-0 flex-col items-end leading-tight">
+      <span className="text-[10px] uppercase tracking-wider text-[var(--text-dim)] md:hidden">{label}</span>
+      <span className="tabular-nums text-[var(--text)]">{!show ? "—" : k === "position" ? fmtPos(cur.position) : fmtInt(v ?? 0)}</span>
+      {show && prev.impressions > 0 && (k !== "position" || cur.impressions > 0)
+        ? <DeltaNum cur={v} prev={k === "position" ? prev.position : prev[k]} kind={k === "position" ? "position" : "count"} small />
+        : <span className="text-[11px] text-[var(--text-dim)]">—</span>}
+    </span>
+  );
+}
+const KCOLS = "md:grid-cols-[minmax(0,2.4fr)_repeat(3,minmax(0,1fr))_110px]";
+const plural = (n: number, f: [string, string, string]) => {
+  const a = n % 10, b = n % 100;
+  return `${n} ${a === 1 && b !== 11 ? f[0] : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? f[1] : f[2]}`;
+};
+
+export function KeyQueries({ blocks, range, onAdd, onHide }: { blocks: KeyBlock[]; range: { from: string; to: string }; onAdd: (groupId: string, q: string) => Promise<void>; onHide: (keyId: string) => void }) {
+  const main = blocks.flatMap((b) => b.keys).find((k) => k.main);
+  const [all, setAll] = useState(false);
+  const FIRST = 5;
+  const shown = all ? blocks : blocks.slice(0, FIRST);
+  return (
+    <section className={`${card} p-3 sm:p-4 space-y-2`}>
+      <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h2 className="text-sm font-semibold text-[var(--text)]">Ключові запити</h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">Позиція за період (менше = краще), зміна до попереднього періоду і графік позиції по днях.</p>
+          <h2 className="text-sm font-semibold text-[var(--text)]">Ключові запити · {blocks.length}</h2>
+          <p className="text-xs text-[var(--text-dim)] mt-0.5">{fmtDay(range.from)} – {fmtDay(range.to)}, зміна — до попередніх стільки ж днів. Торкніться групи, щоб побачити запити.</p>
         </div>
         {main && (
           <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/[0.07] px-3 py-2">
@@ -173,7 +208,19 @@ export function KeyQueries({ blocks, onAdd, onHide }: { blocks: KeyBlock[]; onAd
           </div>
         )}
       </div>
-      {blocks.map((b) => <KeyGroup key={b.id} block={b} onAdd={onAdd} onHide={onHide} />)}
+      {blocks.length > 0 && (
+        <div className={`hidden md:grid gap-x-3 px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] ${KCOLS}`}>
+          <span>Група</span><span className="text-right">Кліки</span><span className="text-right">Покази</span><span className="text-right" title={POSITION_HINT}>Позиція</span><span className="text-right">По днях</span>
+        </div>
+      )}
+      <ul className="space-y-2">{shown.map((b) => <KeyGroup key={b.id} block={b} onAdd={onAdd} onHide={onHide} />)}</ul>
+      {blocks.length > FIRST && (
+        <div className="flex justify-center">
+          <button onClick={() => setAll(!all)} className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-4 h-9 text-sm text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">
+            <ChevronDown size={14} className={all ? "rotate-180" : ""} />{all ? "Згорнути" : `Ще ${blocks.length - FIRST}`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -181,46 +228,55 @@ export function KeyQueries({ blocks, onAdd, onHide }: { blocks: KeyBlock[]; onAd
 function KeyGroup({ block, onAdd, onHide }: { block: KeyBlock; onAdd: (groupId: string, q: string) => Promise<void>; onHide: (keyId: string) => void }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
-  const [all, setAll] = useState(false);
-  const keys = all ? block.keys : block.keys.slice(0, 6);
-  const grid = "grid grid-cols-[minmax(0,1fr)_56px_60px_64px_76px_20px] sm:grid-cols-[minmax(0,1fr)_64px_70px_72px_84px_20px] gap-x-2 items-center";
+  const row = `grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-x-3 gap-y-1 md:items-center ${KCOLS}`;
   return (
-    <div>
-      <div className="flex items-center gap-2 mb-1">
-        <h3 className="text-[13px] font-semibold text-[var(--text)]">{block.name}</h3>
-        {block.kind === "BRAND" && <span className="text-[10px] px-1.5 rounded bg-white/[0.06] text-[var(--text-muted)]">брендові</span>}
-        {block.page && <span className="text-[11px] text-[var(--text-dim)]">{block.page}</span>}
-        <button onClick={() => setAdding(!adding)} className="ml-auto flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"><Plus size={12} /> запит</button>
-      </div>
-      {adding && (
-        <form className="flex gap-2 mb-2" onSubmit={async (e) => { e.preventDefault(); if (!text.trim()) return; await onAdd(block.id, text); setText(""); setAdding(false); }}>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="точний запит, як у Google"
-            className="flex-1 bg-white/[0.04] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]" />
-          <button className="px-3 rounded-lg text-xs font-semibold text-black cursor-pointer" style={{ background: "var(--accent)" }}>Додати</button>
-        </form>
-      )}
-      <div className={`${grid} px-1 pb-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] border-b border-white/[0.05]`}>
-        <span><span className="hidden sm:inline">Запит</span></span><span className="text-right" title={POSITION_HINT}>Позиція</span><span className="text-right">Кліки</span><span className="text-right">Покази</span><span className="text-center">Динаміка</span><span />
-      </div>
-      {keys.map((k) => (
-        <div key={k.id} className={`${grid} group px-1 py-1 text-[13px] border-b border-white/[0.03] last:border-0`}>
-          {/* phone: the query on its own full-width line, the numbers under it (otherwise it shrinks to «р…») */}
-          <span className={`col-span-full sm:col-span-1 truncate ${k.main ? "text-[var(--accent)]" : "text-[var(--text)]"}`} title={k.query}>{k.query}</span>
-          <span className="sm:hidden" />
-          <span className="text-right tabular-nums flex flex-col items-end leading-tight">
-            <span className="text-[var(--text)]">{fmtPos(k.cur.position)}</span>
-            {k.cur.impressions > 0 && <DeltaNum cur={k.cur.position} prev={k.prev.position} kind="position" small />}
+    <li>
+      <details className="group rounded-xl border border-[var(--border)] bg-white/[0.02]">
+        <summary className={`${row} cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden`}>
+          <span className="col-span-4 md:col-span-1 flex min-w-0 items-center gap-2">
+            <ChevronDown size={15} className="shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-semibold text-[var(--text)] break-words">{block.name}</span>
+                {block.page && <span className="text-[11px] text-[var(--text-dim)]">{block.page}</span>}
+                {block.kind === "BRAND" && <span className="text-[10px] px-1.5 rounded bg-white/[0.06] text-[var(--text-muted)]">брендові</span>}
+              </span>
+              <span className="block text-xs text-[var(--text-dim)]">{plural(block.keys.length, ["запит", "запити", "запитів"])}</span>
+            </span>
           </span>
-          <span className="text-right tabular-nums text-[var(--text-muted)]">{k.cur.impressions ? fmtInt(k.cur.clicks) : "—"}</span>
-          <span className="text-right tabular-nums text-[var(--text-muted)]">{k.cur.impressions ? fmtInt(k.cur.impressions) : "—"}</span>
-          <span className="text-center"><Sparkline values={k.series} /></span>
-          <button onClick={() => onHide(k.id)} title="Прибрати ключ" className="opacity-0 group-hover:opacity-100 text-[var(--text-dim)] hover:text-red-400 cursor-pointer"><X size={12} /></button>
+          <Metric label="Кліки" cur={block.cur} prev={block.prev} k="clicks" />
+          <Metric label="Покази" cur={block.cur} prev={block.prev} k="impressions" />
+          <Metric label="Позиція" cur={block.cur} prev={block.prev} k="position" />
+          <span className="flex justify-end"><PosSpark values={block.series} w={88} /></span>
+        </summary>
+        <div className="border-t border-[var(--border)] px-3 py-1">
+          <ul className="divide-y divide-white/[0.04]">
+            {block.keys.map((k) => (
+              <li key={k.id} className={`${row} group/row py-2 text-sm`}>
+                <span className={`col-span-4 md:col-span-1 min-w-0 flex items-center gap-2 ${k.main ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>
+                  <span className="break-words min-w-0">{k.query}</span>
+                  <button onClick={() => onHide(k.id)} title="Прибрати запит" className="ml-auto shrink-0 p-1 text-[var(--text-dim)] hover:text-red-400 cursor-pointer md:opacity-0 md:group-hover/row:opacity-100"><X size={13} /></button>
+                </span>
+                <Metric label="Кліки" cur={k.cur} prev={k.prev} k="clicks" />
+                <Metric label="Покази" cur={k.cur} prev={k.prev} k="impressions" />
+                <Metric label="Позиція" cur={k.cur} prev={k.prev} k="position" />
+                <span className="flex justify-end"><PosSpark values={k.series} w={88} /></span>
+              </li>
+            ))}
+            {!block.keys.length && <li className="py-2 text-xs text-[var(--text-dim)]">Запитів немає — додай «＋ запит»</li>}
+          </ul>
+          {adding ? (
+            <form className="flex gap-2 py-2" onSubmit={async (e) => { e.preventDefault(); if (!text.trim()) return; await onAdd(block.id, text); setText(""); setAdding(false); }}>
+              <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="точний запит, як у Google"
+                className="flex-1 min-w-0 bg-white/[0.04] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]" />
+              <button className="px-3 rounded-lg text-xs font-semibold text-black cursor-pointer" style={{ background: "var(--accent)" }}>Додати</button>
+              <button type="button" onClick={() => setAdding(false)} className="px-2 text-xs text-[var(--text-muted)] cursor-pointer">Скасувати</button>
+            </form>
+          ) : (
+            <button onClick={() => setAdding(true)} className="flex items-center gap-1 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"><Plus size={12} /> запит</button>
+          )}
         </div>
-      ))}
-      {!block.keys.length && <p className="text-xs text-[var(--text-dim)] py-1.5">Ключів немає — додай «＋ запит»</p>}
-      {block.keys.length > 6 && (
-        <button onClick={() => setAll(!all)} className="mt-1 text-xs text-[var(--accent)] hover:underline cursor-pointer">{all ? "Сховати" : `Ще ${block.keys.length - 6}`}</button>
-      )}
-    </div>
+      </details>
+    </li>
   );
 }

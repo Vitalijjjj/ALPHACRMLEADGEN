@@ -4,6 +4,7 @@ import { getCrmSettings } from "@/lib/crmSettingsServer";
 import { getFunnel } from "@/lib/crmSettings";
 import { replayStages } from "@/lib/stageFlow";
 import { getAdSettings } from "@/lib/adTypesServer";
+import { FB_CAMPAIGN_MAP_KEY, FB_CASH } from "@/lib/adsFeed";
 import { findType } from "@/lib/adTypes";
 import {
   statusMatchValues,
@@ -125,6 +126,7 @@ export async function getCampaignStats(dateFrom?: string, dateTo?: string): Prom
         select: {
           source: true,
           sourceDetail: true,
+          customFields: true,
           status: true,
           funnelId: true,
           activities: { where: { type: "STATUS_CHANGE" }, select: { content: true, createdAt: true } },
@@ -158,12 +160,21 @@ export async function getCampaignStats(dateFrom?: string, dateTo?: string): Prom
       counters.set(key, c);
     };
 
+    // Facebook: лід із campaign_id (з «FB ліди → CRM») рахується за кампанією, до якої імпорт прив'язав цей campaign_id
+    const fbMapRow = await db.setting.findUnique({ where: { key: FB_CAMPAIGN_MAP_KEY } });
+    const fbMap = (fbMapRow?.value ?? {}) as Record<string, string>;
+    const nameById = new Map(campaigns.map((c) => [c.id, c.name]));
+    const fbName = (cf: unknown) => {
+      const cid = cf && typeof cf === "object" ? String((cf as Record<string, unknown>).campaign_id ?? "") : "";
+      return cid && fbMap[cid] ? nameById.get(fbMap[cid]) : undefined;
+    };
+
     // Рекламні ліди рахуються по кампаніях; решта джерел — сумарно по джерелу (key = "src|назва")
     const campaignKeys = new Set(campaigns.map((c) => `${c.trafficType.toLowerCase()}|${c.name.trim().toLowerCase()}`));
     for (const lead of leads) {
       const type = findType(settings, lead.source)?.name;
       if (type) {
-        const name = lead.sourceDetail?.trim().toLowerCase() ?? "";
+        const name = ((type === FB_CASH.trafficType ? fbName(lead.customFields) : undefined) ?? lead.sourceDetail ?? "").trim().toLowerCase();
         const key = `${type.toLowerCase()}|${name}`;
         bump(campaignKeys.has(key) ? key : `${type.toLowerCase()}|`, lead);
       } else {

@@ -111,7 +111,7 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
     createdAt: initial?.createdAt ?? new Date().toISOString().slice(0, 10),
   });
   // «Ще поля» open by itself when one of them is filled (editing)
-  const [more, setMore] = useState(() => !!(initial?.name || initial?.instagram || initial?.email || initial?.comment || initial?.siteStructure || initial?.pushAt || initial?.projectDeadline || initial?.messenger || initial?.hasExtraLang || initial?.paymentSystem));
+  const [more, setMore] = useState(() => !!(initial?.instagram || initial?.email || initial?.comment || initial?.siteStructure || initial?.pushAt || initial?.projectDeadline || initial?.messenger || initial?.hasExtraLang || initial?.paymentSystem));
   const [saving, setSaving] = useState(false);
   const [customCampaign, setCustomCampaign] = useState(false);
   const { campaigns } = useAdCampaigns();
@@ -166,12 +166,18 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
         <TemplateCards options={templates} value={tpl.key} cols="grid-cols-2 sm:grid-cols-4" onChange={(k) => put({ service: k, paymentSystem: "", paymentSystemCustom: "" })} />
       </div>
 
-      {/* contact: phone · telegram — one line */}
+      {/* the deal's own title — optional, otherwise it is shown as «Угода #<number>» */}
+      <div>
+        <FieldLabel>Назва угоди</FieldLabel>
+        <input autoFocus={!edit} value={data.name} onChange={set("name")} className={fieldCls} placeholder="Напр.: Сайт для стоматології, Іван" />
+      </div>
+
+      {/* contact: phone · telegram — one line, both optional */}
       <div className="grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] focus-within:border-[var(--accent)]/60 transition-colors overflow-hidden">
         <label className={`${cell} border-b sm:border-b-0 sm:border-r border-[var(--border)]`}>
           <span className={cellLabelCls}>Телефон</span>
           {/* stored without spaces / dashes / brackets — cleaned while typing or pasting */}
-          <input autoFocus={!edit} value={data.phone} onChange={(e) => put({ phone: cleanPhone(e.target.value) })} inputMode="tel" placeholder="+380…"
+          <input value={data.phone} onChange={(e) => put({ phone: cleanPhone(e.target.value) })} inputMode="tel" placeholder="+380…"
             className={`${bare} text-lg font-semibold tabular-nums`} />
         </label>
         <label className={cell}>
@@ -265,13 +271,12 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
         <button type="button" onClick={() => setMore((v) => !v)}
           className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.02] cursor-pointer transition-colors">
           <span className="font-semibold">Ще поля</span>
-          <span className="text-[var(--text-dim)] truncate">імʼя, Instagram, email, коментар, структура, пуш…</span>
+          <span className="text-[var(--text-dim)] truncate">Instagram, email, коментар, структура, пуш…</span>
           <ChevronDown size={14} className={`ml-auto shrink-0 transition-transform duration-200 ${more ? "rotate-180" : ""}`} />
         </button>
         {more && (
           <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[var(--border)]">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div><FieldLabel>Імʼя</FieldLabel><input value={data.name} onChange={set("name")} className={fieldCls} placeholder="Іван Петренко" /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div><FieldLabel>Instagram</FieldLabel><input value={data.instagram} onChange={set("instagram")} className={fieldCls} placeholder="username (без @)" /></div>
               <div><FieldLabel>Email</FieldLabel><input value={data.email} onChange={set("email")} type="email" className={fieldCls} placeholder="email@…" /></div>
             </div>

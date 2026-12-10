@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canPage } from "@/lib/access";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
-import { CURRENCIES, TX_META, fmtMoney, isTxKind } from "@/lib/finance";
+import { CURRENCIES, TX_META, fmtMoney, isTxKind, withFxDiff } from "@/lib/finance";
 import { getFinance, rateOn, resolveProject, runFopTaxes, runRecurring, syncStagePaid, txCategory } from "@/lib/financeServer";
 
 const leadSelect = { id: true, number: true, name: true, projectName: true, phone: true, funnelId: true, amount: true, currency: true } as const;
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     include: { lead: { select: leadSelect }, project: { select: projectSelect } },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
-  return NextResponse.json(list);
+  return NextResponse.json(withFxDiff(list));
 }
 
 // New operation. From «Оплати» (the page) or «Внести оплату» in a deal card (needs edit on that funnel).

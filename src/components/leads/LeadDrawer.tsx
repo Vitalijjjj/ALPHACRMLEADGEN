@@ -30,6 +30,8 @@ import { toast } from "@/components/ui/toast";
 import { useAccess } from "@/lib/useAccess";
 import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
+import TouchBar from "@/components/leads/TouchBar";
+import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
 import { PartnerLeads, PartnerPicker } from "@/components/leads/PartnerBlocks";
 import PaymentPlan from "@/components/finance/PaymentPlan";
 import { fmtMoney, projectTitle } from "@/lib/finance";
@@ -1293,6 +1295,18 @@ export default function LeadDrawer({
               onFinish={() => setClosing("pick")}
             />
 
+            {/* «Касання» on Кваліфікація / Зустріч проведена: 3 attempts, then → НДЗ */}
+            {isTouchStage(stage.id) && (
+              <TouchBar
+                lead={{ id: lead.id, status: stage.id, customFields: lead.customFields }}
+                canEdit={can(access, funnel.id, "edit")}
+                ndz={(() => { const st = funnel.stages.find((x) => x.id === NDZ_STAGE); return st ? { label: st.label, color: st.color } : null; })()}
+                onChanged={() => { fetchLead(); onUpdate(); }}
+                onNdz={() => stageGuard.guard(lead, NDZ_STAGE, (status) => patch({ status }))}
+                onLoss={() => setClosing("loss")}
+              />
+            )}
+
             {/* Tabs */}
             <div ref={tabsRef} className="flex items-center gap-1 -mb-3 overflow-x-auto overscroll-x-contain no-scrollbar">
               {tabs.map((t) => (
@@ -1334,7 +1348,7 @@ export default function LeadDrawer({
                     </div>
                   )}
                   {cardSections.map((sec) => {
-                    const own = cardItems.filter((f) => f.section === sec.id);
+                    const own = cardItems.filter((f) => f.section === sec.id && !(f.builtin && f.id === "service")); // «Послуга» is not filled in — hidden
                     const isContact = sec.id === CONTACT_SECTION;
                     // closed lead: reason + win / loss date (stamped automatically in every funnel)
                     const withReason = stage.kind !== "active" && (!!reason || !!lead.closedAt) && sec.id === reasonSection;
@@ -1393,13 +1407,14 @@ export default function LeadDrawer({
                           <Field label={<>Ім&apos;я платника<Hint text="На кого робимо інвойс: компанія або ПІБ, як має стояти в рахунку (Payer). Автоматично підставляється, коли формуєш «Invoice» по етапу оплати." /></>}
                             value={lead.payer ?? ""} placeholder="Компанія / ПІБ для інвойсу" onSave={(v) => patch({ payer: v })} />
                         )}
-                        {/* sales deal: payment stages right under the amount — handed over to «Операційка» by the business process */}
-                        {payTarget && own.some((f) => f.builtin && f.id === "amount") && (
-                          <div className="pt-2"><PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} /></div>
-                        )}
                       </Section>
                     );
                   })}
+
+                  {/* sales deal: payment stages under the card sections (below «Проєкт») — handed over to «Операційка» by the business process */}
+                  {payTarget && (
+                    <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
+                  )}
 
                   {funnel.payments && (
                     <DealPayments

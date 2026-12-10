@@ -10,6 +10,22 @@ export const FB_CURRENCIES = ["UAH", "USD", "EUR"] as const;
 export const FB_LEAD_SOURCES = ["Таргет"];
 /** Cashflow «Реклама» platform (counterparty) used to cross-check the sheet spend */
 export const FB_CASH_PLATFORM = "Facebook Ads";
+/**
+ * Daily Facebook spend from the sheet → the cashflow: one «Реклама» expense per day × Facebook campaign (₴ at the NBU rate),
+ * from the owner's chosen account, tied to the matching CRM campaign of «Таргет» — so «Реклама» shows spend, price per lead
+ * and per sale for every campaign. Operations made this way carry createdBy = FB_CASH.createdBy and are rewritten on every import.
+ */
+export const FB_CASH = {
+  accountId: "a_comp_vit",          // «Гроші компанії «Віталій»» (рішення власника 09.12.2026)
+  from: "2025-09-01",               // уся історія з таблиці
+  createdBy: "Facebook Ads (таблиця)",
+  trafficType: "Таргет",
+  legacyCampaign: "Facebook Ads (кабінет)", // was used for one sum per day — removed once empty
+};
+/** Setting key: Facebook campaign_id → CRM AdCampaign.id (written by the import, read by «Реклама») */
+export const FB_CAMPAIGN_MAP_KEY = "adsFeedCampaigns";
+/** «[26.11.2026] Україна / 5 міст» → «україна / 5 міст»: the dates people put in front of campaign names */
+export const bareName = (s: string | null | undefined) => nameKey((s ?? "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/^\s*\d{1,2}\.\d{1,2}(\.\d{2,4})?\s+/, ""));
 
 export interface FbRow {
   date: string; campaignId: string; campaignName: string; adsetId: string; adsetName: string; adId: string; adName: string;
@@ -122,16 +138,22 @@ export interface FbMetrics {
   impressions: number; clicks: number;
   fbLeads: number;     // ліди за Facebook
   crmLeads: number;    // ліди CRM (Таргет), зведені з кампанією / оголошенням
-  targeted: number;    // усі, крім «не ЦА»
+  targeted: number;    // дійшли до «Цільовий лід» або далі (без «не ЦА»)
+  unprocessed: number; // стоять на «Новий лід» / «Кваліфікація» понад 24 год
+  invoices: number;    // дійшли до «Інвойс» (або далі — передоплата, виграш)
   won: number; revenue: number; // ₴, сума виграних лідів
 }
-export interface FbLine extends FbMetrics { key: string; name: string; sub?: string; crmKnown: boolean } // crmKnown=false → CRM-лідів на цьому рівні не зведено (ціна ліда — за FB)
+export interface FbLine extends FbMetrics { key: string; name: string; sub?: string; crmKnown: boolean; campaignKey?: string } // crmKnown=false → CRM-лідів на цьому рівні не зведено (ціна ліда — за FB)
 export interface FbMonth extends FbMetrics { month: string; cash: number } // cash — ₴ «Facebook Ads» у кешфлоу
 export interface FbBurn { kind: "no_leads" | "cpl" | "no_sales"; level: "campaign" | "ad"; name: string; spend: number; detail: string }
 export interface FbImportState {
   at: string; ok: boolean; error?: string; created?: boolean;
   read: number; saved: number; days: number; duplicates: number;
   skipped: number; reasons: { reason: string; count: number; rows: number[] }[];
+  /** «FB ліди → CRM»: leads of Facebook forms tied to CRM leads (by meta_lead_id / phone) → ad_id in the CRM lead */
+  fbLeads?: { read: number; matched: number; updated: number; unmatched: number; error?: string };
+  /** daily spend written to the cashflow */
+  cash?: { days: number; created: number; updated: number; deleted: number; uah: number; error?: string };
 }
 export interface FbReport {
   configured: boolean; sheetUrl: string | null; state: FbImportState | null; lastDay: string | null;
@@ -142,4 +164,4 @@ export interface FbReport {
   ads: FbLine[];
   burn: FbBurn[];
 }
-export const ZERO_FB: FbMetrics = { spend: 0, impressions: 0, clicks: 0, fbLeads: 0, crmLeads: 0, targeted: 0, won: 0, revenue: 0 };
+export const ZERO_FB: FbMetrics = { spend: 0, impressions: 0, clicks: 0, fbLeads: 0, crmLeads: 0, targeted: 0, unprocessed: 0, invoices: 0, won: 0, revenue: 0 };

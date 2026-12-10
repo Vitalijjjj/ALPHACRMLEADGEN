@@ -34,7 +34,7 @@ export default function SeoPage() {
   const [rangeKey, setRangeKey] = useState("28");
   const [custom, setCustom] = useState({ from: addDays(end, -27), to: end });
   const [brand, setBrand] = useState<BrandMode>("all");
-  const [country, setCountry] = useState("");
+  const [country, setCountry] = useState("ukr"); // the site sells in Ukraine — other countries skew positions
   const [device, setDevice] = useState("");
   const [q, setQ] = useState("");
   const [qInput, setQInput] = useState("");
@@ -165,7 +165,7 @@ export default function SeoPage() {
 
       {r && <DailyChart days={r.days} />}
 
-      {r && <KeyQueries blocks={r.keys} onAdd={addKey} onHide={hideKey} />}
+      {r && <KeyQueries blocks={r.keys} range={r.range} onAdd={addKey} onHide={hideKey} />}
 
       {r && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">

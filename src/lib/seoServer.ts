@@ -257,9 +257,9 @@ async function keyBlocks(f: SeoFilters): Promise<KeyBlock[]> {
   const all = [...new Set(groups.flatMap((g) => g.keys.map((k) => k.query)))];
   const sf = { countries: f.countries, devices: f.devices, queries: all };
   const run = async (r: DayRange) => {
-    if (!all.length) return new Map<string, Totals>();
+    if (!all.length) return new Map<string, RawAgg>();
     const rows = await db.$queryRaw<(RawAgg & { query: string })[]>`SELECT query, ${SUMS} FROM "GscQueryDay" WHERE ${conds(r, sf, true)} GROUP BY query`;
-    return new Map(rows.map((x) => [x.query, totals(x)]));
+    return new Map(rows.map((x) => [x.query, x as RawAgg]));
   };
   const [cur, prev, daily] = await Promise.all([
     run(f.range),
@@ -270,20 +270,30 @@ async function keyBlocks(f: SeoFilters): Promise<KeyBlock[]> {
   ]);
   const dayList: string[] = [];
   for (let d = f.range.from; d <= f.range.to; d = addDays(d, 1)) dayList.push(d);
-  const pos = new Map<string, Map<string, number | null>>();
+  const raw = new Map<string, Map<string, RawAgg>>();
   for (const r of daily) {
-    const m = pos.get(r.query) ?? new Map<string, number | null>();
-    m.set(dayKey(r.date), totals(r).position);
-    pos.set(r.query, m);
+    const m = raw.get(r.query) ?? new Map<string, RawAgg>();
+    m.set(dayKey(r.date), r);
+    raw.set(r.query, m);
   }
-  return groups.map((g) => ({
-    id: g.id, name: g.name, kind: g.kind, page: g.page,
-    keys: g.keys.map((k) => ({
-      id: k.id, query: k.query, main: k.main,
-      cur: cur.get(k.query) ?? EMPTY_TOTALS, prev: prev.get(k.query) ?? EMPTY_TOTALS,
-      series: dayList.map((d) => pos.get(k.query)?.get(d) ?? null),
-    })),
-  }));
+  // sum of several queries: clicks / impressions summed, position weighted by impressions
+  const sum = (xs: (RawAgg | undefined)[]): RawAgg => xs.reduce<{ clicks: number; impressions: number; posw: number }>(
+    (a, x) => (x ? { clicks: a.clicks + num(x.clicks), impressions: a.impressions + num(x.impressions), posw: a.posw + num(x.posw) } : a),
+    { clicks: 0, impressions: 0, posw: 0 });
+  const seriesOf = (qs: string[]) => dayList.map((d) => totals(sum(qs.map((q) => raw.get(q)?.get(d)))).position);
+  return groups.map((g) => {
+    const qs = g.keys.map((k) => k.query);
+    return {
+      id: g.id, name: g.name, kind: g.kind, page: g.page,
+      cur: totals(sum(qs.map((q) => cur.get(q)))), prev: totals(sum(qs.map((q) => prev.get(q)))),
+      series: seriesOf(qs),
+      keys: g.keys.map((k) => ({
+        id: k.id, query: k.query, main: k.main,
+        cur: totals(cur.get(k.query)), prev: totals(prev.get(k.query)),
+        series: seriesOf([k.query]),
+      })),
+    };
+  });
 }
 
 /** «＋ запит» у групі (точний збіг, малі літери); прихований той самий — повертається */

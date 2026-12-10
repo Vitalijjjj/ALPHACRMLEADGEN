@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TaskFlag, useOpenTasksByLead } from "@/components/tasks/TaskFlag";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
-import { Plus, Phone, CalendarPlus, Trash2, Send } from "lucide-react";
+import { Plus, Phone, CalendarPlus, Trash2, Send, PhoneMissed } from "lucide-react";
+import { TOUCH_MAX, touchesOf } from "@/lib/touches";
 import { EdgeScroller } from "@/components/ui/EdgeScroll";
 import { formatMoney, toEur } from "@/lib/currency";
 import { useFx } from "@/lib/useFx";
@@ -34,6 +35,7 @@ export interface KanbanLead {
   pushAt: string | null;
   createdAt: string;
   updatedAt: string;
+  customFields?: unknown;
   _count: { tasks: number; deals: number };
 }
 
@@ -99,6 +101,16 @@ function Card<T extends KanbanLead>({
           <span className="text-[var(--text-dim)] truncate" title={`Створено ${new Date(lead.createdAt).toLocaleString("uk-UA")}`}>
             {new Date(lead.createdAt).toLocaleDateString("uk-UA", { day: "numeric", month: "short" })}
           </span>
+          {(() => {
+            const n = touchesOf(lead).length;
+            return n > 0 && (
+              <span title={`Касання: ${n} з ${TOUCH_MAX} без відповіді`} className="flex items-center gap-0.5 shrink-0"
+                style={{ color: n >= TOUCH_MAX ? "#fb923c" : "var(--accent)" }}>
+                <PhoneMissed size={10} />
+                {Array.from({ length: TOUCH_MAX }, (_, i) => <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < n ? "currentColor" : "rgba(255,255,255,0.12)" }} />)}
+              </span>
+            );
+          })()}
           <span data-private="amount" className="ml-auto font-semibold text-[11px]" style={{ color: lead.amount ? "var(--accent)" : "var(--text-dim)" }}>
             {lead.amount ? formatMoney(lead.amount, lead.currency) : "€0"}
           </span>

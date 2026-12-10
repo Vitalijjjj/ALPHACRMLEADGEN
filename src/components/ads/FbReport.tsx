@@ -46,7 +46,7 @@ export default function FbReport({ from, to }: { from: string; to: string }) {
       const res = await fetch("/api/ads/facebook/sync", { method: "POST" });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) throw new Error(j.error ?? "Не вдалося оновити");
-      toast({ kind: "success", title: "Facebook Ads оновлено", text: `Збережено ${j.saved} рядків за ${j.days} дн.${j.skipped ? ` · пропущено ${j.skipped}` : ""}` });
+      toast({ kind: "success", title: "Facebook Ads оновлено", text: `Збережено ${j.saved} рядків за ${j.days} дн.${j.skipped ? ` · пропущено ${j.skipped}` : ""}${j.fbLeads ? ` · ліди FB: прив'язано ${j.fbLeads.matched} з ${j.fbLeads.read}` : ""}` });
     } catch (e) {
       toastError(e instanceof Error ? e.message : "Помилка");
     } finally {
@@ -102,7 +102,7 @@ export default function FbReport({ from, to }: { from: string; to: string }) {
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
             <Kpi label="Витрати" color={FB} value={fmtMoney(t!.spend)} sub={`${n(t!.impressions)} показів`} />
             <Kpi label="Ліди CRM / FB" color="#38bdf8" value={`${t!.crmLeads} / ${t!.fbLeads}`} sub={t!.unmatched ? `${t!.unmatched} без кампанії` : "усі зведені"} />
-            <Kpi label="Цільові" color="#a855f7" value={String(t!.targeted)} sub={t!.crmLeads ? `${Math.round((t!.targeted / t!.crmLeads) * 100)}% лідів` : "усі, крім «не ЦА»"} />
+            <Kpi label="Цільові" color="#a855f7" value={String(t!.targeted)} sub={t!.crmLeads ? `${Math.round((t!.targeted / t!.crmLeads) * 100)}% лідів` : "«Цільовий лід» і далі"} />
             <Kpi label="Продажі" color="#22c55e" value={String(t!.won)} sub={t!.revenue ? fmtMoney(t!.revenue) : "виручки немає"} />
             <Kpi label="Ціна ліда" color="#C98C0A" value={per(t!.spend, leadBase(t!))} sub={t!.crmLeads ? "за лідами CRM" : "за лідами FB"} />
             <Kpi label="Ціна цільового" color="#C98C0A" value={per(t!.spend, t!.targeted)} />

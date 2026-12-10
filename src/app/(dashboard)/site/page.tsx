@@ -225,7 +225,6 @@ function Mini({ label, value, sub, children }: { label: string; value: string; s
 
 // «Заявок у GA4» vs «лідів у CRM» (джерела «Сайт» і «Контекст») за той самий період
 function CrmCompare({ r }: { r: SiteReport }) {
-  const diff = r.crm.cur - r.cur.leads;
   return (
     <section className={`${card} p-3 sm:p-4`}>
       <h2 className="text-sm font-semibold text-[var(--text)]">Звірка з CRM</h2>
@@ -240,10 +239,6 @@ function CrmCompare({ r }: { r: SiteReport }) {
           <DeltaNum cur={r.crm.cur} prev={r.crm.prev} kind="count" small />
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-[var(--text-dim)]">
-        Ліди з джерелом {r.crm.bySource.length ? r.crm.bySource.map((s) => `«${s.key}» ${s.count}`).join(", ") : "«Сайт» / «Контекст» — 0"}.
-        {" "}{diff === 0 ? "Збігається." : diff > 0 ? `У CRM на ${diff} більше (ліди, внесені вручну або з інших форм).` : `У CRM на ${-diff} менше — частина заявок не дійшла в CRM або має інше джерело.`}
-      </p>
     </section>
   );
 }

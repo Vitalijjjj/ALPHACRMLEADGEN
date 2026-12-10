@@ -142,7 +142,7 @@ export function parseFilters(sp: URLSearchParams, endDay: string): SeoFilters {
 export type Row = Totals & { key: string };
 export type QueryRow = Row & { prev: Totals | null };
 export type KeyRow = { id: string; query: string; main: boolean; cur: Totals; prev: Totals; series: (number | null)[] };
-export type KeyBlock = { id: string; name: string; kind: string; page: string | null; keys: KeyRow[] };
+export type KeyBlock = { id: string; name: string; kind: string; page: string | null; cur: Totals; prev: Totals; series: (number | null)[]; keys: KeyRow[] };
 export type SeoStatus = {
   key: { state: "no_env" | "no_file" | "bad_file" | "ok"; email?: string; reason?: string };
   property: { property: string; access: boolean; historyDone: boolean; cursor: string | null; lastSyncAt: string | null; lastError: string | null } | null;

@@ -1,17 +1,18 @@
 // Facebook Ads: Google Sheet «FB → CRM» → AdDaily (daily cron / «Оновити»), and the efficiency report for «Реклама».
 import { db, ensureSchema } from "@/lib/db";
 import { ensureAdsSchema } from "@/lib/adsSchema";
-import { a1, adsSheetId, ensureSheet, readValues } from "@/lib/sheetsApi";
-import { rateOn } from "@/lib/financeServer";
+import { a1, adsSheetId, ensureSheet, readValues, sheetTitles } from "@/lib/sheetsApi";
+import { normPhone } from "@/lib/adsExport";
+import { getFinance, rateOn } from "@/lib/financeServer";
 import { getFx } from "@/lib/fxServer";
 import { toEur, type FxRates } from "@/lib/currency";
 import { getCrmSettings } from "@/lib/crmSettingsServer";
-import { resolveStage } from "@/lib/crmSettings";
+import { leadFacts } from "@/lib/leadFactsServer";
 import { ADS_CAT } from "@/lib/finance";
 import { addDays, addMonths } from "@/lib/seo";
 import { kyivToday } from "@/lib/site";
 import {
-  FB_CASH_PLATFORM, FB_COLUMNS, FB_LEAD_SOURCES, FB_SHEET, ZERO_FB, leadAdKeys, median, nameKey, parseFbSheet, skipSummary,
+  FB_CAMPAIGN_MAP_KEY, FB_CASH, FB_CASH_PLATFORM, FB_COLUMNS, bareName, FB_LEAD_SOURCES, FB_SHEET, ZERO_FB, leadAdKeys, median, nameKey, parseFbSheet, skipSummary,
   type FbBurn, type FbImportState, type FbLine, type FbMetrics, type FbMonth, type FbReport, type FbRow,
 } from "@/lib/adsFeed";
 
@@ -77,11 +78,176 @@ export async function runAdsFeedSync(opts: { rate?: RateFn } = {}): Promise<FbIm
       const w = await writeAdDaily(p.rows, opts.rate);
       state = { ...base, ok: true, created, read: Math.max(0, values.length - 1), saved: w.saved, days: w.days, duplicates: p.duplicates, skipped: p.skipped.length, reasons: skipSummary(p.skipped) };
     }
+    // leads first: the campaign map behind the cashflow uses the campaign_id they bring
+    const fbLeads = await linkFbLeads(sheet).catch((e) => ({ read: 0, matched: 0, updated: 0, unmatched: 0, error: e instanceof Error ? e.message : String(e) }));
+    if (fbLeads) state.fbLeads = fbLeads;
+    if (state.ok) {
+      const cash = await syncFbCashflow().catch((e) => ({ days: 0, created: 0, updated: 0, deleted: 0, uah: 0, error: e instanceof Error ? e.message : String(e) }));
+      state.cash = cash;
+    }
   } catch (e) {
     state = { ...base, error: e instanceof Error ? e.message : String(e) };
   }
   await saveState(state);
   return state;
+}
+
+// ── Daily spend → cashflow, by campaign ──
+
+/**
+ * Facebook campaign_id → CRM campaign («Таргет»): (1) the sourceDetail most leads with this campaign_id carry (from «FB ліди → CRM»);
+ * (2) the same name, with or without the date in front; (3) else a new CRM campaign named as in Facebook.
+ * Saved to Setting FB_CAMPAIGN_MAP_KEY so «Реклама» can also count leads by their campaign_id.
+ */
+async function fbCampaignMap(): Promise<Map<string, string>> {
+  const type = FB_CASH.trafficType;
+  const fbCamps = await db.$queryRaw<{ cid: string; name: string; last: Date; first: Date }[]>`
+    SELECT "campaignId" AS cid, MAX("campaignName") AS name, MAX(date) AS last, MIN(date) AS first FROM "AdDaily" GROUP BY "campaignId"`;
+  const byLeads = await db.$queryRaw<{ cid: string; detail: string; n: bigint }[]>`
+    SELECT "customFields"->>'campaign_id' AS cid, TRIM("sourceDetail") AS detail, COUNT(*) AS n FROM "Lead"
+    WHERE "customFields" ? 'campaign_id' AND COALESCE(TRIM("sourceDetail"), '') <> '' GROUP BY 1, 2 ORDER BY 3 DESC`;
+  const detailOf = new Map<string, string>();
+  for (const r of byLeads) if (!detailOf.has(r.cid)) detailOf.set(r.cid, r.detail);
+  let camps = await db.adCampaign.findMany({ where: { trafficType: type }, select: { id: true, name: true } });
+  const find = (name: string | undefined) => {
+    if (!name) return undefined;
+    return camps.find((c) => nameKey(c.name) === nameKey(name)) ?? camps.find((c) => bareName(c.name) === bareName(name));
+  };
+  const map = new Map<string, string>();
+  const recent = Date.now() - 14 * 86_400_000;
+  for (const f of fbCamps) {
+    let c = find(detailOf.get(f.cid)) ?? find(f.name);
+    if (!c) {
+      const name = (f.name || `Facebook ${f.cid}`).trim();
+      c = await db.adCampaign.create({ data: { name, trafficType: type, active: f.last.getTime() >= recent, startDate: f.first }, select: { id: true, name: true } });
+      camps = [...camps, c];
+    }
+    map.set(f.cid, c.id);
+  }
+  const value = Object.fromEntries(map);
+  await db.setting.upsert({ where: { key: FB_CAMPAIGN_MAP_KEY }, create: { key: FB_CAMPAIGN_MAP_KEY, value }, update: { value } });
+  return map;
+}
+
+/**
+ * AdDaily → one «Реклама» expense per day × Facebook campaign on FB_CASH.accountId, tied to the matching CRM campaign.
+ * Idempotent: our operations (createdBy = FB_CASH.createdBy) are created / corrected / removed to match the sheet;
+ * operations entered by people are never touched.
+ */
+async function syncFbCashflow() {
+  const fin = await getFinance();
+  if (!fin.accounts.some((a) => a.id === FB_CASH.accountId)) throw new Error(`рахунок ${FB_CASH.accountId} не знайдено у фінансах`);
+  const map = await fbCampaignMap();
+  const rows = await db.$queryRaw<{ day: Date; cid: string; name: string; uah: number; amt: number; cur: string }[]>`
+    SELECT date AS day, "campaignId" AS cid, MAX("campaignName") AS name, SUM("spendUah")::float AS uah, SUM(spend)::float AS amt, MIN(currency) AS cur
+    FROM "AdDaily" WHERE date >= ${dayDate(FB_CASH.from)} GROUP BY date, "campaignId" ORDER BY date`;
+  const at = (d: Date) => new Date(`${dayKey(d)}T12:00:00.000Z`);
+  const keyOf = (day: string, campaignId: string | null, fbId: string) => `${day}|${campaignId ?? ""}|${fbId}`;
+  const mine = await db.transaction.findMany({ where: { createdBy: FB_CASH.createdBy }, select: { id: true, date: true, amount: true, adCampaignId: true, accountId: true, comment: true } });
+  // the Facebook campaign_id sits at the end of our comment: «… · fb:123»
+  const fbIdOf = (comment: string | null) => comment?.match(/fb:(\d+)\s*$/)?.[1] ?? "";
+  const byKey = new Map(mine.map((t) => [keyOf(dayKey(t.date), t.adCampaignId, fbIdOf(t.comment)), t]));
+  let created = 0, updated = 0, total = 0;
+  const keep = new Set<string>();
+  const days = new Set<string>();
+  for (const r of rows) {
+    const uah = Math.round(r.uah * 100) / 100;
+    if (!(uah > 0)) continue;
+    const day = dayKey(r.day), campaignId = map.get(r.cid) ?? null;
+    days.add(day);
+    total += uah;
+    const comment = `Facebook Ads · ${r.name}: ${r.amt.toFixed(2)} ${r.cur} · fb:${r.cid}`;
+    const ex = byKey.get(keyOf(day, campaignId, r.cid));
+    if (!ex) {
+      const t = await db.transaction.create({ data: {
+        date: at(r.day), kind: "expense", amount: uah, currency: "UAH", rate: 1, amountUah: uah, accountId: FB_CASH.accountId,
+        counterparty: FB_CASH_PLATFORM, category: ADS_CAT, adCampaignId: campaignId, comment, createdBy: FB_CASH.createdBy,
+      }, select: { id: true } });
+      keep.add(t.id);
+      created++;
+    } else {
+      keep.add(ex.id);
+      if (Math.abs(ex.amount - uah) >= 0.01 || ex.accountId !== FB_CASH.accountId || ex.comment !== comment) {
+        await db.transaction.update({ where: { id: ex.id }, data: { amount: uah, amountUah: uah, accountId: FB_CASH.accountId, comment } });
+        updated++;
+      }
+    }
+  }
+  const stale = mine.filter((t) => !keep.has(t.id)).map((t) => t.id);
+  const deleted = stale.length ? (await db.transaction.deleteMany({ where: { id: { in: stale } } })).count : 0;
+  // the old one-sum-per-day campaign: drop it once nothing points at it
+  const legacy = await db.adCampaign.findFirst({ where: { name: FB_CASH.legacyCampaign }, select: { id: true } });
+  if (legacy && !(await db.transaction.count({ where: { adCampaignId: legacy.id } }))) await db.adCampaign.delete({ where: { id: legacy.id } }).catch(() => undefined);
+  return { days: days.size, created, updated, deleted, uah: Math.round(total) };
+}
+
+// ── «FB ліди → CRM»: which ad every Facebook-form lead came from ──
+
+export const FB_LEADS_SHEET = "FB ліди → CRM";
+const MATCH_DAYS = 30; // a phone match counts only if the CRM lead was created within ±30 days of the Facebook lead
+const goodId = (v: unknown) => { const t = String(v ?? "").trim(); return /^\d{5,25}$/.test(t) ? t : ""; };
+
+/**
+ * Reads the owner's sheet «FB ліди → CRM» (meta_lead_id, created_time, ad_id, adset_id, campaign_id, form_id, platform, phone)
+ * and writes ad_id / adset_id / campaign_id / meta_lead_id into the matching CRM lead's customFields — then the report
+ * counts that lead (and its sale) for its ad. Match: meta_lead_id already stored → that lead; else the same phone,
+ * the CRM lead created closest in time (±30 days). Each CRM lead gets at most one Facebook lead. Idempotent.
+ * Returns null when the sheet has no such tab.
+ */
+async function linkFbLeads(sheet: string) {
+  if (!(await sheetTitles(sheet)).includes(FB_LEADS_SHEET)) return null;
+  const values = await readValues(sheet, a1(FB_LEADS_SHEET, "A1:Z"));
+  const head = (values[0] ?? []).map((h) => String(h ?? "").trim().toLowerCase());
+  const col = (n: string) => head.indexOf(n);
+  const c = { meta: col("meta_lead_id"), at: col("created_time"), ad: col("ad_id"), adset: col("adset_id"), camp: col("campaign_id"), form: col("form_id"), platform: col("platform"), phone: col("phone") };
+  if (c.ad < 0 || (c.phone < 0 && c.meta < 0)) throw new Error(`аркуш «${FB_LEADS_SHEET}»: немає колонок ad_id і phone / meta_lead_id`);
+  const cell = (r: unknown[], i: number) => (i < 0 ? "" : String(r[i] ?? "").trim());
+  const fb = values.slice(1).map((r) => ({
+    meta: goodId(cell(r, c.meta)), at: new Date(cell(r, c.at)), ad: goodId(cell(r, c.ad)), adset: goodId(cell(r, c.adset)),
+    camp: goodId(cell(r, c.camp)), form: goodId(cell(r, c.form)), platform: cell(r, c.platform), phone: normPhone(cell(r, c.phone)),
+  })).filter((x) => x.ad);
+
+  const leads = await db.lead.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true, createdAt: true, customFields: true } });
+  const byPhone = new Map<string, typeof leads>();
+  const byMeta = new Map<string, (typeof leads)[number]>();
+  for (const l of leads) {
+    for (const part of (l.phone ?? "").split(/[,;/\n]/)) {
+      const p = normPhone(part);
+      if (p) byPhone.set(p, [...(byPhone.get(p) ?? []).filter((x) => x.id !== l.id), l]);
+    }
+    const m = goodId((l.customFields as Record<string, unknown> | null)?.meta_lead_id);
+    if (m) byMeta.set(m, l);
+  }
+  // best FB lead per CRM lead (closest in time)
+  const best = new Map<string, { lead: (typeof leads)[number]; f: (typeof fb)[number]; gap: number }>();
+  let unmatched = 0;
+  for (const f of fb) {
+    let lead = f.meta ? byMeta.get(f.meta) : undefined;
+    let gap = 0;
+    if (!lead && f.phone) {
+      const t = isNaN(f.at.getTime()) ? null : f.at.getTime();
+      const cands = (byPhone.get(f.phone) ?? []).map((l) => ({ l, gap: t == null ? 0 : Math.abs(l.createdAt.getTime() - t) }))
+        .filter((x) => x.gap <= MATCH_DAYS * 86_400_000).sort((a, b) => a.gap - b.gap);
+      if (cands[0]) { lead = cands[0].l; gap = cands[0].gap; }
+    }
+    if (!lead) { unmatched++; continue; }
+    const prev = best.get(lead.id);
+    if (!prev || gap < prev.gap) best.set(lead.id, { lead, f, gap });
+  }
+  let updated = 0;
+  for (const { lead, f } of best.values()) {
+    const cf = (lead.customFields && typeof lead.customFields === "object" ? lead.customFields : {}) as Record<string, unknown>;
+    const next: Record<string, unknown> = { ...cf, ad_id: f.ad };
+    if (f.adset) next.adset_id = f.adset;
+    if (f.camp) next.campaign_id = f.camp;
+    if (f.meta) next.meta_lead_id = f.meta;
+    if (f.form) next.fb_form_id = f.form;
+    if (f.platform) next.fb_platform = f.platform;
+    if (Object.keys(next).every((k) => String(cf[k] ?? "") === String(next[k] ?? ""))) continue;
+    await db.lead.update({ where: { id: lead.id }, data: { customFields: next as object } });
+    updated++;
+  }
+  return { read: fb.length, matched: best.size, updated, unmatched };
 }
 
 // ── Report ──
@@ -113,10 +279,17 @@ export async function fbReport(from: string, to: string, opts: { fx?: FxRates } 
     db.adDaily.findMany({ where: { date: { gte: dayDate(qFrom), lte: dayDate(qTo) } } }),
     // every ad / campaign ever imported (ids → campaign, latest name) — for matching leads
     db.adDaily.findMany({ select: { adId: true, campaignId: true, campaignName: true, date: true }, orderBy: { date: "desc" }, distinct: ["adId"] }),
-    db.lead.findMany({
-      where: { source: { in: FB_LEAD_SOURCES, mode: "insensitive" }, createdAt: { gte: dayDate(addDays(qFrom, -1)), lte: dayDate(addDays(qTo, 2)) } },
-      select: { id: true, sourceDetail: true, customFields: true, status: true, funnelId: true, closeReason: true, amount: true, currency: true, createdAt: true },
-    }),
+    // «Таргет» leads + every lead tied to a Facebook form lead («FB ліди → CRM»), whatever its source in the CRM
+    db.$queryRaw<{ id: string }[]>`SELECT id FROM "Lead" WHERE "customFields" ? 'meta_lead_id'`.then((ids) => db.lead.findMany({
+      where: {
+        OR: [{ source: { in: FB_LEAD_SOURCES, mode: "insensitive" } }, { id: { in: ids.map((x) => x.id) } }],
+        createdAt: { gte: dayDate(addDays(qFrom, -1)), lte: dayDate(addDays(qTo, 2)) },
+      },
+      select: {
+        id: true, sourceDetail: true, customFields: true, status: true, funnelId: true, closeReason: true, amount: true, currency: true, createdAt: true,
+        activities: { where: { type: "STATUS_CHANGE" }, select: { content: true, createdAt: true } },
+      },
+    })),
     db.transaction.findMany({
       where: { kind: "expense", category: ADS_CAT, counterparty: { equals: FB_CASH_PLATFORM, mode: "insensitive" }, date: { gte: dayDate(addDays(monthsFrom, -1)), lte: dayDate(addDays(to, 2)) } },
       select: { date: true, amountUah: true },
@@ -144,16 +317,15 @@ export async function fbReport(from: string, to: string, opts: { fx?: FxRates } 
     else if (detail && campName.has(detail)) campaignId = detail;            // sourceDetail = campaign_id
     else if (detail && campOfAd.has(detail)) { adId = detail; campaignId = campOfAd.get(detail)!; } // sourceDetail = ad_id
     else campaignId = campByName.get(nameKey(detail)) ?? null;              // sourceDetail ≈ campaign_name
-    const won = resolveStage(crm, l).stage.kind === "win";
+    const { won, invoice, targeted, unprocessed, notTarget } = leadFacts(crm, l);
     return {
-      day: kyivDay(l.createdAt), adId, campaignId, won,
-      notTarget: l.status === "NOT_TARGET" || l.closeReason === "NOT_TARGET",
+      day: kyivDay(l.createdAt), adId, campaignId, won, invoice, targeted, unprocessed, notTarget,
       revenue: won ? Math.round(toEur(l.amount, l.currency, fx) * fx.eurUah) : 0,
     };
   });
   type L = (typeof leads)[number];
   const crmPart = (ls: L[]): Partial<FbMetrics> => ({
-    crmLeads: ls.length, targeted: ls.filter((l) => !l.notTarget).length,
+    crmLeads: ls.length, targeted: ls.filter((l) => l.targeted).length, unprocessed: ls.filter((l) => l.unprocessed).length, invoices: ls.filter((l) => l.invoice).length,
     won: ls.filter((l) => l.won).length, revenue: ls.reduce((s, l) => s + l.revenue, 0),
   });
   const adPart = (r: (typeof ad)[number]): Partial<FbMetrics> => ({ spend: r.spendUah, impressions: r.impressions, clicks: r.clicks, fbLeads: r.leads });
@@ -177,12 +349,14 @@ export async function fbReport(from: string, to: string, opts: { fx?: FxRates } 
   };
   for (const r of pAd) {
     add(line(camps, r.campaignId, campName.get(r.campaignId) || r.campaignId), adPart(r));
-    add(line(ads, r.adId, r.adName || r.adId, [campName.get(r.campaignId) || r.campaignId, r.adsetName].filter(Boolean).join(" · ")), adPart(r));
+    const a = line(ads, r.adId, r.adName || r.adId, [campName.get(r.campaignId) || r.campaignId, r.adsetName].filter(Boolean).join(" · "));
+    a.campaignKey = r.campaignId;
+    add(a, adPart(r));
   }
   const byAd = pLeads.some((l) => l.adId);
   for (const l of pLeads) {
     if (l.campaignId) add(line(camps, l.campaignId, campName.get(l.campaignId) || l.campaignId), crmPart([l]));
-    if (l.adId) add(line(ads, l.adId, l.adId), crmPart([l]));
+    if (l.adId) { const a = line(ads, l.adId, l.adId); a.campaignKey ??= campOfAd.get(l.adId); add(a, crmPart([l])); }
   }
   for (const a of ads.values()) a.crmKnown = byAd;
   const unmatched = pLeads.filter((l) => !l.campaignId);

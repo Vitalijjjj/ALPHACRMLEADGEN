@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Briefcase, Building2, Check, ChevronDown, ChevronLeft, CreditCard, Crown,
   Copy, Landmark, Link2, Megaphone, Repeat, Search, Trash2, UserRound, X, type LucideIcon,
@@ -192,7 +192,14 @@ export default function TxModal({
 
   const account = accounts.find((a) => a.id === accountId);
   const n = num(amount);
-  const autoRate = currency === "UAH" ? 1 : currency === "EUR" ? fx.eurUah : fx.usdUah;
+  // НБУ on the operation's day (the server stores the same when «Курс» is empty) — today's rate until it loads
+  const dayRate = useQuery({
+    queryKey: ["fx-on", currency, date],
+    queryFn: async (): Promise<{ rate: number }> => (await fetch(`/api/fx?currency=${currency}&date=${date}`)).json(),
+    enabled: open && currency !== "UAH" && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    staleTime: Infinity,
+  }).data?.rate;
+  const autoRate = currency === "UAH" ? 1 : dayRate && dayRate > 0 ? dayRate : currency === "EUR" ? fx.eurUah : fx.usdUah;
   const r = currency === "UAH" ? 1 : num(rate) || autoRate;
   const uah = Number.isFinite(n) ? n * r : 0;
   const unpaid = stages.filter((s) => !s.paidAt || s.id === edit?.stageId);
@@ -212,7 +219,8 @@ export default function TxModal({
   const withTax = kind === "income" && !!account?.tax6 && txP >= fin.taxRealFrom;
   const foreign = currency !== "UAH";
   const tax6 = Math.round(uah * 6) / 100;
-  const taxValue = tax ?? (child ? String(child.amount) : !foreign && n > 0 ? String(tax6) : "");
+  // foreign income: 6% at the rate the money came in (the field «Курс» = НБУ on the day of crediting), not the sale rate
+  const taxValue = tax ?? (child ? String(child.amount) : n > 0 ? String(tax6) : "");
   const taxN = num(taxValue) || 0;
   // EUR / USD income to a ФОП: the three accounts of a ФОП are one — the money is converted to its UAH account
   // at the bank rate, then withdrawn to the company card, and the tax is paid after this double conversion.
@@ -455,7 +463,7 @@ export default function TxModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="relative">
-                  <input value={taxValue} inputMode="decimal" onChange={(e) => setTax(groupNum(e.target.value))} placeholder={foreign ? "порахуй вручну" : "0"}
+                  <input value={taxValue} inputMode="decimal" onChange={(e) => setTax(groupNum(e.target.value))} placeholder="0"
                     className="w-full pl-3 pr-8 py-2 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-sm font-semibold tabular-nums text-[#facc15] outline-none focus:border-[#eab308]" />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--text-dim)]">₴</span>
                 </div>
@@ -463,7 +471,7 @@ export default function TxModal({
               </div>
               <div className="mt-1.5 text-[10px] text-[var(--text-dim)]">
                 {foreign
-                  ? <>Після подвійної конвертації — вкажи суму вручну{chain && wd ? ", сплачується з карти компанії" : ""}. 6% за курсом НБУ {r.toFixed(2)} ≈ <button type="button" onClick={() => setTax(String(tax6))} className="underline decoration-dotted cursor-pointer hover:text-[var(--text-muted)]">{fmtMoney(tax6, "UAH", 2)}</button></>
+                  ? <>6% за курсом, за яким гроші зайшли ({r.toFixed(4)}), — не за курсом продажу{chain && wd ? "; сплачується з карти компанії" : ""}. Різниця з курсом продажу піде в P&amp;L як «Курсова різниця».</>
                   : <>6% від суми — можна змінити</>}
               </div>
             </div>

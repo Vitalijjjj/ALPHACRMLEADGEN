@@ -71,6 +71,7 @@ export interface PnlSplit {
   esv: number;
   otherTax: number;
   tax: number;
+  fx: number;
   net: number;
   owner: number;
   ads: number;
@@ -121,7 +122,7 @@ export function pnlSplit(txs: (TxLike & { counterparty?: string | null })[], fin
   const gross = turnover - variable;
   const ebitda = gross - fixed;
   return {
-    t, turnover, variable, gross, fixed, ebitda, tax6, esv, otherTax, tax, net: ebitda - tax, owner: t.owner, ads,
+    t, turnover, variable, gross, fixed, ebitda, tax6, esv, otherTax, tax, fx: t.fx, net: ebitda - tax + t.fx, owner: t.owner, ads,
     avgCheck: paid.size ? projIncome / paid.size : null, projects: paid.size, varBy, fixBy,
   };
 }

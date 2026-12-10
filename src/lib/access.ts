@@ -21,7 +21,7 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
     { key: "dash_overview", label: "Огляд", href: "/" },
     { key: "dash_leads", label: "Ліди і конверсії", href: "/conversions" },
     { key: "dash_sales", label: "Продажі", href: "/sales" },
-    { key: "ads", label: "Реклама", href: "/ads" },
+    { key: "ads", label: "Трафік", href: "/ads" },
     { key: "dash_seo", label: "SEO", href: "/seo" },
     { key: "dash_site", label: "Сайт", href: "/site" },
     { key: "dash_projects", label: "Проєкти", href: "/pnl/project-stats" },

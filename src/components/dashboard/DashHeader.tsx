@@ -9,7 +9,7 @@ export const DASH_TABS: { key: DashTab; label: string; href: string; icon: typeo
   { key: "overview", label: "Огляд", href: "/", icon: LayoutGrid, page: "dash_overview" },
   { key: "leads", label: "Ліди і конверсії", href: "/conversions", icon: BarChart3, page: "dash_leads" },
   { key: "sales", label: "Продажі", href: "/sales", icon: Trophy, page: "dash_sales" },
-  { key: "ads", label: "Реклама", href: "/ads", icon: Megaphone, page: "ads" },
+  { key: "ads", label: "Трафік", href: "/ads", icon: Megaphone, page: "ads" },
   { key: "seo", label: "SEO", href: "/seo", icon: SearchCheck, page: "dash_seo" },
   { key: "site", label: "Сайт", href: "/site", icon: Globe, page: "dash_site" },
   { key: "projects", label: "Проєкти", href: "/pnl/project-stats", icon: Briefcase, page: "dash_projects" },

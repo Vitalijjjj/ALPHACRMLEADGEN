@@ -92,10 +92,7 @@ export async function POST(req: NextRequest) {
 
   if (!canLead(access, accessSettings, funnelId, "create")) return forbidden("Немає права додавати угоди в цю воронку");
 
-  // Name is optional — a lead without a name is shown as «Угода #<last digits of phone>».
-  if (!name?.trim() && !(phone && cleanPhone(String(phone)))) {
-    return NextResponse.json({ error: "Вкажіть імʼя або телефон" }, { status: 400 });
-  }
+  // Name, phone and Telegram are all optional — a lead without a name is shown as «Угода #<number>».
 
   const cleanInstagram = instagram ? instagram.replace(/^@/, "").trim() : undefined;
   const cleanTelegram = telegram ? telegram.replace(/^@/, "").trim() : undefined;

@@ -347,6 +347,24 @@ export interface TxLike {
   period?: string | null;
   createdAt?: string | Date | null;
   autoPeriod?: string;   // month worked out by assignPeriods() (needs the whole journal)
+  fxDiff?: number;       // conversion only: UAH got at the sale rate − the same currency at the rate it came in (withFxDiff)
+  rate?: number;
+  parentId?: string | null;
+}
+
+/**
+ * Курсова різниця. A foreign income counts at the rate it came in (НБУ на день зарахування — and the 6% tax is paid
+ * at that rate); the bank sells the currency later at its own rate. Each conversion (category «Конвертація», linked to
+ * its income by parentId) gets fxDiff = amount × sale rate − amount × income rate: + sold dearer, − sold cheaper.
+ */
+export function withFxDiff<T extends TxLike>(txs: T[]): T[] {
+  const byId = new Map(txs.filter((t) => t.id).map((t) => [t.id!, t]));
+  return txs.map((t) => {
+    if (t.kind !== "transfer" || t.category !== CONV_CAT || !t.parentId || t.currency === "UAH") return t;
+    const p = byId.get(t.parentId);
+    if (!p || p.kind !== "income" || p.currency !== t.currency || !(p.rate! > 0) || !(t.rate! > 0)) return t;
+    return { ...t, fxDiff: Math.round(t.amount * (t.rate! - p.rate!) * 100) / 100 };
+  });
 }
 
 // Month of a single operation without the rest of the journal (dividends on the 10th close the old month,
@@ -451,7 +469,8 @@ export interface PeriodTotals {
   tax: number;      // tax6 + taxFixed
   taxPaid: number;  // сплачено до taxRealFrom (рух грошей, не витрата P&L — тоді податки нараховувались)
   costs: number;    // contractor + expense + tax
-  profit: number;   // income − costs  (= дивіденди, які можна поділити)
+  fx: number;       // курсова різниця на конвертаціях (+ виграли, − втратили)
+  profit: number;   // income − costs + fx  (= дивіденди, які можна поділити)
   // P&L by projects: projects («Операційка») → their margin → other company costs → profit
   projIncome: number;     // оплати проєктів
   otherIncome: number;    // надходження без проєкту
@@ -483,10 +502,11 @@ export function totals(txs: TxLike[], fin: FinanceSettings, fixedMonths: number)
   const taxFixed = fixedTaxes(fin) * Math.max(0, fixedMonths) + realFixed;
   const tax = tax6 + taxFixed;
   const costs = contractor + expense + tax;
+  const fx = Math.round(txs.reduce((s, t) => s + (t.fxDiff ?? 0), 0) * 100) / 100;
   const projContractor = sum("contractor", true);
   const projExpense = sum("expense", true);
   return {
-    income, contractor, expense, owner, tax6, taxFixed, tax, taxPaid, costs, profit: income - costs,
+    income, contractor, expense, owner, tax6, taxFixed, tax, taxPaid, costs, fx, profit: income - costs + fx,
     projIncome: sum("income", true), otherIncome: sum("income", false),
     projContractor, projExpense, compContractor: contractor - projContractor, compExpense: expense - projExpense,
     margin: income - projContractor - projExpense - tax6,

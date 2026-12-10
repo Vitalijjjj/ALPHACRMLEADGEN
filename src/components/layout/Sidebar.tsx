@@ -16,6 +16,9 @@ import { canPage, type PageKey } from "@/lib/access";
 import { PNL_SECTIONS, pnlSection } from "@/components/finance/pnlNav";
 import { DASH_TABS } from "@/components/dashboard/DashHeader";
 import FxRate from "@/components/layout/FxRate";
+import { useQuery } from "@tanstack/react-query";
+import type { AdSettings } from "@/lib/adTypes";
+import { isHiddenType, typeSlug } from "@/lib/paidTraffic";
 
 const nav: { key: PageKey; href: string; icon: typeof LayoutDashboard; label: string }[] = [
   { key: "crm",       href: "/leads",  icon: Users,           label: "CRM" },
@@ -71,6 +74,63 @@ function useNavGroup(key: string, fallback: () => boolean) {
   return [open, setOpen] as const;
 }
 
+// «Трафік» inside «Дашборд»: the overview + one item per traffic type (Таргет, Контекст …) + SEO.
+function PaidGroup({ path, label, Icon, onLinkClick, seo }: { path: string; label: string; Icon: typeof LayoutDashboard; onLinkClick?: () => void; seo?: { href: string; label: string; icon: typeof LayoutDashboard } }) {
+  const inside = path === "/ads" || path.startsWith("/ads/") || (!!seo && path === seo.href);
+  const [open, setOpen] = useNavGroup("nav-ads-open", () => inside);
+  const shown = open || inside;
+  const q = useQuery({
+    queryKey: ["ad-settings"],
+    queryFn: async (): Promise<AdSettings> => (await fetch("/api/ads/settings")).json(),
+    staleTime: 60_000,
+  });
+  const link = (href: string, on: boolean, extra: React.CSSProperties = {}) => ({
+    display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", borderRadius: 10, marginBottom: 1,
+    fontSize: 13, fontWeight: on ? 600 : 500, textDecoration: "none", transition: "all 0.15s",
+    ...(on ? { background: "var(--accent)", color: "#000", boxShadow: "0 0 14px var(--accent-glow)" } : { color: "var(--text-muted)" }),
+    ...extra,
+  } as React.CSSProperties);
+  return (
+    <div>
+      <div style={{ ...link("/ads", path === "/ads"), padding: 0, gap: 0 }}>
+        <Link href="/ads" onClick={onLinkClick}
+          style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0 7px 10px", flex: 1, minWidth: 0, whiteSpace: "nowrap", color: "inherit", textDecoration: "none" }}>
+          <Icon size={13} style={{ flexShrink: 0 }} />
+          {label}
+        </Link>
+        <button onClick={() => setOpen((v) => !v)} aria-label={shown ? "Згорнути" : "Розгорнути"}
+          style={{ background: "none", border: "none", cursor: "pointer", padding: "7px 8px", color: "inherit", display: "flex", opacity: 0.7 }}>
+          <ChevronDown size={12} style={{ transform: shown ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
+        </button>
+      </div>
+      {shown && (
+        <div style={{ margin: "1px 0 3px 15px", paddingLeft: 8, borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
+          {(q.data?.types ?? []).filter((t) => !isHiddenType(t.name)).map((t) => {
+            const href = `/ads/${typeSlug(t.name)}`;
+            const on = path === href || decodeURIComponent(path) === decodeURIComponent(href);
+            return (
+              <Link key={t.name} href={href} onClick={onLinkClick} style={link(href, on, { padding: "6px 10px", fontSize: 12.5 })}>
+                <span style={{ width: 7, height: 7, borderRadius: 99, background: on ? "#000" : t.color, flexShrink: 0 }} />
+                {t.name}
+              </Link>
+            );
+          })}
+          {seo && (() => {
+            const on = path === seo.href;
+            const SeoIcon = seo.icon;
+            return (
+              <Link href={seo.href} onClick={onLinkClick} style={link(seo.href, on, { padding: "6px 10px", fontSize: 12.5 })}>
+                <SeoIcon size={12} style={{ flexShrink: 0, marginLeft: -2.5 }} />
+                {seo.label}
+              </Link>
+            );
+          })()}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // «Дашборд» — Огляд / Ліди і конверсії / Реклама; opens by itself while you are inside it.
 function DashGroup({ path, onLinkClick, allowed }: { path: string; onLinkClick?: () => void; allowed: (k: PageKey) => boolean }) {
   const items = DASH_TABS.filter((t) => allowed(t.page));
@@ -98,6 +158,11 @@ function DashGroup({ path, onLinkClick, allowed }: { path: string; onLinkClick?:
         <div style={{ margin: "2px 0 4px 19px", paddingLeft: 10, borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
           {items.map((s) => {
             const Icon = s.icon;
+            if (s.key === "ads") {
+              const seo = items.find((x) => x.key === "seo");
+              return <PaidGroup key={s.href} path={path} label={s.label} Icon={Icon} onLinkClick={onLinkClick} seo={seo && { href: seo.href, label: seo.label, icon: seo.icon }} />;
+            }
+            if (s.key === "seo" && items.some((x) => x.key === "ads")) return null; // shown inside «Трафік»
             const on = current === s.href;
             return (
               <Link key={s.href} href={s.href} onClick={onLinkClick}
