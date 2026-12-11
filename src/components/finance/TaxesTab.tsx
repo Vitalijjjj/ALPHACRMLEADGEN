@@ -30,19 +30,20 @@ const parseNum = (s: string) => {
   return t === "" ? null : Number(t);
 };
 
-function AccountantInput({ line, onSave }: { line: TaxLine; onSave: (v: number | null) => void }) {
-  const [v, setV] = useState(line.accountant == null ? "" : String(line.accountant));
+function AmountInput({ value, placeholder, label, onSave }: { value: number | null; placeholder: string; label: string; onSave: (v: number | null) => void }) {
+  const [v, setV] = useState(value == null ? "" : String(value));
   return (
     <input
       className={inp}
       inputMode="decimal"
-      placeholder={line.calc.toFixed(2)}
+      placeholder={placeholder}
+      aria-label={label}
       value={v}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => {
         const n = parseNum(v);
-        if (n !== null && !Number.isFinite(n)) return toastError("Сума має бути числом");
-        if ((n ?? null) !== line.accountant) onSave(n === null ? null : r2(n));
+        if (n !== null && (!Number.isFinite(n) || n < 0)) return toastError("Сума має бути числом");
+        if ((n ?? null) !== value) onSave(n === null ? null : r2(n));
       }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
@@ -60,6 +61,15 @@ function FopCard({ m }: { m: FopTaxMonth }) {
   const target = (l: TaxLine) => l.accountant ?? l.calc;
   const left = r2(m.lines.reduce((s, l) => s + Math.max(0, target(l) - l.paid), 0));
   const diff = m.accountant == null ? null : r2(m.accountant - m.calc);
+  // paid vs what had to be paid — only for the lines where something is paid
+  const paidDiff = m.paid ? r2(m.lines.reduce((s, l) => s + (l.paid ? l.paid - target(l) : 0), 0)) : null;
+
+  async function savePaid(l: TaxLine, paid: number) {
+    const res = await fetch("/api/finance/taxes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group: m.group, month: m.month, key: l.key, paid, date: payDate, accountId: payFrom }) });
+    if (!res.ok) toastError((await res.json().catch(() => ({}))).error ?? "Не зберіглось");
+    else toast({ kind: "success", title: `${l.label}: сплачено ${money(paid)}`, text: monthName(m.month) });
+    for (const k of [TAXES_KEY, TX_KEY, FIN_KEY]) qc.invalidateQueries({ queryKey: k });
+  }
 
   async function save(values: Record<string, number | null>, note?: string) {
     // optimistic: put the number in right away
@@ -144,21 +154,26 @@ function FopCard({ m }: { m: FopTaxMonth }) {
               <th className="text-right font-medium pb-1.5">Рахує CRM</th>
               <th className="text-right font-medium pb-1.5 pl-3">Каже бухгалтер</th>
               <th className="text-right font-medium pb-1.5 pl-3">Різниця</th>
-              <th className="text-right font-medium pb-1.5 pl-3">Сплачено</th>
+              <th className="text-right font-medium pb-1.5 pl-3">Сплатив фактично</th>
+              <th className="text-right font-medium pb-1.5 pl-3">Різниця</th>
             </tr>
           </thead>
           <tbody>
             {m.lines.map((l) => {
               const d = l.accountant == null ? null : r2(l.accountant - l.calc);
+              const pd = l.paid ? r2(l.paid - target(l)) : null;
               return (
                 <tr key={l.key} className="border-t border-[var(--border)]">
-                  <td className="py-1.5 text-[var(--text-muted)]">{l.label}{l.key === "tax6" && <span className="text-[var(--text-dim)]"> · 6% × {money(m.base)}</span>}</td>
+                  <td className="py-1.5 text-[var(--text-muted)]">{l.label}</td>
                   <td className="py-1.5 text-right tabular-nums text-[var(--text)]">{money(l.calc)}</td>
-                  <td className="py-1.5 text-right pl-3"><AccountantInput key={`${l.key}${l.accountant}`} line={l} onSave={(v) => save({ [l.key]: v })} /></td>
+                  <td className="py-1.5 text-right pl-3"><AmountInput key={`${l.key}${l.accountant}`} value={l.accountant} placeholder={l.calc.toFixed(2)} label={`${l.label}: сума від бухгалтера`} onSave={(v) => save({ [l.key]: v })} /></td>
                   <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: d == null ? "var(--text-dim)" : Math.abs(d) < 1 ? "#4ade80" : "#f87171" }}>
                     {d == null ? "—" : Math.abs(d) < 1 ? "✓" : `${d > 0 ? "+" : ""}${money(d)}`}
                   </td>
-                  <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: l.paid ? "#4ade80" : "var(--text-dim)" }}>{l.paid ? money(l.paid) : "—"}</td>
+                  <td className="py-1.5 text-right pl-3"><AmountInput key={`p${l.key}${l.paid}`} value={l.paid || null} placeholder="0.00" label={`${l.label}: сплатив фактично`} onSave={(v) => savePaid(l, v ?? 0)} /></td>
+                  <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: pd == null ? "var(--text-dim)" : Math.abs(pd) < 1 ? "#4ade80" : "#f87171" }}>
+                    {pd == null ? "—" : Math.abs(pd) < 0.01 ? "✓" : `${pd > 0 ? "+" : ""}${money(pd)}`}
+                  </td>
                 </tr>
               );
             })}
@@ -169,7 +184,10 @@ function FopCard({ m }: { m: FopTaxMonth }) {
               <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: diff == null ? "var(--text-dim)" : Math.abs(diff) < 1 ? "#4ade80" : "#f87171" }}>
                 {diff == null ? "—" : Math.abs(diff) < 1 ? "збігається" : `${diff > 0 ? "+" : ""}${money(diff)}`}
               </td>
-              <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: m.paid ? "#4ade80" : "var(--text-dim)" }}>{m.paid ? money(m.paid) : "—"}</td>
+              <td className="py-1.5 text-right pl-3 tabular-nums text-[var(--text)]">{m.paid ? money(m.paid) : "—"}</td>
+              <td className="py-1.5 text-right pl-3 tabular-nums" style={{ color: paidDiff == null ? "var(--text-dim)" : Math.abs(paidDiff) < 1 ? "#4ade80" : "#f87171" }}>
+                {paidDiff == null ? "—" : Math.abs(paidDiff) < 0.01 ? "✓" : `${paidDiff > 0 ? "+" : ""}${money(paidDiff)}`}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -189,17 +207,15 @@ function FopCard({ m }: { m: FopTaxMonth }) {
           key={`n${m.note}`}
           onBlur={(e) => e.target.value.trim() !== m.note && save({}, e.target.value)}
         />
-        {left > 0.009 && (
-          <>
-            <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)}
+        <>
+            <input type="date" aria-label="Дата сплати" value={payDate} onChange={(e) => setPayDate(e.target.value)}
               className="px-2 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text)] outline-none focus:border-[var(--accent)] [color-scheme:dark]" />
             <div className="w-48"><Select value={payFrom} onChange={setPayFrom} options={accOptions} variant="small" /></div>
-            <button onClick={pay} disabled={busy}
+            {left > 0.009 && m.status !== "paid" && <button onClick={pay} disabled={busy}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60">
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Receipt size={13} />} Сплачено · {money(left)}
-            </button>
-          </>
-        )}
+            </button>}
+        </>
       </div>
     </div>
   );
@@ -220,9 +236,10 @@ export default function TaxesTab() {
   return (
     <div className="space-y-5">
       <p className="text-xs text-[var(--text-muted)] max-w-3xl">
-        9-го CRM рахує податки кожного ФОП за попередній календарний місяць і пише в Telegram. 3 група: 6% з усього, що прийшло на ФОП
-        (валюта — за курсом НБУ на день надходження), плюс ЄСВ. 2 група: фіксовані суми з налаштувань ФОП. Внеси суми, які назвав
-        бухгалтер — CRM покаже розбіжність. «Сплачено» записує податок у кешфлоу.
+        9-го CRM рахує податки кожного ФОП за попередній календарний місяць і пише в Telegram. 3 група: єдиний податок 5% і військовий збір 1% з усього, що прийшло
+        на ФОП (валюта — за курсом НБУ на день надходження), плюс ЄСВ. 2 група: фіксовані суми з налаштувань ФОП. Внеси суми, які назвав
+        бухгалтер — CRM покаже розбіжність. Кнопка «Сплачено» записує в кешфлоу всю суму; якщо заплатив іншу —
+        впиши в «Сплатив фактично» (з дати й рахунку, що під таблицею), і CRM покаже різницю.
       </p>
       {q.isLoading && <div className="text-sm text-[var(--text-dim)] flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Рахую…</div>}
       {q.isError && <div className="text-sm text-[#f87171]">Не вдалося завантажити податки</div>}

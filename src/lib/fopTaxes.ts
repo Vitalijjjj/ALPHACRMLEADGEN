@@ -1,7 +1,7 @@
 // ФОП taxes by calendar month: CRM calculates → the accountant names the sum → the owner pays. Shared (client-safe) part.
 //
 // On the 9th the CRM calculates the taxes of every ФОП for the previous calendar month (Kyiv time):
-//   3 група — 6% of everything received on the ФОП's accounts (foreign currency at the NBU rate of the day it came in;
+//   3 група — єдиний податок 5% + військовий збір 1% (separate payments, as the accountant names them) of everything received on the ФОП's accounts (foreign currency at the NBU rate of the day it came in;
 //            conversions / withdrawals don't change the tax, they're shown for reference) + ЄСВ;
 //   2 група — fixed: єдиний податок + військовий збір + ЄСВ (settings of the ФОП).
 // The owner types in what the accountant said, line by line; the difference is highlighted. «Сплачено» writes
@@ -11,13 +11,22 @@ export const TAX_MONTHLY_FROM = "2026-11"; // first calendar month handled this 
 export const TAX_LEDGER_KEY = "fopTaxLedger";
 export const TAXPAY_PREFIX = "taxpay:";
 
-export type TaxLineKey = "tax6" | "esv" | "single" | "military";
+export type TaxLineKey = "esv" | "single" | "military";
 export const TAX_LINE_LABEL: Record<TaxLineKey, string> = {
-  tax6: "Податок 6%",
   esv: "ЄСВ",
   single: "Єдиний податок",
   military: "Військовий збір",
 };
+export const TAX_LINE_KEYS = Object.keys(TAX_LINE_LABEL) as TaxLineKey[];
+
+// 3 група: rates of the income-based lines
+export const GROUP3_RATES = { single: 0.05, military: 0.01 } as const;
+// Until 11.12.2026 «5% + 1%» was one payment marked `…:tax6` — it's shown split between the two lines.
+export const LEGACY_TAX6 = "tax6";
+export function splitLegacy6(amount: number): { single: number; military: number } {
+  const single = r2((amount * 5) / 6);
+  return { single, military: r2(amount - single) };
+}
 
 export interface TaxLine {
   key: TaxLineKey;
@@ -48,7 +57,7 @@ export interface FopTaxMonth {
 }
 
 export const ledgerKey = (group: string, month: string) => `${group}|${month}`;
-export const payMarker = (group: string, month: string, key: TaxLineKey) => `${TAXPAY_PREFIX}${group}:${month}:${key}`;
+export const payMarker = (group: string, month: string, key: TaxLineKey | typeof LEGACY_TAX6) => `${TAXPAY_PREFIX}${group}:${month}:${key}`;
 export const r2 = (v: number) => Math.round(v * 100) / 100;
 
 const MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"];
@@ -57,7 +66,8 @@ export const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${
 /** Status of a month: open (not over), wait (no accountant sum yet), diff (accountant ≠ CRM), ready (match, not paid), paid. */
 export function taxStatus(m: Pick<FopTaxMonth, "closed" | "lines">): FopTaxMonth["status"] {
   const target = (l: TaxLine) => l.accountant ?? l.calc;
-  if (m.lines.every((l) => target(l) <= 0.01 || l.paid >= target(l) - 0.01) && m.lines.some((l) => l.paid > 0)) return "paid";
+  // under 1 ₴ short = paid (the owner types what really left the account, banks and the accountant round)
+  if (m.lines.every((l) => target(l) - l.paid < 1) && m.lines.some((l) => l.paid > 0)) return "paid";
   if (!m.closed) return "open";
   if (m.lines.some((l) => l.accountant == null)) return "wait";
   return m.lines.some((l) => Math.abs((l.accountant ?? 0) - l.calc) >= 1) ? "diff" : "ready";

@@ -1,11 +1,11 @@
 // ФОП taxes by calendar month — calculation, accountant's sums, payments, the 9th-of-the-month notice.
 import { db } from "@/lib/db";
 import { getFinance, rateOn } from "@/lib/financeServer";
-import { ACQUIRING, CONV_CAT, WD_CAT, withFxDiff, type FinanceSettings, type FopTax } from "@/lib/finance";
+import { ACQUIRING, CONV_CAT, TAX6_CAT, WD_CAT, withFxDiff, type FinanceSettings, type FopTax } from "@/lib/finance";
 import { kyivDateTime } from "@/lib/leadIntake";
 import { sendTelegram } from "@/lib/telegram";
 import {
-  TAX_LEDGER_KEY, TAX_LINE_LABEL, TAX_MONTHLY_FROM, TAXPAY_PREFIX, ledgerKey, monthName, payMarker, r2, taxStatus,
+  GROUP3_RATES, LEGACY_TAX6, TAX_LEDGER_KEY, TAX_LINE_KEYS, TAX_LINE_LABEL, TAX_MONTHLY_FROM, TAXPAY_PREFIX, ledgerKey, monthName, payMarker, r2, splitLegacy6, taxStatus,
   type FopTaxMonth, type TaxIncome, type TaxLine, type TaxLineKey,
 } from "@/lib/fopTaxes";
 
@@ -25,9 +25,14 @@ const nextMonth = (m: string) => { const [y, mo] = m.split("-").map(Number); ret
 // calendar month in Kyiv → UTC range (with a day of margin; filtered by Kyiv month afterwards)
 const monthRange = (m: string) => ({ gte: new Date(`${m}-01T00:00:00Z`).getTime() - 86_400_000, lt: new Date(`${nextMonth(m)}-01T00:00:00Z`).getTime() + 86_400_000 });
 
-function linesOf(f: FopTax, base: number): { key: TaxLineKey; calc: number }[] {
-  if (f.fopGroup === 3) return [{ key: "tax6", calc: r2(base * 0.06) }, { key: "esv", calc: f.esv }];
-  return [{ key: "single", calc: f.single }, { key: "military", calc: f.military }, { key: "esv", calc: f.esv }].filter((l) => l.calc > 0) as { key: TaxLineKey; calc: number }[];
+function linesOf(f: FopTax, base: number): { key: TaxLineKey; label: string; calc: number }[] {
+  const line = (key: TaxLineKey, calc: number, rate?: number) => ({ key, calc, label: TAX_LINE_LABEL[key] + (rate ? ` ${Math.round(rate * 100)}%` : "") });
+  if (f.fopGroup === 3) return [
+    line("single", r2(base * GROUP3_RATES.single), GROUP3_RATES.single),
+    line("military", r2(base * GROUP3_RATES.military), GROUP3_RATES.military),
+    line("esv", f.esv),
+  ];
+  return [line("single", f.single), line("military", f.military), line("esv", f.esv)].filter((l) => l.calc > 0);
 }
 
 /** One ФОП × one calendar month. */
@@ -65,11 +70,16 @@ async function fopMonth(fin: FinanceSettings, f: FopTax, month: string, ledger: 
   };
   // payments for this month may be made any time later — look them up by marker, not by date
   const pays = await db.transaction.findMany({ where: { kind: "tax", recurringId: { startsWith: `${TAXPAY_PREFIX}${f.group}:${month}:` } }, select: { amountUah: true, recurringId: true } });
+  const paidOf = (key: TaxLineKey) => r2(pays.reduce((s, p) => {
+    if (p.recurringId === payMarker(f.group, month, key)) return s + p.amountUah;
+    if (p.recurringId === payMarker(f.group, month, LEGACY_TAX6) && key !== "esv") return s + splitLegacy6(p.amountUah)[key];
+    return s;
+  }, 0));
   const entry = ledger[ledgerKey(f.group, month)] ?? {};
   const lines: TaxLine[] = linesOf(f, base).map((l) => ({
-    key: l.key, label: TAX_LINE_LABEL[l.key], calc: l.calc,
+    key: l.key, label: l.label, calc: l.calc,
     accountant: typeof entry[l.key] === "number" ? (entry[l.key] as number) : null,
-    paid: r2(pays.filter((p) => p.recurringId === payMarker(f.group, month, l.key)).reduce((s, p) => s + p.amountUah, 0)),
+    paid: paidOf(l.key),
   }));
   const today = kyivDateTime(new Date()).date;
   const closed = today.slice(0, 7) > month;
@@ -100,7 +110,7 @@ export async function saveAccountant(group: string, month: string, values: Parti
   const ledger = await getLedger();
   const k = ledgerKey(group, month);
   const cur: LedgerEntry = { ...(ledger[k] ?? {}) };
-  for (const key of Object.keys(TAX_LINE_LABEL) as TaxLineKey[]) {
+  for (const key of TAX_LINE_KEYS) {
     if (!(key in values)) continue;
     const v = values[key];
     if (v == null || !Number.isFinite(v)) delete cur[key];
@@ -112,30 +122,91 @@ export async function saveAccountant(group: string, month: string, values: Parti
   await saveLedger(ledger);
 }
 
-/** «Сплачено»: one «Податок» operation per line — the accountant's sum (else the CRM's), minus what's already paid. */
-export async function payMonth(group: string, month: string, date: Date, accountId: string): Promise<number> {
+async function payContext(group: string, month: string, accountId: string) {
   const fin = await getFinance();
   const f = fin.fops.find((x) => x.group === group);
   if (!f) throw new Error("Немає такого ФОП");
   if (!fin.accounts.some((a) => a.id === accountId)) throw new Error("Немає такого рахунку");
-  const m = await fopMonth(fin, f, month, await getLedger());
+  return { f, m: await fopMonth(fin, f, month, await getLedger()) };
+}
+
+// 3 група: both income taxes stay in the «Податок 6%» category, so P&L shows them in one row as before
+function taxOp(f: FopTax, month: string, l: TaxLine, amount: number, date: Date, accountId: string) {
+  return {
+    date, kind: "tax", amount, currency: "UAH", rate: 1, amountUah: amount, accountId,
+    counterparty: "ДПС", category: f.fopGroup === 3 && l.key !== "esv" ? TAX6_CAT : TAX_LINE_LABEL[l.key],
+    comment: `${f.group} · ${l.label} за ${monthName(month)}`, recurringId: payMarker(f.group, month, l.key), createdBy: "Податки ФОП",
+  };
+}
+
+/** «Сплачено»: one «Податок» operation per line — the accountant's sum (else the CRM's), minus what's already paid. */
+export async function payMonth(group: string, month: string, date: Date, accountId: string): Promise<number> {
+  const { f, m } = await payContext(group, month, accountId);
   let made = 0;
   for (const l of m.lines) {
     const left = r2((l.accountant ?? l.calc) - l.paid);
     if (left <= 0.009) continue;
-    await db.transaction.create({
-      data: {
-        date, kind: "tax", amount: left, currency: "UAH", rate: 1, amountUah: left, accountId,
-        counterparty: "ДПС", category: l.key === "tax6" ? TAX_LINE_LABEL.tax6 : l.label,
-        comment: `${group} · ${l.label} за ${monthName(month)}`, recurringId: payMarker(group, month, l.key), createdBy: "Податки ФОП",
-      },
-    });
+    await db.transaction.create({ data: taxOp(f, month, l, left, date, accountId) });
     made++;
   }
   return made;
 }
 
+/**
+ * «Сплатив фактично»: the owner types how much really went for one line.
+ * More than recorded → a new operation for the difference (date / account from the form);
+ * less → the line's newest operations are reduced or removed (0 = nothing was paid).
+ */
+export async function setPaid(group: string, month: string, key: TaxLineKey, total: number, date: Date, accountId: string): Promise<void> {
+  const { f, m } = await payContext(group, month, accountId);
+  const line = m.lines.find((l) => l.key === key);
+  if (!line) throw new Error("Немає такого податку");
+  const delta = r2(total - line.paid);
+  if (delta > 0.009) {
+    await db.transaction.create({ data: taxOp(f, month, line, delta, date, accountId) });
+    return;
+  }
+  if (delta >= -0.009) return;
+  await db.$transaction(async (tx) => {
+    // an old combined «6%» operation becomes two (5% and 1%) before one of them can be reduced
+    if (key !== "esv") {
+      const old = await tx.transaction.findMany({ where: { kind: "tax", recurringId: payMarker(group, month, LEGACY_TAX6) } });
+      for (const t of old) {
+        const parts = splitLegacy6(t.amountUah);
+        for (const l of m.lines.filter((x) => x.key !== "esv")) {
+          const k = l.key as "single" | "military";
+          const data = taxOp(f, month, l, parts[k], t.date, t.accountId);
+          if (k === "single") await tx.transaction.update({ where: { id: t.id }, data: { ...data, createdBy: t.createdBy } });
+          else await tx.transaction.create({ data });
+        }
+      }
+    }
+    let cut = -delta;
+    const ops = await tx.transaction.findMany({ where: { kind: "tax", recurringId: payMarker(group, month, key) }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+    for (const op of ops) {
+      if (cut <= 0.009) break;
+      const rest = r2(op.amountUah - cut);
+      if (rest <= 0.009) await tx.transaction.delete({ where: { id: op.id } });
+      else await tx.transaction.update({ where: { id: op.id }, data: { amount: rest, amountUah: rest } });
+      cut = r2(cut - op.amountUah);
+    }
+  });
+}
+
 const money = (v: number) => `${v.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, " ")} ₴`;
+
+function paidNote(paid: number, target: number): string {
+  if (!paid) return "";
+  const d = r2(paid - target);
+  return ` · сплачено ${money(paid)}${Math.abs(d) < 0.01 ? "" : ` (різниця ${d > 0 ? "+" : "−"}${money(Math.abs(d))})`}`;
+}
+
+// public address of the CRM for the button (Telegram refuses localhost links)
+function appUrl(): string {
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const url = (process.env.APP_URL || (prod ? `https://${prod}` : process.env.NEXTAUTH_URL) || "").replace(/\/+$/, "");
+  return url.startsWith("https://") ? url : "";
+}
 
 /** From the 9th: one Telegram message per month with the taxes of the previous month. Safe to call often. */
 export async function runTaxNotice(): Promise<boolean> {
@@ -153,13 +224,14 @@ export async function runTaxNotice(): Promise<boolean> {
     ...all.map((m) => [
       ``,
       `<b>${m.group}</b>${m.fopGroup === 3 ? ` · дохід ${money(m.base)}` : ""}`,
-      ...m.lines.map((l) => `${l.label}: ${money(l.calc)}${l.paid ? " (сплачено)" : ""}`),
+      ...m.lines.map((l) => `${l.label}: ${money(l.calc)}${paidNote(l.paid, l.accountant ?? l.calc)}`),
       `Разом: <b>${money(m.calc)}</b>`,
     ].join("\n")),
     ``,
-    `Внеси суму від бухгалтера в CRM → Облік → Податки, і CRM звірить.`,
+    `Заплатиш — натисни кнопку і внеси в «Сплатив», скільки фактично пішло. CRM покаже різницю.`,
   ].join("\n");
-  const sent = await sendTelegram(text);
+  const url = appUrl();
+  const sent = await sendTelegram(text, url ? [{ text: "Внести, скільки сплатив", url: `${url}/pnl/taxes` }] : undefined);
   if (sent) {
     ledger._notified = { ...(ledger._notified ?? {}), [prev]: new Date().toISOString() };
     await saveLedger(ledger);
