@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowDownLeft, Briefcase, Check, Coins, Crown, HandCoins
 import { Modal } from "@/components/ui/modal";
 import { groupNum, numText, parseNum } from "@/lib/numInput";
 import { toastError } from "@/components/ui/toast";
-import { ADS_CAT, accountBalances, fmtMoney, isPersonal, periodLabel, periodRange, shiftPeriod, stageStatus } from "@/lib/finance";
+import { accountBalances, fmtMoney, isPersonal, periodLabel, periodRange, shiftPeriod, stageStatus } from "@/lib/finance";
 import { DividendModal } from "@/components/finance/CashflowTab";
 import { SCHEDULE_KEY, rowCurrency, type ScheduleRow } from "@/components/finance/useFinance";
 import { pct, pnlSplit, projectStats, usePnlData } from "@/components/finance/pnlData";
@@ -43,11 +43,10 @@ export default function PnlHomeTab({ value, onPick, canEdit, onOpenProjects }: {
   const costs = t.contractor + t.expense;
   const income = t.income - costs; // дохід = оборот − витрати
 
-  // planned dividends: profit minus the ad budget of the month before (that's what next month's ads will cost)
-  const refP = value.mode === "period" ? value.p : value.mode === "range" ? range[range.length - 1] : nowP;
-  const prevAds = d.inPeriod(shiftPeriod(refP, -1)).filter((x) => x.kind === "expense" && x.category === ADS_CAT).reduce((sum, x) => sum + x.amountUah, 0);
+  // planned dividends: the owners split the whole net profit (ads are already in its costs);
+  // next month's ads are paid out of the reserve that stays on the company's accounts
   const owners = fin.owners.length || 2;
-  const planDiv = Math.max(0, t.profit - prevAds);
+  const planDiv = Math.max(0, t.profit);
 
   // plan of the selected months
   const planSum = (m: Record<string, number>) => range.reduce((sum, p) => sum + (m[p] ?? 0), 0);
@@ -122,8 +121,8 @@ export default function PnlHomeTab({ value, onPick, canEdit, onOpenProjects }: {
         <Tile icon={Landmark} color={C.tax} label="Податки" value={t.tax} minus sub={`6% ${fmtMoney(t.tax6)} · ЄСВ і фікс. ${fmtMoney(t.taxFixed)}`} />
         <Tile icon={Coins} color={C.profit} label="Чистий прибуток" value={t.profit} accent sub={t.income > 0 ? `рентабельність ${pct(t.profit / t.income)}` : "дохід − податки"} />
         <Tile icon={Crown} color={C.div} label="Дивіденди · план" value={planDiv}
-          sub={<>по <b className="text-[var(--text-muted)] font-semibold">{fmtMoney(planDiv / owners)}</b> кожному · реклама −{fmtMoney(prevAds)}</>}
-          title={`Чистий прибуток ${fmtMoney(t.profit)} − рекламний бюджет минулого місяця ${fmtMoney(prevAds)} = ${fmtMoney(planDiv)}, поділено на ${owners}. Виплачено: ${fmtMoney(t.owner)}`} />
+          sub={<>по <b className="text-[var(--text-muted)] font-semibold">{fmtMoney(planDiv / owners)}</b> кожному · резерв {fmtMoney(money - crypto)}</>}
+          title={`Ділимо весь чистий прибуток ${fmtMoney(planDiv)} на ${owners} (реклама вже в його витратах). Реклама наступного місяця — з резерву на рахунках компанії: ${fmtMoney(money - crypto)} без крипти. Виплачено: ${fmtMoney(t.owner)}`} />
       </div>
 
       {canEdit && value.mode === "period" && undivided > 0 && (
