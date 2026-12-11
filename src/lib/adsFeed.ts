@@ -165,3 +165,4 @@ export interface FbReport {
   burn: FbBurn[];
 }
 export const ZERO_FB: FbMetrics = { spend: 0, impressions: 0, clicks: 0, fbLeads: 0, crmLeads: 0, targeted: 0, unprocessed: 0, invoices: 0, won: 0, revenue: 0 };
+export { str as cellStr, day as cellDay, num as cellNum, id as cellId };

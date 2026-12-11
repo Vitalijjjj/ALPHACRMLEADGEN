@@ -635,3 +635,71 @@ model Ga4LeadSyncLog {
   @@index([at])
 }
 
+// «Google → CRM»: день × кампанія × група × ключ
+model GAdsDaily {
+  date         DateTime @db.Date
+  campaignId   String
+  campaignName String   @default("")
+  adgroupId    String   @default("")
+  adgroupName  String   @default("")
+  keywordId    String   @default("")
+  keyword      String   @default("")
+  matchType    String   @default("")
+  channel      String   @default("")
+  spend        Float
+  currency     String
+  rate         Float    @default(1)
+  spendUah     Float
+  impressions  Int      @default(0)
+  clicks       Int      @default(0)
+  conversions  Float    @default(0)
+  importedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([date, campaignId, adgroupId, keywordId])
+  @@index([campaignId])
+}
+
+// «Google запити» — знімок
+model GAdsSearchTerm {
+  campaign    String
+  adgroup     String
+  searchTerm  String
+  keyword     String
+  matchType   String
+  status      String    @default("")
+  impressions Int       @default(0)
+  clicks      Int       @default(0)
+  spend       Float     @default(0)
+  conversions Float     @default(0)
+  snapshotAt  DateTime? @db.Timestamptz(3)
+  importedAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([campaign, adgroup, searchTerm, keyword, matchType])
+}
+
+// «GA зміни» — історія змін акаунта (без колонки user)
+model GAdsChange {
+  changeId      String    @id
+  changedAt     DateTime? @db.Timestamptz(3)
+  rawTime       String    @default("")
+  tool          String    @default("")
+  object        String    @default("")
+  operation     String    @default("")
+  campaign      String    @default("")
+  adgroup       String    @default("")
+  changedFields String    @default("")
+  importedAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([changedAt])
+}
+
+// «GA аудит: …» — знімки, рядок = заголовок → значення
+model GAdsAudit {
+  sheet      String
+  row        Int
+  data       Json
+  snapshotAt DateTime? @db.Timestamptz(3)
+  importedAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([sheet, row])
+}
