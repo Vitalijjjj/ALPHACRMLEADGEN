@@ -23,7 +23,21 @@ export const TECH_FIELDS: { key: string; label: string }[] = [
   { key: "gclid", label: "gclid" },
   { key: "fbclid", label: "fbclid" },
   { key: "page_url", label: "Сторінка" },
+  // from the site form (Google Ads / GA4 attribution)
+  { key: "site_lead_id", label: "ID заявки сайту" },
+  { key: "gbraid", label: "gbraid" },
+  { key: "wbraid", label: "wbraid" },
+  { key: "campaignid", label: "Google Ads: кампанія" },
+  { key: "adgroupid", label: "Google Ads: група" },
+  { key: "keyword", label: "Ключове слово" },
+  { key: "matchtype", label: "Тип відповідності" },
+  { key: "landing_page", label: "Сторінка входу" },
+  { key: "referrer", label: "Referrer" },
+  { key: "ga_client_id", label: "GA client_id" },
 ];
+
+/** Keys added for the site form — old payloads never produce them (compatibility tests rely on this list) */
+export const SITE_TECH_KEYS = ["site_lead_id", "gbraid", "wbraid", "campaignid", "adgroupid", "keyword", "matchtype", "landing_page", "referrer", "ga_client_id"] as const;
 
 export const INTAKE_LABEL: Record<string, string> = { webhook: "Автоматично (вебхук)", sheet: "Автоматично (таблиця FB)" };
 

@@ -10,7 +10,8 @@
     "build": "prisma generate && next build",
     "db:push": "prisma db push",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npx -y tsx --tsconfig tsconfig.json --test tests/*.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",

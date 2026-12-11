@@ -11,6 +11,7 @@ import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
 import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
+import { KYIV_TZ, parseZoned } from "@/lib/tz";
 
 const DUP_DAYS = 30; // the same phone within 30 days → a repeat request on that lead, not a new lead
 
@@ -33,7 +34,7 @@ export interface IntakeInput {
 
 export type IntakeResult =
   | { ok: true; created: true; id: string; number: number }
-  | { ok: true; created: false; id: string; number: number; reason: "meta" | "phone" }
+  | { ok: true; created: false; id: string; number: number; reason: "site" | "meta" | "phone" }
   | { ok: false; error: string };
 
 // ── payload → IntakeInput ──
@@ -65,13 +66,18 @@ function str(v: unknown): string {
   return String(v).trim();
 }
 
+/** a request moment we accept: not in the future (5 min slack), not older than a year */
+function plausible(d: Date | null | undefined): Date | undefined {
+  if (!d || isNaN(d.getTime())) return undefined;
+  const now = Date.now();
+  return d.getTime() > now + 5 * 60_000 || d.getTime() < now - 365 * 86_400_000 ? undefined : d;
+}
+
 function parseAt(v: string): Date | undefined {
   if (!v) return undefined;
   const n = Number(v);
   const d = /^\d{10,13}$/.test(v) ? new Date(v.length === 10 ? n * 1000 : n) : new Date(v.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
-  if (isNaN(d.getTime())) return undefined;
-  const now = Date.now();
-  return d.getTime() > now + 5 * 60_000 || d.getTime() < now - 365 * 86_400_000 ? undefined : d;
+  return plausible(d);
 }
 
 /** Any JSON / form body → IntakeInput. Accepts flat keys or Meta's field_data [{ name, values }]. */
@@ -106,10 +112,13 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
     if (v) tech[f] = v;
   }
   const campaign = take("campaign_name");
+  // the site sends the request moment as lead_date + lead_time (Kyiv) — preferred over created_time when valid
+  const ld = take("lead_date"), lt = take("lead_time");
+  const siteAt = ld && lt ? plausible(parseZoned(ld, lt, KYIV_TZ)) : undefined;
   const input: IntakeInput = {
     name, phone: take("phone"), email: take("email"), telegram: take("telegram"), instagram: take("instagram"),
     source: take("source"), sourceDetail: campaign && !/^\d{5,25}$/.test(campaign) ? campaign : undefined,
-    at: parseAt(take("at")), tech, answers: [],
+    at: siteAt ?? parseAt(take("at")), tech, answers: [],
     notify: !["0", "false", "no"].includes(flat.notify ?? ""),
   };
   if (campaign && /^\d{5,25}$/.test(campaign) && !tech.campaign_id) tech.campaign_id = campaign;
@@ -126,10 +135,10 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
 
 // ── IntakeInput → lead ──
 
-function guessSource(x: IntakeInput): string {
+export function guessSource(x: IntakeInput): string {
   if (x.source) return x.source;
   const t = x.tech;
-  if (t.gclid || /google/i.test(t.utm_source ?? "")) return "Контекст";
+  if (t.gclid || t.gbraid || t.wbraid || /google/i.test(t.utm_source ?? "")) return "Контекст";
   return "Таргет";
 }
 
@@ -178,6 +187,17 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
   const tech: Record<string, string> = { ...x.tech, intake: via };
   const source = guessSource(x);
   const detail = x.sourceDetail || (source === "Таргет" ? await campaignName(tech.campaign_id) : undefined) || tech.utm_campaign || undefined;
+
+  // 0) the same site request again (form retry / resend) → the same lead, nothing new
+  if (tech.site_lead_id) {
+    const hit = await db.$queryRaw<{ id: string; number: number }[]>`
+      SELECT id, number FROM "Lead" WHERE "customFields"->>'site_lead_id' = ${tech.site_lead_id} LIMIT 1`;
+    if (hit[0]) {
+      const l = await db.lead.findUnique({ where: { id: hit[0].id }, select: EXISTING });
+      if (l) await db.lead.update({ where: { id: l.id }, data: fillEmpty(l, x, tech) });
+      return { ok: true, created: false, id: hit[0].id, number: hit[0].number, reason: "site" };
+    }
+  }
 
   // 1) the same Facebook lead again (webhook retry, the sheet after the webhook) → nothing new
   if (tech.meta_lead_id) {

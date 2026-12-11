@@ -1,0 +1,178 @@
+[
+ {
+  "name": "meta field_data",
+  "out": {
+   "name": "Тест Тестович",
+   "phone": "+380501112233",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": "2026-12-01T08:15:00.000Z",
+   "tech": {
+    "campaign_id": "120200000001",
+    "adset_id": "120200000002",
+    "ad_id": "120200000003",
+    "meta_lead_id": "1234567890",
+    "fb_form_id": "555",
+    "fb_platform": "ig"
+   },
+   "answers": [],
+   "notify": true,
+   "budget": "600€+",
+   "siteWhen": "Зараз",
+   "niche": "кав'ярня"
+  }
+ },
+ {
+  "name": "make flat with lead_id",
+  "out": {
+   "name": "Make Lead",
+   "phone": "0671234567",
+   "email": "A@B.com",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "sourceDetail": "Leads UA",
+   "at": null,
+   "tech": {
+    "meta_lead_id": "998877"
+   },
+   "answers": [],
+   "notify": false
+  }
+ },
+ {
+  "name": "zapier numeric campaign",
+  "out": {
+   "name": "Zap",
+   "phone": "+48 600 100 200",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": null,
+   "tech": {
+    "fb_platform": "fb",
+    "campaign_id": "120201234567"
+   },
+   "answers": [],
+   "notify": true
+  }
+ },
+ {
+  "name": "site old keys",
+  "out": {
+   "name": "Сайт Лід",
+   "phone": "+380931234567",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "Контекст",
+   "at": "2026-12-05T09:00:00.000Z",
+   "tech": {
+    "utm_source": "google",
+    "utm_medium": "cpc",
+    "utm_campaign": "search_ua",
+    "utm_content": "ad1",
+    "utm_term": "розробка сайту",
+    "gclid": "Cj0KCQ",
+    "page_url": "https://alphadigitalua.com/landing?x=1"
+   },
+   "answers": [],
+   "notify": true
+  }
+ },
+ {
+  "name": "site referrer only",
+  "out": {
+   "name": "R",
+   "phone": "0501231231",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": null,
+   "tech": {
+    "utm_source": "google",
+    "page_url": "https://google.com/"
+   },
+   "answers": [],
+   "notify": true
+  }
+ },
+ {
+  "name": "site landing only",
+  "out": {
+   "name": "L",
+   "phone": "",
+   "email": "l@x.ua",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": null,
+   "tech": {
+    "fbclid": "IwAR1",
+    "page_url": "/promo"
+   },
+   "answers": [],
+   "notify": true
+  }
+ },
+ {
+  "name": "nested object + extra answers",
+  "out": {
+   "name": "Nested",
+   "phone": "0661112233",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": null,
+   "tech": {},
+   "answers": [
+    [
+     "Коментар",
+     "хочу лендінг"
+    ],
+    [
+     "service",
+     "Landing"
+    ]
+   ],
+   "notify": true
+  }
+ },
+ {
+  "name": "telegram instagram only",
+  "out": {
+   "name": "Ivan P",
+   "phone": "",
+   "email": "",
+   "telegram": "@user1",
+   "instagram": "@insta1",
+   "source": "",
+   "at": null,
+   "tech": {},
+   "answers": [],
+   "notify": true
+  }
+ },
+ {
+  "name": "form-ish strings",
+  "out": {
+   "name": "Олег",
+   "phone": "380 50 000 00 00",
+   "email": "",
+   "telegram": "",
+   "instagram": "",
+   "source": "",
+   "at": null,
+   "tech": {},
+   "answers": [],
+   "notify": true,
+   "siteWhen": "За місяць",
+   "budget": "350€"
+  }
+ }
+]
