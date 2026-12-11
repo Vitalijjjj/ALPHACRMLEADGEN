@@ -5,6 +5,7 @@ import { keyInfo } from "@/lib/gscApi";
 import { availableDimensions, ga4PropertyId, runReport } from "@/lib/ga4Api";
 import { LEAD_EVENT } from "@/lib/site";
 import { daysToReplace, dayList, fetchWithFallback, toLeadRows, type LeadField } from "@/lib/ga4Leads";
+import { runLeadAttribution, type AttributionRunResult } from "@/lib/leadAttributionServer";
 
 /** the last N days (today included) are fetched again on every run — GA4 keeps refining them */
 export const GA4_LEADS_WINDOW_DAYS = 3;
@@ -22,6 +23,8 @@ const shift = (k: string, n: number) => new Date(Date.parse(`${k}T00:00:00Z`) + 
 export type Ga4LeadSyncResult = {
   ok: boolean; from: string; to: string; rows: number; dimsUsed: LeadField[];
   dropped: Partial<Record<LeadField, string>>; skippedDays: string[]; error?: string;
+  /** part C: lead ↔ GA4 matching right after the sync (also when GA4 failed — level 2 needs no GA4) */
+  attribution?: AttributionRunResult | { error: string };
 };
 
 export async function runGa4LeadSync(now = new Date()): Promise<Ga4LeadSyncResult> {
@@ -75,5 +78,6 @@ export async function runGa4LeadSync(now = new Date()): Promise<Ga4LeadSyncResul
     },
   }).catch(() => null);
   await db.ga4LeadSyncLog.deleteMany({ where: { at: { lt: new Date(now.getTime() - LOG_KEEP_DAYS * 86_400_000) } } }).catch(() => null);
-  return result;
+  const attribution = await runLeadAttribution(tz, now).catch((e) => ({ error: (e instanceof Error ? e.message : String(e)).slice(0, 300) }));
+  return { ...result, attribution };
 }
