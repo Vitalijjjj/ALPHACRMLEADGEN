@@ -9,6 +9,7 @@
 
 Дублів не буде:
 
+- той самий `site_lead_id` (заявка сайту) удруге нічого не створює — перевіряється першим;
 - той самий `meta_lead_id` (`leadgen_id`) удруге нічого не створює;
 - той самий телефон протягом 30 днів додає в історію наявного ліда нотатку «Повторна заявка» замість нового ліда.
 
@@ -33,10 +34,13 @@ Header: x-webhook-secret: <LEAD_WEBHOOK_SECRET>
 | `source` | | Джерело. Якщо не передано: є `gclid` або `utm_source=google` → «Контекст», інакше «Таргет» |
 | `campaign_name` | `campaign` | Деталі джерела (назва кампанії). Якщо назви немає, CRM підставить кампанію за `campaign_id` |
 | `campaign_id`, `adset_id`, `ad_id` | | Технічні поля → звіт по оголошеннях |
-| `meta_lead_id` | `leadgen_id`, `lead_id` | Технічне поле, захист від дублів |
+| `meta_lead_id` | `leadgen_id`, `lead_id` | ID ліда **Facebook**, технічне поле, захист від дублів (ID заявки сайту — лише `site_lead_id`) |
 | `form_id`, `platform` | | Технічні поля (`fb_form_id`, `fb_platform`) |
 | `created_time` | `created_at`, `timestamp` | Дата й час заявки. Якщо не передано, береться момент отримання |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `gclid`, `fbclid`, `page_url` | | Технічні поля |
+| `site_lead_id` | | ID заявки сайту (той самий, що параметр `lead_id` події `success_send_form` у GA4). Повтор того самого `site_lead_id` — той самий лід, нового не створює |
+| `lead_date` + `lead_time` | | Дата `YYYY-MM-DD` і час `HH:mm` заявки **за Києвом**. Якщо обидва коректні, мають перевагу над `created_time` |
+| `gbraid`, `wbraid`, `campaignid`, `adgroupid`, `keyword`, `matchtype`, `landing_page`, `referrer`, `ga_client_id` | | Технічні поля з сайту (Google Ads / GA4). `gbraid` / `wbraid` без `source` → «Контекст» |
 | будь-які інші поля (відповіді у формі) | | Коментар ліда: `питання: відповідь` |
 
 Підтримується й формат Meta: `field_data: [{ "name": "full_name", "values": ["…"] }]`.
@@ -44,7 +48,7 @@ Header: x-webhook-secret: <LEAD_WEBHOOK_SECRET>
 Відповідь:
 
 - `201 { created: true, number }` — створено новий лід;
-- `200 { created: false, reason: "meta" | "phone" }` — це дубль або повторна заявка;
+- `200 { created: false, reason: "site" | "meta" | "phone" }` — це дубль або повторна заявка;
 - `401` — неправильний секрет;
 - `422` — немає ні телефону, ні email, ні імені.
 
