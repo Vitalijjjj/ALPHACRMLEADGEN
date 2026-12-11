@@ -26,10 +26,6 @@
     {
       "path": "/api/ads/facebook/export",
       "schedule": "0 7 * * *"
-    },
-    {
-      "path": "/api/ads/google/sync",
-      "schedule": "45 6 * * *"
     }
   ]
 }
