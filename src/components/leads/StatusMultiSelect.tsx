@@ -33,7 +33,7 @@ export default function StatusMultiSelect({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>(value);
   const [pending, setPending] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,7 +74,14 @@ export default function StatusMultiSelect({
     if (!open) return;
     const place = () => {
       const r = btnRef.current?.getBoundingClientRect();
-      if (r) setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 272)) });
+      if (!r) return;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 272));
+      const below = window.innerHeight - r.bottom - 14;
+      const above = r.top - 14;
+      // little room under the button (phone) → open upwards; the list scrolls inside either way
+      setPos(below < 260 && above > below
+        ? { bottom: window.innerHeight - r.top + 6, left, maxHeight: Math.min(above, window.innerHeight * 0.7) }
+        : { top: r.bottom + 6, left, maxHeight: Math.min(below, window.innerHeight * 0.7) });
     };
     place();
     window.addEventListener("resize", place);
@@ -150,8 +157,8 @@ export default function StatusMultiSelect({
         <div
           ref={panelRef}
           data-filter-popover
-          className="fixed z-[110] w-64 max-h-[70vh] overflow-y-auto rounded-xl border border-[var(--border)] p-1.5 shadow-2xl"
-          style={{ top: pos.top, left: pos.left, background: "rgba(14,14,14,0.98)", backdropFilter: "blur(20px)" }}
+          className="fixed z-[110] w-64 overflow-y-auto overscroll-contain rounded-xl border border-[var(--border)] p-1.5 shadow-2xl"
+          style={{ ...pos, background: "rgba(14,14,14,0.98)", backdropFilter: "blur(20px)" }}
         >
           <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[var(--border)]">
             <button type="button" onClick={() => update(options.map((o) => o.value))}

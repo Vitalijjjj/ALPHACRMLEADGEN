@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDropPanel } from "@/components/ui/useDropPanel";
 import { Check, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import StatusMultiSelect, { type StatusOption } from "@/components/leads/StatusMultiSelect";
 import { ask } from "@/components/ui/dialogs";
@@ -62,7 +63,6 @@ export default function TaskSearchFilter({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<TaskFilter>(filter);
   const [naming, setNaming] = useState<string | null>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,19 +72,7 @@ export default function TaskSearchFilter({
   const apply = (f: TaskFilter) => { onApply(f); close(); inputRef.current?.blur(); };
   const preset = (f: TaskFilter) => { setDraft(f); onApply(f); };
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = barRef.current?.getBoundingClientRect();
-      if (!r) return;
-      const width = Math.min(Math.max(r.width, 320), 860, window.innerWidth - 16);
-      setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), width });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open]);
+  const pos = useDropPanel(barRef, open, 860);
 
   useEffect(() => {
     if (!open) return;
@@ -160,22 +148,23 @@ export default function TaskSearchFilter({
       </div>
 
       {open && pos && createPortal(
-        <div ref={panelRef} className="fixed z-[100] rounded-xl border border-[var(--border)] shadow-2xl overflow-hidden flex flex-col sm:flex-row"
-          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100vh - ${pos.top + 12}px)`, background: "rgba(12,12,12,0.98)", backdropFilter: "blur(24px)" }}>
+        <div ref={panelRef} className="fixed z-[100] rounded-xl border border-[var(--border)] shadow-2xl overflow-hidden flex flex-col"
+          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight, background: "rgba(12,12,12,0.98)", backdropFilter: "blur(24px)" }}>
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm:flex sm:overflow-hidden">
           {/* left: quick + saved */}
-          <div className="sm:w-56 shrink-0 max-h-[32vh] sm:max-h-none border-b sm:border-b-0 sm:border-r border-[var(--border)] p-2 flex flex-col gap-0.5 overflow-y-auto" style={{ background: "rgba(255,255,255,0.02)" }}>
+          <div className="sm:w-56 shrink-0 border-b sm:border-b-0 sm:border-r border-[var(--border)] p-2 flex flex-row flex-wrap content-start gap-1.5 sm:flex-col sm:flex-nowrap sm:gap-0.5 sm:overflow-y-auto" style={{ background: "rgba(255,255,255,0.02)" }}>
             {QUICK.filter((x) => admin || x.key !== "nobody").map((x) => {
               const f = x.f();
               const on = sameTaskFilter(draft, f);
               return (
                 <button key={x.key} type="button" onClick={() => preset(f)}
-                  className={`text-left px-3 py-1.5 rounded-lg text-sm transition-colors cursor-pointer ${on ? "text-[var(--accent)] bg-[var(--accent-subtle)]" : "text-[var(--text)] hover:bg-[var(--surface-2)]"}`}>
+                  className={`text-left px-3 py-1.5 rounded-lg border border-[var(--border)] sm:border-0 text-sm transition-colors cursor-pointer ${on ? "text-[var(--accent)] bg-[var(--accent-subtle)]" : "text-[var(--text)] hover:bg-[var(--surface-2)]"}`}>
                   {x.label}
                 </button>
               );
             })}
             {saved.length > 0 && (
-              <div className="mt-2 pt-2 border-t border-[var(--border)]">
+              <div className="w-full sm:mt-2 pt-2 border-t border-[var(--border)]">
                 <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]">Мої фільтри</div>
                 {saved.map((sf) => {
                   const on = sameTaskFilter(draft, sf.filter);
@@ -191,7 +180,7 @@ export default function TaskSearchFilter({
                 })}
               </div>
             )}
-            <div className="mt-auto pt-2">
+            <div className="w-full sm:mt-auto sm:pt-2">
               {naming === null ? (
                 <button type="button" onClick={() => setNaming("")} className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"><Plus size={13} /> Зберегти фільтр</button>
               ) : (
@@ -206,8 +195,7 @@ export default function TaskSearchFilter({
           </div>
 
           {/* right: fields */}
-          <div className="flex-1 min-w-0 flex flex-col">
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+          <div className="sm:flex-1 sm:min-w-0 sm:overflow-y-auto p-3 sm:p-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
                 {admin ? (
                   <div>
@@ -248,15 +236,19 @@ export default function TaskSearchFilter({
                 )}
               </div>
             </div>
-            <div className="flex items-center justify-center gap-3 px-4 py-3 border-t border-[var(--border)]">
+          </div>
+
+            <div className="shrink-0 flex items-center justify-center gap-3 px-4 py-3 sm:pl-60 border-t border-[var(--border)]">
               <button type="button" onClick={() => apply(draft)} className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-semibold text-black cursor-pointer" style={{ background: "var(--accent)" }}>
                 <Search size={14} /> Знайти
               </button>
               <button type="button" onClick={() => { setDraft(EMPTY_TASK_FILTER); onApply(EMPTY_TASK_FILTER); onSearch(""); }} className="px-4 py-2 rounded-lg text-sm text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">
                 Скинути
               </button>
+              <button type="button" onClick={close} className="sm:hidden ml-auto p-2 rounded-lg text-[var(--text-muted)] cursor-pointer" aria-label="Закрити">
+                <X size={18} />
+              </button>
             </div>
-          </div>
         </div>,
         document.body,
       )}
