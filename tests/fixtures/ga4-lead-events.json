@@ -1,0 +1,10 @@
+{
+  "_comment": "dims in LEAD_FIELDS order: lead_id, dateHourMinute, sourceMedium, campaign, adsCampaignType, landingPage, pagePath, device, city",
+  "rows": [
+    { "dims": ["sl_1", "202612101435", "google / cpc", "Пошук_Тест", "Search", "/landing", "/landing", "mobile", "Kyiv"], "mets": [1] },
+    { "dims": ["sl_1", "202612101435", "google / cpc", "Пошук_Тест", "Search", "/landing", "/landing", "mobile", "Kyiv"], "mets": [1] },
+    { "dims": ["(not set)", "202612101502", "google / cpc", "(not set)", "Performance Max", "/", "/thanks", "desktop", "(not set)"], "mets": [1] },
+    { "dims": ["sl_2", "202612091010", "google / organic", "(organic)", "(not set)", "/", "/", "desktop", "Lviv"], "mets": [1] },
+    { "dims": ["sl_3", "bad", "google / cpc", "x", "Search", "/", "/", "mobile", "Kyiv"], "mets": [1] }
+  ]
+}
