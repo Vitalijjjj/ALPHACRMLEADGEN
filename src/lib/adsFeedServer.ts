@@ -229,6 +229,7 @@ async function linkFbLeads(sheet: string) {
   // best FB lead per CRM lead (closest in time)
   const best = new Map<string, { lead: (typeof leads)[number]; f: (typeof fb)[number]; gap: number }>();
   let unmatched = 0;
+  const orphans: string[] = []; // rows that stay without a CRM lead (alert «лід є в FB, немає в CRM»)
   const toCreate: (typeof fb)[number][] = [];
   for (const f of fb) {
     let lead = f.meta ? byMeta.get(f.meta) : undefined;
@@ -241,7 +242,7 @@ async function linkFbLeads(sheet: string) {
     }
     if (!lead) {
       if (f.at.getTime() >= AUTO_CREATE_FROM && (f.phone || f.email)) toCreate.push(f);
-      else unmatched++;
+      else { unmatched++; if (f.at.getTime() >= AUTO_CREATE_FROM) orphans.push(f.at.toISOString()); }
       continue;
     }
     const prev = best.get(lead.id);
@@ -271,9 +272,9 @@ async function linkFbLeads(sheet: string) {
     if (f.platform) tech.fb_platform = f.platform;
     const r = await intakeLead({ name: f.name, phone: f.rawPhone, email: f.email, source: "Таргет", sourceDetail: f.campName || undefined, at: f.at, tech, answers: [], budget: f.budget || undefined, siteWhen: f.when || undefined }, "sheet");
     if (r.ok && r.created) created++;
-    else if (!r.ok) unmatched++;
+    else if (!r.ok) { unmatched++; if (!isNaN(f.at.getTime())) orphans.push(f.at.toISOString()); }
   }
-  return { read: fb.length, matched: best.size, updated, unmatched, created };
+  return { read: fb.length, matched: best.size, updated, unmatched, created, orphans };
 }
 
 // ── Report ──

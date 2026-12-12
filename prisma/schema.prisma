@@ -67,6 +67,7 @@ model Lead {
   paymentStages PaymentStage[]
   transactions  Transaction[]
   projects      Project[]
+  attribution   LeadAttribution? // лише зв'язок Prisma, колонки в Lead немає
 }
 
 
@@ -592,4 +593,136 @@ model AdsExport {
 
   @@id([leadId, event])
   @@index([exportedAt])
+}
+
+// ── Аналітика «Контекст» (міграції 20261211120000 / 20261211120100; на проді таблиці створює src/lib/contextSchema.ts) ──
+
+// Поштучні success_send_form з GA4 (до хвилини). Без персональних даних.
+model Ga4LeadEvent {
+  key             String   @id // sha1 хвилини + всіх вимірів
+  day             DateTime @db.Date // день у поясі ресурсу GA4
+  minuteAt        DateTime @db.Timestamptz(3) // dateHourMinute → UTC
+  dhm             String // сире dateHourMinute
+  siteLeadId      String   @default("") // customEvent:lead_id
+  sourceMedium    String   @default("")
+  campaign        String   @default("")
+  adsCampaignType String   @default("")
+  landingPage     String   @default("")
+  pagePath        String   @default("")
+  device          String   @default("")
+  city            String   @default("")
+  count           Int
+  dims            String[] @default([])
+  syncedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([minuteAt])
+  @@index([siteLeadId])
+  @@index([day])
+}
+
+// Журнал синку подій GA4 (без персональних даних)
+model Ga4LeadSyncLog {
+  id          Int      @id @default(autoincrement())
+  at          DateTime @default(now()) @db.Timestamptz(3)
+  from        DateTime @db.Date
+  to          DateTime @db.Date
+  rows        Int      @default(0)
+  dimsUsed    String[] @default([])
+  dropped     Json     @default("{}")
+  skippedDays String[] @default([])
+  quota       Json?
+  error       String?
+
+  @@index([at])
+}
+
+// «Google → CRM»: день × кампанія × група × ключ
+model GAdsDaily {
+  date         DateTime @db.Date
+  campaignId   String
+  campaignName String   @default("")
+  adgroupId    String   @default("")
+  adgroupName  String   @default("")
+  keywordId    String   @default("")
+  keyword      String   @default("")
+  matchType    String   @default("")
+  channel      String   @default("")
+  spend        Float
+  currency     String
+  rate         Float    @default(1)
+  spendUah     Float
+  impressions  Int      @default(0)
+  clicks       Int      @default(0)
+  conversions  Float    @default(0)
+  importedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([date, campaignId, adgroupId, keywordId])
+  @@index([campaignId])
+}
+
+// «Google запити» — знімок
+model GAdsSearchTerm {
+  campaign    String
+  adgroup     String
+  searchTerm  String
+  keyword     String
+  matchType   String
+  status      String    @default("")
+  impressions Int       @default(0)
+  clicks      Int       @default(0)
+  spend       Float     @default(0)
+  conversions Float     @default(0)
+  snapshotAt  DateTime? @db.Timestamptz(3)
+  importedAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([campaign, adgroup, searchTerm, keyword, matchType])
+}
+
+// «GA зміни» — історія змін акаунта (без колонки user)
+model GAdsChange {
+  changeId      String    @id
+  changedAt     DateTime? @db.Timestamptz(3)
+  rawTime       String    @default("")
+  tool          String    @default("")
+  object        String    @default("")
+  operation     String    @default("")
+  campaign      String    @default("")
+  adgroup       String    @default("")
+  changedFields String    @default("")
+  importedAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([changedAt])
+}
+
+// «GA аудит: …» — знімки, рядок = заголовок → значення
+model GAdsAudit {
+  sheet      String
+  row        Int
+  data       Json
+  snapshotAt DateTime? @db.Timestamptz(3)
+  importedAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([sheet, row])
+}
+
+// Зіставлення ліда сайту з подією GA4 «success_send_form» (без персональних даних).
+// level: 3 site_lead_id · 2 gclid/gbraid/wbraid/utm_source · 1 оцінка за часом (±3 хв, рівно одна вільна подія) · 0 невідомо
+model LeadAttribution {
+  leadId          String   @id
+  lead            Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  level           Int      @db.SmallInt
+  method          String
+  ga4Key          String?
+  deltaSec        Int?
+  sourceMedium    String   @default("")
+  campaign        String   @default("")
+  adsCampaignType String   @default("")
+  landingPage     String   @default("")
+  device          String   @default("")
+  city            String   @default("")
+  matchedAt       DateTime @default(now()) @db.Timestamptz(3)
+  checkedAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([level, checkedAt])
+  @@index([ga4Key])
 }

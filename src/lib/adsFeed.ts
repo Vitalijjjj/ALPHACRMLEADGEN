@@ -151,7 +151,7 @@ export interface FbImportState {
   read: number; saved: number; days: number; duplicates: number;
   skipped: number; reasons: { reason: string; count: number; rows: number[] }[];
   /** «FB ліди → CRM»: leads of Facebook forms tied to CRM leads (by meta_lead_id / phone) → ad_id in the CRM lead */
-  fbLeads?: { read: number; matched: number; updated: number; unmatched: number; created?: number; error?: string }; // created — нові ліди, яких ніхто не вносив
+  fbLeads?: { read: number; matched: number; updated: number; unmatched: number; created?: number; error?: string; orphans?: string[] }; // created — нові ліди, яких ніхто не вносив; orphans — created_time (ISO) рядків, що після імпорту так і не стали лідом CRM («Що горить»)
   /** daily spend written to the cashflow */
   cash?: { days: number; created: number; updated: number; deleted: number; uah: number; error?: string };
 }
@@ -165,3 +165,4 @@ export interface FbReport {
   burn: FbBurn[];
 }
 export const ZERO_FB: FbMetrics = { spend: 0, impressions: 0, clicks: 0, fbLeads: 0, crmLeads: 0, targeted: 0, unprocessed: 0, invoices: 0, won: 0, revenue: 0 };
+export { str as cellStr, day as cellDay, num as cellNum, id as cellId };

@@ -10,6 +10,7 @@ import { TypeModal } from "@/components/ads/AdModals";
 import { useAdsOverview } from "@/components/ads/adsData";
 import { datesOf, thisMonth, usePaidSummary } from "@/components/ads/paidData";
 import { Tile, card, money, num, price, roiLabel } from "@/components/ads/PaidParts";
+import AdAlerts from "@/components/ads/AdAlerts";
 import { ZERO_PAID, addPaid, afterAds, typeSlug } from "@/lib/paidTraffic";
 
 // «Платний трафік»: every traffic type side by side — spend, leads, targeted, sales, what the clients brought net.
@@ -33,6 +34,8 @@ export default function PaidOverviewPage() {
           <Plus size={15} /> Тип трафіку
         </button>
       </>} />
+
+      <AdAlerts />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <Tile label="Витрачено" color="#f472b6" value={money(total.spend)} sub={`усі типи: ${types.map((t) => t.name).join(", ") || "—"}`} />

@@ -1,0 +1,38 @@
+{
+  "daily": [
+    ["date", "campaign_id", "campaign_name", "adgroup_id", "adgroup_name", "keyword_id", "keyword", "match_type", "channel", "spend", "currency", "impressions", "clicks", "conversions"],
+    ["2026-12-10", "24383067300", "Пошук_Тест", "196716920610", "разработка лендинга цена", "295774269009", "заказать лендинг цена", "BROAD", "SEARCH", 65.61, "UAH", 12, 2, 0],
+    ["2026-12-10", "24383067300", "Пошук_Тест", "196716920610", "разработка лендинга цена", "295774269009", "заказать лендинг цена", "BROAD", "SEARCH", 70.1, "UAH", 13, 2, 1],
+    ["2026-12-10", "24383067300", "Пошук_Тест", "196716920810", "стоимость лендинга", "295593710373", "стоимость лендинга", "BROAD", "SEARCH", "103,79", "uah", "28", "1", "0.5"],
+    [46000, 24263613514, "Пошук", "", "", "", "", "", "PERFORMANCE_MAX", 10, "USD", 5, 1, 0],
+    [],
+    ["2026-12-10", "", "x", "", "", "", "", "", "", 1, "UAH", 0, 0, 0],
+    ["10.12.2026", "1", "x", "", "", "", "", "", "", 1, "UAH", 0, 0, 0],
+    ["2026-12-10", "1", "x", "", "", "", "", "", "", "abc", "UAH", 0, 0, 0],
+    ["2026-12-10", "1", "x", "", "", "", "", "", "", 1, "PLN", 0, 0, 0],
+    ["2026-12-10", "1", "x", "", "", "", "", "", "", 1, "UAH", 1.5, 0, 0],
+    ["2026-12-31", "1", "x", "", "", "", "", "", "", 1, "UAH", 0, 0, 0]
+  ],
+  "terms": [
+    ["campaign", "adgroup", "search_term", "status", "keyword", "match_type", "impressions", "clicks", "spend", "conversions", "", "оновлено 2026-12-11 02:24"],
+    ["Пошук_Тест", "створити сайт для продажу", "создать сайт", "EXCLUDED", "створити сайт для продажу", "BROAD", 43, 10, 872.7, 0],
+    ["Пошук_Тест", "лендінг ціна", "создать сайт", "EXCLUDED", "лендінг ціна", "BROAD", 32, 6, 736.8, 0],
+    ["Пошук_Тест", "лендінг ціна", "создать сайт", "EXCLUDED", "лендінг ціна", "BROAD", 33, 6, 736.8, 1],
+    ["", "x", "y", "", "", "", 1, 1, 1, 0],
+    ["Пошук_Тест", "x", "z", "", "", "", -1, 1, 1, 0]
+  ],
+  "changes": [
+    ["change_id", "datetime", "user", "tool", "object", "operation", "campaign", "adgroup", "changed_fields"],
+    ["customers/1/changeEvents/1~0~1", "2026-11-13 17:40:20", "someone@example.com", "GOOGLE_ADS_WEB_CLIENT", "CAMPAIGN_CRITERION", "CREATE", "Пошук_Тест", "", "campaign,criterionId,negative"],
+    ["customers/1/changeEvents/1~0~2", "2026-07-01 09:00:00", "someone@example.com", "GOOGLE_ADS_WEB_CLIENT", "AD_GROUP", "UPDATE", "Пошук", "група", "status"],
+    ["customers/1/changeEvents/1~0~2", "2026-07-01 09:00:00", "someone@example.com", "GOOGLE_ADS_WEB_CLIENT", "AD_GROUP", "UPDATE", "Пошук", "група", "status"],
+    ["", "2026-07-01 09:00:00", "x", "", "", "", "", "", ""],
+    ["customers/1/changeEvents/1~0~3", "вчора", "x", "", "", "", "", "", ""]
+  ],
+  "audit": [
+    ["name", "category", "status", "type", "origin", "primary", "counting", "", "оновлено 2026-12-11 02:24"],
+    ["alphadigitalua.com (web) purchase", "PURCHASE", "HIDDEN", "GOOGLE_ANALYTICS_4_PURCHASE", "WEBSITE", "ні", "MANY_PER_CLICK"],
+    [],
+    ["Заявка", "SUBMIT_LEAD_FORM", "ENABLED", "WEBPAGE", "WEBSITE", "так", 1]
+  ]
+}

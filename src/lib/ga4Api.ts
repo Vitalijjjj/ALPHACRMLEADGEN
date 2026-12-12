@@ -19,6 +19,12 @@ async function call<T>(path: string, init: RequestInit = {}, retries = 2): Promi
   return j;
 }
 
+/** API names of every dimension the property offers (standard + registered custom) */
+export async function availableDimensions(property: string): Promise<string[]> {
+  const j = await call<{ dimensions?: { apiName: string }[] }>(`properties/${property}/metadata`);
+  return (j.dimensions ?? []).map((d) => d.apiName);
+}
+
 /** API names of the property's registered custom dimensions («customEvent:form», …) */
 export async function customDimensions(property: string): Promise<string[]> {
   const j = await call<{ dimensions?: { apiName: string; customDefinition?: boolean }[] }>(`properties/${property}/metadata`);
@@ -30,8 +36,10 @@ export type Ga4Request = {
   from: string; to: string; dimensions: string[]; metrics: string[];
   /** only these event names (eventName IN …) */
   events?: string[];
+  /** called with GA4's propertyQuota of each page (asks for it via returnPropertyQuota) */
+  onQuota?: (quota: unknown) => void;
 };
-type ApiReport = { rows?: { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] }[]; rowCount?: number };
+type ApiReport = { propertyQuota?: unknown; rows?: { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] }[]; rowCount?: number };
 
 /** Whole-period totals for up to 4 date ranges per request → one metrics array per range (zeros when GA4 has no rows) */
 export async function runPeriodTotals(property: string, ranges: { from: string; to: string }[], metrics: string[]): Promise<number[][]> {
@@ -63,8 +71,10 @@ export async function runReport(property: string, q: Ga4Request): Promise<Ga4Row
         metrics: q.metrics.map((name) => ({ name })),
         ...(q.events ? { dimensionFilter: { filter: { fieldName: "eventName", inListFilter: { values: q.events } } } } : {}),
         limit: LIMIT, offset,
+        ...(q.onQuota ? { returnPropertyQuota: true } : {}),
       }),
     });
+    if (q.onQuota && j.propertyQuota) q.onQuota(j.propertyQuota);
     for (const r of j.rows ?? []) {
       const dims = (r.dimensionValues ?? []).map((d) => d.value ?? "");
       if (dateIdx >= 0) { const d = dims[dateIdx]; dims[dateIdx] = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`; }
