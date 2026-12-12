@@ -50,3 +50,6 @@ bot/.env
 
 # night queues (local only)
 night*/
+
+# local data exports (never commit)
+exports/
