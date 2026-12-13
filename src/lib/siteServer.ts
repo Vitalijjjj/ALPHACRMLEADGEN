@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { ensureSiteSchema } from "@/lib/siteSchema";
 import { keyInfo } from "@/lib/gscApi";
 import { customDimensions, ga4PropertyId, runPeriodTotals, runReport, type Ga4Row } from "@/lib/ga4Api";
+import { isBudgetError, type Budget } from "@/lib/timeBudget";
 import { addDays, dayKey, prevRange, type DayRange } from "@/lib/seo";
 import {
   EMPTY_SITE, FORM_PARAMS, LEAD_EVENT, SITE_LEAD_SOURCES, SITE_RANGES, SITE_REFETCH_DAYS, customDim, normPath, siteEndDay, siteHistoryStart,
@@ -37,9 +38,9 @@ export type Ga4RangeRows = {
   formDims: FormParam[];                    // which form params were requested (registered custom dimensions)
 };
 
-export async function fetchGa4Range(property: string, r: DayRange, registered: string[]): Promise<Ga4RangeRows> {
+export async function fetchGa4Range(property: string, r: DayRange, registered: string[], budget?: Budget): Promise<Ga4RangeRows> {
   const formDims = FORM_PARAMS.filter((p) => registered.includes(customDim(p)));
-  const q = (dimensions: string[], metrics: string[], events?: string[]) => runReport(property, { from: r.from, to: r.to, dimensions, metrics, events });
+  const q = (dimensions: string[], metrics: string[], events?: string[]) => runReport(property, { from: r.from, to: r.to, dimensions, metrics, events, budget });
   // ≤ 5 at a time (GA4 allows 10 concurrent requests per property)
   const [totals, channel, source, landing, device] = await Promise.all([
     q(["date"], SESSION_METRICS),
@@ -128,9 +129,9 @@ export function presetRanges(end: string): DayRange[] {
 }
 
 /** Whole-period totals of the preset periods (replaces the old set — only the current `end` is kept) */
-async function syncPeriods(propertyId: string, end: string) {
+async function syncPeriods(propertyId: string, end: string, budget?: Budget) {
   const ranges = presetRanges(end);
-  const mets = await runPeriodTotals(propertyId, ranges, SESSION_METRICS);
+  const mets = await runPeriodTotals(propertyId, ranges, SESSION_METRICS, budget);
   const data = ranges.map((r, i) => {
     const a = zero(); addSession(a, mets[i]);
     return { from: toDay(r.from), to: toDay(r.to), sessions: a.sessions, users: a.users, newUsers: a.newUsers, engagedSessions: a.engagedSessions, durationSec: Math.round(a.durationSec * 100) / 100 };
@@ -145,14 +146,15 @@ const errText = (e: unknown, propertyId: string) => {
   return `Google Analytics: ${msg}`;
 };
 
-export type SiteSyncResult = { ok: boolean; refreshed: DayRange | null; history: DayRange | null; historyDone: boolean; error?: string };
+export type SiteSyncResult = { ok: boolean; refreshed: DayRange | null; history: DayRange | null; historyDone: boolean; error?: string; /** stopped for lack of time (not an error): what was loaded is stored, the next run continues */ partial?: boolean };
 
 /**
  * One run (Vercel cron once a day, or the owner's «Оновити»):
  * 1) re-download the last 3 days (from the last loaded day − 2, so a missed cron is caught up);
  * 2) load older history backwards by months, until 16 months are there. Stops before the deadline.
+ * `budget` (the function's deadline, see timeBudget.ts): every GA4 request of the run is capped by what is left of it.
  */
-export async function runSiteSync(deadlineMs = 45_000): Promise<SiteSyncResult> {
+export async function runSiteSync(deadlineMs = 45_000, budget?: Budget): Promise<SiteSyncResult> {
   await ensureSiteSchema();
   const none = { refreshed: null, history: null, historyDone: false };
   if (keyInfo().state !== "ok") return { ok: false, ...none, error: "Ключ службового акаунта Google не підключено" };
@@ -164,14 +166,14 @@ export async function runSiteSync(deadlineMs = 45_000): Promise<SiteSyncResult> 
   const end = siteEndDay(), start = siteHistoryStart(end);
   let refreshed = null as DayRange | null, history = null as DayRange | null;
   try {
-    const registered = await customDimensions(propertyId);
+    const registered = await customDimensions(propertyId, budget);
     // 1) the recent days
     const last = (await db.ga4Daily.aggregate({ _max: { date: true } }))._max.date;
     let from = addDays(end, -(SITE_REFETCH_DAYS - 1));
     if (last) { const l = addDays(dayKey(last), -(SITE_REFETCH_DAYS - 1)); if (l < from) from = l < start ? start : l; }
     for (let f = from; f <= end && Date.now() < stop; f = addDays(f, CHUNK_DAYS)) {
       const t = addDays(f, CHUNK_DAYS - 1) < end ? addDays(f, CHUNK_DAYS - 1) : end;
-      await writeGa4Range({ from: f, to: t }, await fetchGa4Range(propertyId, { from: f, to: t }, registered));
+      await writeGa4Range({ from: f, to: t }, await fetchGa4Range(propertyId, { from: f, to: t }, registered, budget));
       refreshed = { from: refreshed?.from ?? f, to: t };
     }
     // 2) history backwards (cursor = the earliest day already loaded)
@@ -180,16 +182,18 @@ export async function runSiteSync(deadlineMs = 45_000): Promise<SiteSyncResult> 
     while (cursor > start && Date.now() < stop - 8_000) {
       const t = addDays(cursor, -1);
       const f = addDays(t, -(CHUNK_DAYS - 1)) > start ? addDays(t, -(CHUNK_DAYS - 1)) : start;
-      await writeGa4Range({ from: f, to: t }, await fetchGa4Range(propertyId, { from: f, to: t }, registered));
+      await writeGa4Range({ from: f, to: t }, await fetchGa4Range(propertyId, { from: f, to: t }, registered, budget));
       cursor = f;
       history = { from: f, to: history?.to ?? t };
       await db.ga4State.update({ where: { id: propertyId }, data: { cursor: toDay(cursor) } });
     }
     const historyDone = cursor <= start;
-    if (Date.now() < stop) await syncPeriods(propertyId, end);
+    if (Date.now() < stop) await syncPeriods(propertyId, end, budget);
     await db.ga4State.update({ where: { id: propertyId }, data: { historyDone, customDims: registered, lastSyncAt: new Date(), lastError: null, lastErrorAt: null } });
     return { ok: true, refreshed, history, historyDone };
   } catch (e) {
+    // no time left for the next GA4 request: not an error — what was written stays, the next run continues
+    if (isBudgetError(e)) return { ok: true, refreshed, history, historyDone: false, partial: true };
     const error = errText(e, propertyId);
     await db.ga4State.update({ where: { id: propertyId }, data: { lastError: error, lastErrorAt: new Date() } });
     return { ok: false, refreshed, history, historyDone: false, error };

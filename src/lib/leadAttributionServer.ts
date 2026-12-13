@@ -7,15 +7,20 @@ import {
   RECHECK_DAYS, isSiteLead, leadMoment, matchLeads, needsCheck,
   type AttrEvent, type AttrLead, type Attribution, type Level,
 } from "@/lib/leadAttribution";
+import { MIN_LEAD_ROW_MS, eachChunkWithinBudget, type Budget } from "@/lib/timeBudget";
 
 const TECH_KEYS = ["site_lead_id", "lead_date", "lead_time", "gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign"] as const;
 const DAY = 86_400_000;
 
-export type AttributionRunResult = { checked: number; changed: number; levels: Record<Level, number> };
+export type AttributionRunResult = {
+  checked: number; changed: number; levels: Record<Level, number>;
+  /** leads whose result was NOT stored for lack of time (they have no row yet / stay below level 3 → the next run takes them again) */
+  pending?: number;
+};
 
 type LeadRow = { id: string; createdAt: Date; source: string | null } & Record<(typeof TECH_KEYS)[number], string | null>;
 
-export async function runLeadAttribution(tz: string, now = new Date()): Promise<AttributionRunResult> {
+export async function runLeadAttribution(tz: string, now = new Date(), opts: { budget?: Budget } = {}): Promise<AttributionRunResult> {
   await ensureContextSchema();
   const sources = SITE_LEAD_SOURCES.map((s) => s.toLowerCase());
   // site leads without a row, or below level 3 and recent (lead_date may differ from createdAt by a little — 1 day margin)
@@ -68,9 +73,8 @@ export async function runLeadAttribution(tz: string, now = new Date()): Promise<
     return !o || o.level !== r.level || o.ga4Key !== r.ga4Key || o.method !== r.method;
   }).length;
   for (const r of result) levels[r.level]++;
-  for (let i = 0; i < result.length; i += 100) {
-    await db.$transaction(result.slice(i, i + 100).map(({ leadId, ...data }) =>
-      db.leadAttribution.upsert({ where: { leadId }, create: { leadId, ...data }, update: data })));
-  }
-  return { checked: result.length, changed, levels };
+  // written in small chunks; stops between leads when less than 5 s is left (what is stored stays, the rest is taken again next run)
+  const { pending } = await eachChunkWithinBudget(result, 10, opts.budget, MIN_LEAD_ROW_MS, (chunk) =>
+    db.$transaction(chunk.map(({ leadId, ...data }) => db.leadAttribution.upsert({ where: { leadId }, create: { leadId, ...data }, update: data }))).then(() => undefined));
+  return { checked: result.length, changed, levels, ...(pending ? { pending } : {}) };
 }
