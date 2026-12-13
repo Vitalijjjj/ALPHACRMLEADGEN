@@ -1,6 +1,7 @@
 // GA4 «success_send_form» by minute → Ga4LeadEvent. Pure part (no DB, no network): dimensions, fallbacks, row parsing,
 // the data-loss guard. Server part: src/lib/ga4LeadsServer.ts.
 import { createHash } from "crypto";
+import { MIN_RETRY_MS, TimeBudgetError, type Budget } from "@/lib/timeBudget";
 import { zonedToUtc } from "@/lib/tz";
 
 /** Our field → GA4 dimension. lead_id is the event parameter the site sends with success_send_form. */
@@ -118,6 +119,7 @@ export type FetchOutcome = { rows: { dims: string[]; mets: number[] }[]; fields:
 export async function fetchWithFallback(
   run: (dimensions: string[]) => Promise<{ dims: string[]; mets: number[] }[]>,
   available: Set<string> | null,
+  budget?: Budget,
 ): Promise<FetchOutcome> {
   let fields = [...LEAD_FIELDS];
   const dropped: Partial<Record<LeadField, string>> = {};
@@ -135,6 +137,7 @@ export async function fetchWithFallback(
       if (status !== 400) throw e;
       const f = nextDrop(msg, fields);
       if (!f) throw e;
+      if (budget && budget.left() < MIN_RETRY_MS) throw new TimeBudgetError("GA4 retry"); // no time for one more request — the next run asks again
       dropped[f] = `GA4 400: ${msg.slice(0, 200)}`;
       fields = fields.filter((x) => x !== f);
     }
