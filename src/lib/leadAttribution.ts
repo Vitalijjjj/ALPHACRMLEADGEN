@@ -28,7 +28,7 @@ const SITE = new Set(SITE_LEAD_SOURCES.map((s) => s.toLowerCase()));
 
 export const siteLeadIdOf = (l: AttrLead) => t(l, "site_lead_id");
 
-/** only site leads are matched: source «Контекст» / «Сайт» (any case) or a site_lead_id */
+/** only site leads are matched: source «Контекст» / «Сайт» / «Органіка» / «Прямий» (any case) or a site_lead_id */
 export const isSiteLead = (l: AttrLead) => SITE.has((l.source ?? "").trim().toLowerCase()) || !!siteLeadIdOf(l);
 
 /** lead_date + lead_time (Kyiv, DST-aware) when present and valid, else createdAt (UTC) */

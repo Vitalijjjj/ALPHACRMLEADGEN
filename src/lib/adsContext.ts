@@ -1,7 +1,8 @@
 // «Реклама» → Google Ads (контекст). No Google Ads API: spend = cashflow «Реклама» with platform «Google Ads»,
 // leads / sales — CRM leads with a context source. Pure constants + report types (API → page).
 
-/** Lead.source values that are Google Ads (context). On prod «Сайт» was renamed to «Контекст»; old bases still have «Сайт». */
+/** Lead.source values that are Google Ads (context). On prod «Сайт» was renamed to «Контекст»; old bases still have «Сайт».
+ *  Deliberately NOT the same list as SITE_LEAD_SOURCES: the site's free channels («Органіка», «Прямий») are not Google Ads. */
 export const CONTEXT_LEAD_SOURCES = ["Контекст", "Сайт"];
 /** Cashflow «Реклама» platform (counterparty) whose expenses are the Google Ads spend */
 export const GOOGLE_CASH_PLATFORM = "Google Ads";

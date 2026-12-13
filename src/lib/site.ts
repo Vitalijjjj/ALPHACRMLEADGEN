@@ -6,8 +6,11 @@ export const SITE_URL = "https://www.alphadigitalua.com";
 export const SITE_HISTORY_MONTHS = 16;
 export const SITE_REFETCH_DAYS = 3;      // the last days are re-downloaded on every run (GA4 refines them ~2 days)
 export const LEAD_EVENT = "success_send_form";
-/** CRM lead sources that come from the site («Сайт» was renamed to «Контекст» on prod) */
-export const SITE_LEAD_SOURCES = ["Сайт", "Контекст"];
+/** Free channels of the site: the site sends them as `source` (organic = search / referral / any unpaid mark, direct = no marks and no referrer).
+ *  They are site leads, but NOT advertising: no spend, never Google Ads / Таргет (see CONTEXT_LEAD_SOURCES, FB_LEAD_SOURCES). */
+export const SITE_FREE_SOURCES = ["Органіка", "Прямий"];
+/** CRM lead sources that come from the site: «Контекст» (Google Ads; «Сайт» is its old name on prod) + the free channels */
+export const SITE_LEAD_SOURCES = ["Сайт", "Контекст", ...SITE_FREE_SOURCES];
 /** Event parameters of success_send_form → GA4 custom dimensions (event scope) the sync uses when they are registered */
 export const FORM_PARAMS = ["form", "source", "service", "channel", "page"] as const;
 export type FormParam = (typeof FORM_PARAMS)[number];
