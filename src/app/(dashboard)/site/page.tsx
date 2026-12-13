@@ -223,7 +223,7 @@ function Mini({ label, value, sub, children }: { label: string; value: string; s
   );
 }
 
-// «Заявок у GA4» vs «лідів у CRM» (джерела «Сайт» і «Контекст») за той самий період
+// «Заявок у GA4» vs «лідів у CRM» (джерела сайту: «Сайт», «Контекст», «Органіка», «Прямий») за той самий період
 function CrmCompare({ r }: { r: SiteReport }) {
   return (
     <section className={`${card} p-3 sm:p-4`}>
