@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
+import { isDuplicatesEnabled } from "@/lib/duplicatesServer";
 
 // «Зв'язати угоду»: a manual link between two deals, stored on both sides.
 async function both(req: NextRequest, id: string) {
@@ -41,5 +42,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     db.lead.update({ where: { id: a.id }, data: { links: a.links.filter((x) => x !== b.id) } }),
     db.lead.update({ where: { id: b.id }, data: { links: b.links.filter((x) => x !== a.id) } }),
   ]);
+  // unlinked → the kind of the link («Дубль», …) goes with it (only when the duplicate tables are in use)
+  if (await isDuplicatesEnabled()) {
+    await db.$executeRaw`DELETE FROM "LeadRelation" WHERE ("leadId" = ${a.id} AND "mainId" = ${b.id}) OR ("leadId" = ${b.id} AND "mainId" = ${a.id})`.catch(() => null);
+  }
   return NextResponse.json({ ok: true });
 }

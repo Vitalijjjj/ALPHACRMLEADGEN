@@ -234,3 +234,22 @@ test("switch ON: a repeat inquiry adds NO new lead — what the reports count (L
     assert.equal(await e.db.leadInquiry.count({ where: { kind: "repeat" } }), 2);
   } finally { e.restore(); }
 });
+
+test("switch ON: the card's chronology — an OLD lead (no inquiry rows) gets its first inquiry rebuilt, the repeats follow in time order; the list meta has last / count", { skip }, async () => {
+  const e = await env();
+  try {
+    await e.reset(true);
+    const { inquiriesOf, inquiryMeta } = await import("@/lib/duplicatesQueries");
+    // a lead that was created BEFORE the switch (no LeadInquiry row)
+    const oldLead = await e.db.lead.create({ data: { name: "Давній", phone: "0931110000", source: "Таргет", sourceDetail: "Кампанія", comment: "Хочу лендінг", status: "QUALIFICATION", tags: [], usedServices: [], customFields: { site_lead_id: "S-old", gclid: "G-old" }, createdAt: old(120) } });
+    await e.go({ name: "Давній", phone: "093 111 00 00", source: "Контекст", site_lead_id: "S-new1", gclid: "G1" });
+    await e.go({ name: "Давній", phone: "+380931110000", source: "Таргет", meta_lead_id: "444444444444" });
+    const list = await inquiriesOf({ id: oldLead.id, createdAt: oldLead.createdAt, source: oldLead.source, sourceDetail: oldLead.sourceDetail, comment: oldLead.comment, customFields: oldLead.customFields });
+    assert.deepEqual(list.map((i) => [i.kind, i.synthesized ?? false]), [["initial", true], ["repeat", false], ["repeat", false]]);
+    assert.equal(list[0].tech.gclid, "G-old"); assert.equal(list[0].siteLeadId, "S-old"); assert.equal(list[0].text, "Хочу лендінг");
+    assert.deepEqual(list.slice(1).map((i) => i.source), ["Контекст", "Таргет"]);
+    const meta = (await inquiryMeta([oldLead.id]))[oldLead.id];
+    assert.equal(meta.repeats, 2);
+    assert.equal(new Date(meta.lastInquiryAt!).getTime(), new Date(list[2].at).getTime());
+  } finally { e.restore(); }
+});

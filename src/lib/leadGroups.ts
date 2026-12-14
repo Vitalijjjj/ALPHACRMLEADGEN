@@ -1,6 +1,6 @@
 // Groups of related leads in the list (pure). A group = leads connected by LeadRelation rows; the head is the one with the freshest
 // «last inquiry» (the list is sorted by it); the group stands in the list by the freshest activity of ANY of its leads.
-import type { RelKind } from "@/lib/leadDuplicates";
+import type { RelKind } from "@/lib/leadRelations";
 
 export interface GLead { id: string; number?: number; createdAt: string | Date; lastInquiryAt?: string | Date | null }
 export interface GEdge { leadId: string; mainId: string; kind: RelKind }
@@ -38,4 +38,17 @@ export function groupLabels(related: number, repeats: number): string[] {
     ...(related > 0 ? [`+${related} ${plural(related, "пов'язана", "пов'язані", "пов'язаних")}`] : []),
     ...(repeats > 0 ? [`${repeats} ${plural(repeats, "повторне звернення", "повторні звернення", "повторних звернень")}`] : []),
   ];
+}
+
+/** the ids connected to `ids` through relation edges (the ids themselves included) */
+export function expandIds(ids: string[], edges: GEdge[]): Set<string> {
+  const seen = new Set(ids);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const e of edges) {
+      if (seen.has(e.leadId) !== seen.has(e.mainId)) { seen.add(e.leadId); seen.add(e.mainId); grew = true; }
+    }
+  }
+  return seen;
 }

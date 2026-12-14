@@ -4,7 +4,7 @@ import {
   contactKeys, decideDuplicate, inquiryNote, isRelKind, maskForLog, matchBy, normalizeDupSettings, telegramLinkedNew, telegramNewLead, telegramRepeat,
   type DupLead, type StageKind,
 } from "@/lib/leadDuplicates";
-import { buildGroups, groupLabels, lastActivity, type GEdge } from "@/lib/leadGroups";
+import { buildGroups, expandIds, groupLabels, lastActivity, type GEdge } from "@/lib/leadGroups";
 
 const FIRST = "main";
 const d = (s: string) => new Date(s);
@@ -161,4 +161,24 @@ test("counters: «+1 пов'язана», «2 повторні зверненн�
   assert.deepEqual(groupLabels(5, 2), ["+5 пов'язаних", "2 повторні звернення"]);
   assert.deepEqual(groupLabels(21, 5), ["+21 пов'язана", "5 повторних звернень"]);
   assert.deepEqual(groupLabels(0, 0), []);
+});
+
+test("the whole group of a lead is found through chains of relations (for «show the whole group» in the list)", () => {
+  const edges: GEdge[] = [
+    { leadId: "b", mainId: "a", kind: "repeat_sale" }, { leadId: "c", mainId: "b", kind: "duplicate" }, { leadId: "y", mainId: "x", kind: "group" },
+  ];
+  assert.deepEqual([...expandIds(["c"], edges)].sort(), ["a", "b", "c"]);
+  assert.deepEqual([...expandIds(["x"], edges)].sort(), ["x", "y"]);
+  assert.deepEqual([...expandIds(["z"], edges)], ["z"]);
+  assert.deepEqual([...expandIds(["a", "y"], edges)].sort(), ["a", "b", "c", "x", "y"]);
+});
+
+test("a lead in a relation is named from its own side: the newer one «Повторний продаж» / «Дубль», the older one «Попередня угода» / «Основна угода»", async () => {
+  const { relLabel } = await import("@/lib/leadRelations");
+  assert.equal(relLabel("repeat_sale", "related"), "Повторний продаж");
+  assert.equal(relLabel("repeat_sale", "main"), "Попередня угода");
+  assert.equal(relLabel("after_loss", "main"), "Попередня угода");
+  assert.equal(relLabel("duplicate", "related"), "Дубль");
+  assert.equal(relLabel("duplicate", "main"), "Основна угода");
+  assert.equal(relLabel("group", "main"), "Пов'язано");
 });

@@ -45,6 +45,8 @@ import { uk } from "date-fns/locale";
 import { toastError } from "@/components/ui/toast";
 import { groupNum } from "@/lib/numInput";
 import { useLeadSources } from "@/lib/useLeadSources";
+import { DuplicateBanner, InquiryTimeline, KindSelect, useLeadDuplicates } from "@/components/leads/DuplicatesParts";
+import { type RelKind } from "@/lib/leadRelations";
 
 // Bitrix-style lead card: header with actions, chevron stage bar, tabs.
 // «Загальне»: editable fields on the left (click a value to edit it), activity stream on the right.
@@ -585,6 +587,8 @@ export default function LeadDrawer({
   const [running, setRunning] = useState<string | null>(null);
   const [transferred, setTransferred] = useState<{ id: string; number: number; name: string } | null>(null);
   const [linking, setLinking] = useState(false);
+  const dup = useLeadDuplicates(leadId); // null while the duplicate switch is off — then nothing below changes
+  const [linkKind, setLinkKind] = useState<RelKind>("group");
   const [note, setNote] = useState("");
   const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -660,12 +664,21 @@ export default function LeadDrawer({
   async function linkLead(targetId: string) {
     const res = await fetch(`/api/leads/${leadId}/links`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ targetId }) });
     if (!res.ok) return toastError((await res.json().catch(() => null))?.error ?? "Не вдалося зв'язати");
+    if (dup.data) await setKind(targetId, linkKind); // the chosen kind of the link (it also groups the two in the list)
     setLinking(false);
+    fetchLead();
+  }
+  // «Тип зв'язку» / «Дубль»: this lead is related to `targetId` (the main one) with a kind
+  async function setKind(targetId: string, kind: RelKind | null) {
+    const res = await fetch(`/api/leads/${leadId}/duplicates`, { method: kind ? "POST" : "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ targetId, kind }) });
+    if (!res.ok) toastError((await res.json().catch(() => null))?.error ?? "Не вдалося змінити тип зв'язку");
+    dup.reload();
     fetchLead();
   }
   async function unlinkLead(targetId: string) {
     const res = await fetch(`/api/leads/${leadId}/links`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ targetId }) });
     if (!res.ok) return toastError("Не вдалося відв'язати");
+    dup.reload();
     fetchLead();
   }
 
@@ -1357,6 +1370,7 @@ export default function LeadDrawer({
               <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-4 p-4 sm:p-6">
                 {/* Left: fields */}
                 <div className="space-y-3">
+                  {dup.data && <DuplicateBanner data={dup.data} onOpen={openLinked} />}
                   {stage.kind !== "active" && repeatProcess && (
                     <div className="flex items-center gap-3 px-3.5 py-3 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/[0.06]">
                       <RotateCcw size={16} className="text-[var(--accent)] shrink-0" />
@@ -1471,9 +1485,12 @@ export default function LeadDrawer({
                   )}
 
                   <Section title="Пов'язані угоди" action={
-                    <button onClick={() => setLinking((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-white/[0.05] cursor-pointer">
-                      <Link2 size={11} /> Зв&apos;язати угоду
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {dup.data && linking && <KindSelect value={linkKind} onChange={setLinkKind} />}
+                      <button onClick={() => setLinking((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-white/[0.05] cursor-pointer">
+                        <Link2 size={11} /> Зв&apos;язати угоду
+                      </button>
+                    </div>
                   }>
                     <div className="space-y-1.5 py-1">
                       {linking && <LinkSearch selfId={lead.id} known={new Set([lead.sourceLeadId ?? "", ...lead.transfers.map((t) => t.id), ...lead.linked.map((t) => t.id)])} settings={settings} onPick={(id) => linkLead(id)} onClose={() => setLinking(false)} />}
@@ -1490,8 +1507,13 @@ export default function LeadDrawer({
                         <LinkedRow key={t.id} caption={t.funnelId === lead.funnelId ? "Клієнт звернувся ще раз" : "Передано в"} number={t.number} linked={t} settings={settings} onOpen={openLinked} />
                       ))}
                       {lead.linked.map((t) => (
-                        <LinkedRow key={t.id} caption="Зв'язано" number={t.number} linked={t} settings={settings} onOpen={openLinked}
-                          action={<button onClick={() => unlinkLead(t.id)} title="Відв'язати" aria-label="Відв'язати" className="p-1.5 rounded-md text-[var(--text-dim)] hover:text-red-400 hover:bg-white/[0.05] cursor-pointer"><X size={12} /></button>} />
+                        <LinkedRow key={t.id} caption={dup.relOf(t.id)?.label ?? "Зв'язано"} number={t.number} linked={t} settings={settings} onOpen={openLinked}
+                          action={<>
+                            {dup.data && (dup.relOf(t.id)?.kind === "duplicate" && dup.relOf(t.id)?.role === "related"
+                              ? <button onClick={() => setKind(t.id, null)} title="Зняти позначку «Дубль»" className="px-2 py-1 rounded-md text-[11px] text-[#f59e0b] bg-[#f59e0b]/10 hover:bg-[#f59e0b]/20 cursor-pointer shrink-0">Дубль ✕</button>
+                              : <button onClick={() => setKind(t.id, "duplicate")} title={`Позначити цю угоду дублем #${t.number}`} className="px-2 py-1 rounded-md text-[11px] text-[var(--text-dim)] hover:text-[#f59e0b] hover:bg-white/[0.05] cursor-pointer shrink-0">Це дубль</button>)}
+                            <button onClick={() => unlinkLead(t.id)} title="Відв'язати" aria-label="Відв'язати" className="p-1.5 rounded-md text-[var(--text-dim)] hover:text-red-400 hover:bg-white/[0.05] cursor-pointer"><X size={12} /></button>
+                          </>} />
                       ))}
                       {lead.suggested.length > 0 && (
                         <div className="pt-1">
@@ -1509,6 +1531,8 @@ export default function LeadDrawer({
                       )}
                     </div>
                   </Section>
+
+                  {dup.data && <InquiryTimeline inquiries={dup.data.inquiries} />}
 
                   {lead.deals.length > 0 && (
                     <Section title="Клієнти">

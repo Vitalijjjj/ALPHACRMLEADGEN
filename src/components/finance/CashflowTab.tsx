@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Connector, GROUP_WRAP } from "@/components/ui/GroupConnector";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -338,7 +339,7 @@ export default function CashflowTab({ onOpenLead, mode: initialMode = "cash" }: 
               );
               const ghost = missingTax(x);
               return (
-                <div key={x.id} className={kids.length || ghost ? "my-1 rounded-xl bg-white/[0.015] ring-1 ring-white/[0.04]" : ""}>
+                <div key={x.id} className={kids.length || ghost ? GROUP_WRAP : ""}>
                   {row(x, false, false)}
                   {kids.map((k, i) => row(k, true, i === kids.length - 1 && !ghost))}
                   {ghost && (
@@ -394,16 +395,6 @@ function Check3({ on, onClick, title }: { on: boolean; onClick?: () => void; tit
 }
 
 // tree line in the date column of a linked operation
-function Connector({ last }: { last?: boolean }) {
-  return (
-    <span className="relative h-full min-h-[28px] flex items-center pl-3">
-      <span className={`absolute left-3 top-0 w-px bg-white/[0.12] ${last ? "h-1/2" : "h-full"}`} />
-      <span className="absolute left-3 top-1/2 w-3 h-px bg-white/[0.12]" />
-      <Link2 size={11} className="ml-5 text-[var(--text-dim)]" />
-    </span>
-  );
-}
-
 // icon square + text — one style for project / category / where-to cells
 function Tile({ icon: I, color, text, sub, onClick, dashed }: { icon: LucideIcon; color: string; text: React.ReactNode; sub?: string; onClick?: (e: React.MouseEvent) => void; dashed?: boolean }) {
   const body = (

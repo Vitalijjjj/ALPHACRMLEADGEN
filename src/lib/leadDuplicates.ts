@@ -7,10 +7,8 @@ export const DUP_SETTING_KEY = "leadDuplicates";
 /** The switch lives in Setting «leadDuplicates» = { enabled: true }. Anything else — off (the webhook works exactly as before). */
 export const normalizeDupSettings = (raw: unknown): { enabled: boolean } => ({ enabled: (raw as { enabled?: unknown } | null)?.enabled === true });
 
-export type RelKind = "repeat_sale" | "after_loss" | "duplicate" | "group";
-export const REL_KINDS: RelKind[] = ["repeat_sale", "after_loss", "duplicate", "group"];
-export const REL_LABEL: Record<RelKind, string> = { repeat_sale: "Повторний продаж", after_loss: "Після програшу", duplicate: "Дубль", group: "Пов'язано" };
-export const isRelKind = (v: unknown): v is RelKind => typeof v === "string" && (REL_KINDS as string[]).includes(v);
+import { REL_KINDS, REL_LABEL, isRelKind, type RelKind } from "@/lib/leadRelations";
+export { REL_KINDS, REL_LABEL, isRelKind, type RelKind };
 
 export type ContactKeys = { phones: string[]; email: string | null };
 /** every number of a lead («+380…, 050…» may hold several) and its e-mail, normalised */
