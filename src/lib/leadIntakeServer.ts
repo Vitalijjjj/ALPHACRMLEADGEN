@@ -1,8 +1,10 @@
 // Automatic lead intake: a form submission (Facebook Lead Ads via Make / Zapier / script, a site form…) → a CRM lead.
 // Used by the webhook /api/leads/intake and by the «FB ліди → CRM» sheet import (leads nobody entered by hand).
 import { db, ensureSchema } from "@/lib/db";
-import { getCrmSettings } from "@/lib/crmSettingsServer";
-import { activeStages, getFunnel } from "@/lib/crmSettings";
+import { funnelWhere, getCrmSettings } from "@/lib/crmSettingsServer";
+import { activeStages, getFunnel, resolveStage, type CrmSettings, type Funnel } from "@/lib/crmSettings";
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { logCreation } from "@/lib/stageFlowServer";
 import { syncStageTasks } from "@/lib/taskAutomationServer";
 import { cleanPhone } from "@/lib/leadFilter";
@@ -12,6 +14,9 @@ import { sendTelegram } from "@/lib/telegram";
 import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
+import { ensureDuplicatesSchema } from "@/lib/duplicatesSchema";
+import { isDuplicatesEnabled, logDupFailure } from "@/lib/duplicatesServer";
+import { contactKeys, decideDuplicate, inquiryNote, inquiryText, telegramLinkedNew, telegramNewLead, telegramRepeat, type DupLead } from "@/lib/leadDuplicates";
 
 const DUP_DAYS = 30; // the same phone within 30 days → a repeat request on that lead, not a new lead
 
@@ -33,8 +38,10 @@ export interface IntakeInput {
 }
 
 export type IntakeResult =
-  | { ok: true; created: true; id: string; number: number }
-  | { ok: true; created: false; id: string; number: number; reason: "site" | "meta" | "phone" }
+  /** linkedTo — switch on: a new lead of a person whose earlier lead is closed; it is linked to that lead (its number) */
+  | { ok: true; created: true; id: string; number: number; linkedTo?: number }
+  /** repeat — switch on: the request was added to the open lead as a repeat inquiry */
+  | { ok: true; created: false; id: string; number: number; reason: "site" | "meta" | "phone" | "email"; repeat?: true }
   | { ok: false; error: string };
 
 // ── payload → IntakeInput ──
@@ -210,6 +217,21 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
     }
   }
 
+  // 1b) switch on: recognise the person by phone / e-mail (no day limit) — any failure falls back to the old way below, the request is never lost
+  const base: Base = { phone, email, tech, source, detail, via };
+  if (await isDuplicatesEnabled()) {
+    let dup: DupOutcome | null = null;
+    try {
+      dup = await intakeWithDuplicates(x, base);
+    } catch (e) {
+      await logDupFailure("intake", e);
+    }
+    if (dup) {
+      await dup.after?.().catch(() => null); // after the commit: never turns a stored request into an error
+      return dup.result;
+    }
+  }
+
   // 2) the same phone within 30 days → a repeat request on that lead
   if (pNorm) {
     const since = new Date(Date.now() - DUP_DAYS * 86_400_000);
@@ -240,39 +262,139 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
   // 3) a new lead on the first stage of the first funnel
   const settings = await getCrmSettings();
   const funnel = getFunnel(settings, null);
+  const lead = await createLeadRow(db, settings, funnel, x, base);
+  try {
+    await syncStageTasks(db, settings, lead);
+  } catch (e) {
+    console.error("intake: auto tasks", e);
+  }
+  if (x.notify !== false) await sendTelegram(telegramNewLead(lead.number, source, detail, { name: x.name, phone, email })).catch(() => false);
+  return { ok: true, created: true, id: lead.id, number: lead.number };
+}
+
+type Base = { phone: string; email: string; tech: Record<string, string>; source: string; detail?: string; via: "webhook" | "sheet" };
+type Client = typeof db | Prisma.TransactionClient;
+
+/** The new lead on the first stage of the first funnel (shared by the old path — with `db` — and the duplicate path — with its transaction) */
+async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funnel, x: IntakeInput, b: Base) {
   const status = activeStages(funnel)[0]?.id ?? "NEW_LEAD";
   const at = x.at ?? new Date();
   const when = kyivDateTime(at);
-  const lead = await db.lead.create({
+  const lead = await client.lead.create({
     data: {
       name: x.name?.trim() ?? "",
-      phone: phone || null,
-      email: email || null,
+      phone: b.phone || null,
+      email: b.email || null,
       telegram: x.telegram ? x.telegram.replace(/^@/, "").trim() || null : null,
       instagram: x.instagram ? x.instagram.replace(/^@/, "").trim() || null : null,
       comment: answersText(x.answers) || null,
       budget: x.budget || null,
       siteWhen: x.siteWhen || null,
       niche: x.niche || null,
-      source,
-      sourceDetail: detail ?? null,
+      source: b.source,
+      sourceDetail: b.detail ?? null,
       status,
       tags: [],
       usedServices: [],
-      customFields: { ...tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time },
+      customFields: { ...b.tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time },
       createdAt: at,
     },
   });
-  await logCreation(db, settings, lead);
-  try {
-    await syncStageTasks(db, settings, lead);
-  } catch (e) {
-    console.error("intake: auto tasks", e);
-  }
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  if (x.notify !== false) await sendTelegram(
-    [`<b>Новий лід #${lead.number}</b> · ${esc(source)}${detail ? ` · ${esc(detail)}` : ""}`, x.name && esc(x.name), phone && esc(phone), email && esc(email)]
-      .filter(Boolean).join("\n"),
-  ).catch(() => false);
-  return { ok: true, created: true, id: lead.id, number: lead.number };
+  await logCreation(client, settings, lead);
+  return lead;
+}
+
+// ── duplicate recognition (only with the switch on — see duplicatesServer.ts) ──
+
+type DupOutcome = { result: IntakeResult; after?: () => Promise<void> };
+const LEAD_SEL = { ...EXISTING, email: true, status: true, funnelId: true, closeReason: true, links: true } as const;
+
+/** one row of LeadInquiry; false = the same site / Facebook request is already stored (a retry) */
+async function insertInquiry(tx: Prisma.TransactionClient, o: { leadId: string; kind: "initial" | "repeat"; at: Date; x: IntakeInput; b: Base }): Promise<boolean> {
+  const n = await tx.$executeRaw`
+    INSERT INTO "LeadInquiry" ("id", "leadId", "kind", "at", "source", "sourceDetail", "siteLeadId", "metaLeadId", "tech", "text", "via")
+    VALUES (${randomUUID()}, ${o.leadId}, ${o.kind}, ${o.at}, ${o.b.source}, ${o.b.detail ?? null}, ${o.b.tech.site_lead_id ?? ""}, ${o.b.tech.meta_lead_id ?? ""},
+            ${JSON.stringify(o.b.tech)}::jsonb, ${inquiryText({ name: o.x.name, budget: o.x.budget, siteWhen: o.x.siteWhen, answers: o.x.answers })}, ${o.b.via})
+    ON CONFLICT DO NOTHING`;
+  return n === 1;
+}
+
+/**
+ * Same normalised phone / e-mail (no day limit), same funnel only:
+ *  · the person has a lead in work → the request is added to it as a repeat inquiry (stage unchanged, history entry, «Повторна заявка до ліда #N»);
+ *  · only closed leads («Виграш» / «Програш») → a NEW lead, linked to the freshest of them;
+ *  · nobody → a new lead.
+ * Search + write run in ONE transaction under an advisory lock on the phone / e-mail, so two identical requests at once cannot make two leads.
+ * Returns null when it does not apply (the first funnel has payments). Throws on any failure — the caller falls back to the old path.
+ */
+async function intakeWithDuplicates(x: IntakeInput, b: Base): Promise<DupOutcome | null> {
+  await ensureDuplicatesSchema();
+  const settings = await getCrmSettings();
+  const funnel = getFunnel(settings, null);
+  if (funnel.payments) return null; // «Операційка» is never touched
+  const keys = contactKeys({ phone: b.phone, email: b.email });
+  const lockKeys = [...keys.phones.map((p) => `ph:${p}`), ...(keys.email ? [`em:${keys.email}`] : [])].sort();
+  const at = x.at ?? new Date();
+  const sid = b.tech.site_lead_id ?? "", mid = b.tech.meta_lead_id ?? "";
+  const who = { name: x.name, phone: b.phone, email: b.email };
+  const notify = x.notify !== false;
+
+  const out = await db.$transaction(async (tx): Promise<DupOutcome & { lead?: { id: string; status: string; funnelId: string | null; number: number } }> => {
+    for (const k of lockKeys) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${k}))::text AS "lock"`; // ::text — Prisma cannot read a void column
+
+    // the same request again (retry / resend) → nothing new
+    if (sid || mid) {
+      const hit = await tx.$queryRaw<{ id: string; number: number }[]>`
+        SELECT l."id", l."number" FROM "LeadInquiry" i JOIN "Lead" l ON l."id" = i."leadId"
+        WHERE (${sid} <> '' AND i."siteLeadId" = ${sid}) OR (${mid} <> '' AND i."metaLeadId" = ${mid}) LIMIT 1`;
+      if (hit[0]) return { result: { ok: true, created: false, id: hit[0].id, number: hit[0].number, reason: sid ? "site" : "meta" } };
+    }
+
+    const rows = await tx.lead.findMany({ where: { AND: [funnelWhere(settings, funnel.id), { OR: [{ phone: { not: null } }, { email: { not: null } }] }] }, select: LEAD_SEL });
+    const last = await tx.$queryRaw<{ leadId: string; at: Date }[]>`SELECT "leadId", MAX("at") AS "at" FROM "LeadInquiry" WHERE "kind" = 'repeat' GROUP BY "leadId"`;
+    const lastBy = new Map(last.map((r) => [r.leadId, r.at]));
+    const candidates: DupLead[] = rows.map((l) => ({
+      id: l.id, number: l.number, funnelId: l.funnelId, phone: l.phone, email: l.email, kind: resolveStage(settings, l).stage.kind, createdAt: l.createdAt, lastInquiryAt: lastBy.get(l.id) ?? null,
+    }));
+    const decision = decideDuplicate(keys, candidates, { funnelId: null, firstFunnelId: funnel.id });
+
+    if (decision.action === "repeat") {
+      const same = rows.find((l) => l.id === decision.leadId)!;
+      const cf = (same.customFields && typeof same.customFields === "object" ? same.customFields : {}) as Record<string, unknown>;
+      // typed in by hand from this very request (no Facebook id yet, created around the request) → just complete it
+      if (b.tech.meta_lead_id && !cf.meta_lead_id && Math.abs(same.createdAt.getTime() - at.getTime()) <= SAME_REQUEST_MS) {
+        await tx.lead.update({ where: { id: same.id }, data: fillEmpty(same, x, b.tech) });
+        return { result: { ok: true, created: false, id: same.id, number: same.number, reason: "meta" } };
+      }
+      if (!(await insertInquiry(tx, { leadId: same.id, kind: "repeat", at, x, b }))) return { result: { ok: true, created: false, id: same.id, number: same.number, reason: sid ? "site" : "meta" } };
+      const when = kyivDateTime(at);
+      await tx.lead.update({ where: { id: same.id }, data: fillEmpty(same, x, b.tech) });
+      await tx.activity.create({
+        data: { leadId: same.id, type: "NOTE", content: inquiryNote({ date: when.date, time: when.time, source: b.source, detail: b.detail, name: x.name, budget: x.budget, siteWhen: x.siteWhen, answers: x.answers }) },
+      });
+      return {
+        result: { ok: true, created: false, id: same.id, number: same.number, reason: decision.by, repeat: true },
+        after: async () => { if (notify) await sendTelegram(telegramRepeat(same.number, b.source, b.detail, who)).catch(() => false); },
+      };
+    }
+
+    const lead = await createLeadRow(tx, settings, funnel, x, b);
+    await insertInquiry(tx, { leadId: lead.id, kind: "initial", at, x, b });
+    if (decision.action === "linked_new") {
+      await tx.$executeRaw`INSERT INTO "LeadRelation" ("id", "leadId", "mainId", "kind", "by") VALUES (${randomUUID()}, ${lead.id}, ${decision.relatedId}, ${decision.kind}, 'auto') ON CONFLICT DO NOTHING`;
+      // the existing «Пов'язані угоди» (both sides) shows the link right away
+      await tx.lead.update({ where: { id: lead.id }, data: { links: { push: decision.relatedId } } });
+      await tx.lead.update({ where: { id: decision.relatedId }, data: { links: { push: lead.id } } });
+    }
+    const linkedTo = decision.action === "linked_new" ? decision.number : undefined;
+    return {
+      result: { ok: true, created: true, id: lead.id, number: lead.number, ...(linkedTo ? { linkedTo } : {}) },
+      lead,
+      after: async () => {
+        try { await syncStageTasks(db, settings, lead); } catch (e) { console.error("intake: auto tasks", e); }
+        if (notify) await sendTelegram(linkedTo ? telegramLinkedNew(lead.number, linkedTo, b.source, b.detail, who) : telegramNewLead(lead.number, b.source, b.detail, who)).catch(() => false);
+      },
+    };
+  }, { timeout: 20_000, maxWait: 10_000 });
+  return out;
 }

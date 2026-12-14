@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List } from "lucide-react";
+import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
 import LeadsKanban from "@/components/leads/LeadsKanban";
 import { Modal } from "@/components/ui/modal";
 import { LeadForm, type LeadFormData } from "@/components/leads/LeadForm";
@@ -27,6 +27,10 @@ import { useCrmSettings } from "@/lib/useCrmSettings";
 import { useAdCampaigns } from "@/lib/useAdCampaigns";
 import { toastError } from "@/components/ui/toast";
 import ListPager, { usePager } from "@/components/ui/ListPager";
+import { Connector, GROUP_WRAP } from "@/components/ui/GroupConnector";
+import { useLeadGroups } from "@/components/leads/useLeadGroups";
+import { buildGroups, groupLabels, type LeadGroup } from "@/lib/leadGroups";
+import { relLabel } from "@/lib/leadRelations";
 import { PrivacyButton } from "@/components/ui/Privacy";
 import { TaskFlag, useOpenTasksByLead } from "@/components/tasks/TaskFlag";
 
@@ -395,8 +399,179 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
     [leads]
   );
   // the list shows 30 rows (more on demand); in the kanban view the list isn't rendered at all
-  const pager = usePager(sortedLeads, potential ? "potential" : isDeals ? "deals" : "leads");
-  const pageLeads = view === "kanban" ? [] : pager.visible;
+  // ── Groups (switch «leadDuplicates» on): related leads stand together, the way a withdrawal and its tax do in «Оплати»;
+  // the head is the one with the freshest inquiry, the group stands by the freshest activity of any of its leads. Switch off → every lead is its own row.
+  const dupGroups = useLeadGroups<Lead>(leads, funnelParam, view !== "kanban" && !potential);
+  const groupList = useMemo(() => {
+    const all = (dupGroups ? [...leads, ...dupGroups.extra] : leads).map((l) => ({ ...l, lastInquiryAt: dupGroups?.meta[l.id]?.lastInquiryAt ?? null }));
+    return buildGroups(all, dupGroups?.edges ?? [], dupGroups ? new Set(leads.map((l) => l.id)) : undefined);
+  }, [leads, dupGroups]);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (id: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const repeatsIn = (g: LeadGroup<Lead>) => [g.head, ...g.rest].reduce((sum, l) => sum + (dupGroups?.meta[l.id]?.repeats ?? 0), 0);
+  // what the lead is in its group: «Повторний продаж» / «Дубль» (the related side) or «Попередня угода» / «Основна угода» (the main side)
+  const badgeOf = (g: LeadGroup<Lead>, id: string) => {
+    const e = g.edges.find((x) => x.leadId === id) ?? g.edges.find((x) => x.mainId === id);
+    return e ? <span className="inline-block mt-0.5 mr-1 px-1.5 py-0.5 rounded bg-white/[0.06] text-[10px] text-[var(--text-muted)]">{relLabel(e.kind, e.leadId === id ? "related" : "main")}</span> : null;
+  };
+  // «▸ +1 пов'язана · 2 повторні звернення»: expands / collapses the group
+  const chipOf = (g: LeadGroup<Lead>) => {
+    const labels = groupLabels(g.rest.length, repeatsIn(g));
+    if (!labels.length) return null;
+    if (!g.rest.length) return <span className="inline-block mt-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium text-[var(--accent)] bg-[var(--accent-subtle)]">{labels.join(" · ")}</span>;
+    const open = openGroups.has(g.head.id);
+    return (
+      <button type="button" data-group-chip aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggleGroup(g.head.id); }}
+        className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium text-[var(--accent)] bg-[var(--accent-subtle)] hover:brightness-110 transition cursor-pointer">
+        {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}{labels.join(" · ")}
+      </button>
+    );
+  };
+  const pager = usePager(groupList, potential ? "potential" : isDeals ? "deals" : "leads");
+  const pageGroups = view === "kanban" ? [] : pager.visible;
+
+  const renderCard = (lead: Lead, o: { child?: boolean; chip?: React.ReactNode; badge?: React.ReactNode } = {}) => (
+          <div
+            key={lead.id}
+            onClick={() => setOpenLead(lead.id)}
+            className={`bg-[var(--surface)] border border-[var(--border)] rounded-xl ${o.child ? "px-3 py-2.5" : "px-4 py-3"} cursor-pointer active:opacity-80 transition-opacity`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-1.5">
+              <div className="min-w-0">
+                <p data-private="name" className="font-medium text-[var(--text)] truncate">{leadDisplayName(lead)}</p>
+                {lead.niche && <p data-private="niche" className="text-xs text-[var(--text-muted)] truncate">{lead.niche}</p>}
+                {o.badge}{o.chip}
+              </div>
+              <div className="shrink-0 flex items-center gap-1.5">
+                <StageChip settings={settings} lead={lead} />
+                <button
+                  onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }}
+                  title="Додати в Google Календар"
+                  className="-m-1 p-2.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                >
+                  <CalendarPlus size={15} />
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {lead.telegram && <span data-private="contacts"><TelegramLink username={lead.telegram} /></span>}
+              {lead.phone && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigator.clipboard.writeText(lead.phone!);
+                    setCopiedPhone(lead.id);
+                    setTimeout(() => setCopiedPhone(null), 1500);
+                  }}
+                  data-private="contacts"
+                  className="flex items-center gap-1 text-xs text-[var(--text-muted)] cursor-pointer"
+                >
+                  <Phone size={10} />
+                  {copiedPhone === lead.id ? <span className="text-green-400">✓</span> : lead.phone}
+                </button>
+              )}
+              {lead.source && <span data-private="source" className="text-xs text-[var(--text-muted)]">{lead.source}</span>}
+              {lead.messenger && <ChannelChip channel={lead.messenger} />}
+              <CalendarChip lead={lead} onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }} />
+              {lead.amount ? (
+                <span data-private="amount" className="text-xs font-semibold ml-auto" style={{ color: "var(--accent)" }}>
+                  {formatMoney(lead.amount, lead.currency)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+  );
+
+  const renderRow = (lead: Lead, o: { grouped?: boolean; child?: boolean; last?: boolean; chip?: React.ReactNode; badge?: React.ReactNode } = {}) => (
+              <tr
+                key={lead.id}
+                className={`border-b border-[var(--border)] last:border-0 hover:bg-[var(--surface-2)] transition-colors cursor-pointer ${o.grouped ? "bg-white/[0.02]" : ""}`}
+                onClick={() => setOpenLead(lead.id)}
+              >
+                {/* Лід: ім'я (або «Угода #4501») + ніша */}
+                <td className="px-3 py-2">
+                  <div className="flex items-stretch">
+                  {o.child && <Connector last={o.last} />}
+                  <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <TaskFlag info={openTasks.get(lead.id)} />
+                    <div data-private="name" title={leadDisplayName(lead)} className={`text-[13px] font-medium truncate max-w-[240px] leading-tight ${hasRealName(lead) ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
+                      {leadDisplayName(lead)}
+                    </div>
+                  </div>
+                  {lead.niche && <div data-private="niche" className="text-[11px] text-[var(--text-muted)] truncate max-w-[160px] leading-tight mt-0.5">{lead.niche}</div>}
+                  {o.badge}{o.chip}
+                  </div>
+                  </div>
+                </td>
+
+                {/* Контакти: телефон (клік — копіювати) + месенджер, під ним Telegram. Instagram не показуємо. */}
+                <td className="px-3 py-2">
+                  <div data-private="contacts" className="flex items-center gap-1.5 w-fit">
+                    {lead.phone ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigator.clipboard.writeText(lead.phone!);
+                          setCopiedPhone(lead.id);
+                          setTimeout(() => setCopiedPhone(null), 1500);
+                        }}
+                        className="flex items-center gap-1 text-xs text-[var(--text)] hover:text-[var(--accent)] transition-colors cursor-pointer whitespace-nowrap"
+                        title="Скопіювати"
+                      >
+                        <Phone size={10} className="text-[var(--text-muted)]" />
+                        {copiedPhone === lead.id ? <span className="text-green-400">✓ Скопійовано</span> : lead.phone}
+                      </button>
+                    ) : lead.email ? (
+                      <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]"><Mail size={10} />{lead.email}</span>
+                    ) : (
+                      <span className="text-xs text-[var(--text-dim)]">—</span>
+                    )}
+                    {lead.messenger && <ChannelChip channel={lead.messenger} />}
+                  </div>
+                  {lead.telegram && <div data-private="contacts" className="mt-0.5 w-fit"><TelegramLink username={lead.telegram} /></div>}
+                </td>
+
+                {/* Стадія — сегментована смужка, клік по сегменту змінює стадію */}
+                <td className="px-3 py-2">
+                  <StageBar
+                    resolved={resolveStage(settings, lead)}
+                    touches={touchesOf(lead).length}
+                    onChange={(st) => moveStage(lead, st)}
+                    onFinish={() => setClosingLead({ lead })}
+                  />
+                </td>
+
+                {/* Джерело + кампанія (локацію не показуємо) */}
+                <td className="px-3 py-2">
+                  <div data-private="source" title={lead.source ?? ""} className="text-xs text-[var(--text)] truncate max-w-[150px] leading-tight">{lead.source ?? "—"}</div>
+                  {lead.sourceDetail && <div data-private="source" className="text-[11px] text-[var(--text-muted)] truncate max-w-[150px] leading-tight mt-0.5">{lead.sourceDetail}</div>}
+                </td>
+
+                <td className="px-3 py-2">
+                  {lead.amount
+                    ? <span data-private="amount" className="text-xs font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{formatMoney(lead.amount, lead.currency)}</span>
+                    : <span className="text-xs text-[var(--text-dim)]">—</span>}
+                </td>
+                <td className="px-3 py-2 text-xs text-[var(--text-muted)] whitespace-nowrap" title={new Date(lead.updatedAt).toLocaleString("uk-UA")}>
+                  {timeAgo(lead.updatedAt)}
+                </td>
+                {/* Дії: зустріч (запланована → дата/час, клік — перепланувати) + видалити */}
+                <td className="pl-3 pr-5 py-2 w-px">
+                  <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <MeetButton lead={lead} onClick={() => setCalendarLead(lead)} />
+                    {canDelete && <button
+                      onClick={() => setConfirmDeleteId(lead.id)}
+                      title="Видалити"
+                      aria-label="Видалити"
+                      className="w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer text-red-400 bg-red-500/10 border-red-500/25 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300"
+                    >
+                      <Trash2 size={13} />
+                    </button>}
+                  </div>
+                </td>
+              </tr>
+  );
 
   const stats = (
     <>
@@ -513,56 +688,20 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           <p className="text-center py-10 text-sm text-[var(--text-muted)]">Завантаження...</p>
         ) : sortedLeads.length === 0 ? (
           <p className="text-center py-10 text-sm text-[var(--text-muted)]">Лідів немає</p>
-        ) : pageLeads.map((lead) => (
-          <div
-            key={lead.id}
-            onClick={() => setOpenLead(lead.id)}
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-4 py-3 cursor-pointer active:opacity-80 transition-opacity"
-          >
-            <div className="flex items-start justify-between gap-2 mb-1.5">
-              <div className="min-w-0">
-                <p data-private="name" className="font-medium text-[var(--text)] truncate">{leadDisplayName(lead)}</p>
-                {lead.niche && <p data-private="niche" className="text-xs text-[var(--text-muted)] truncate">{lead.niche}</p>}
-              </div>
-              <div className="shrink-0 flex items-center gap-1.5">
-                <StageChip settings={settings} lead={lead} />
-                <button
-                  onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }}
-                  title="Додати в Google Календар"
-                  className="-m-1 p-2.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
-                >
-                  <CalendarPlus size={15} />
-                </button>
-              </div>
+        ) : pageGroups.map((g) => {
+          const grouped = g.rest.length > 0;
+          return (
+            <div key={g.head.id} className={grouped ? `${GROUP_WRAP} p-1.5 space-y-1.5` : ""}>
+              {renderCard(g.head, { chip: chipOf(g), badge: grouped ? badgeOf(g, g.head.id) : undefined })}
+              {grouped && openGroups.has(g.head.id) && g.rest.map((l, i) => (
+                <div key={l.id} className="flex items-stretch">
+                  <Connector last={i === g.rest.length - 1} />
+                  <div className="flex-1 min-w-0">{renderCard(l, { child: true, badge: badgeOf(g, l.id) })}</div>
+                </div>
+              ))}
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {lead.telegram && <span data-private="contacts"><TelegramLink username={lead.telegram} /></span>}
-              {lead.phone && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigator.clipboard.writeText(lead.phone!);
-                    setCopiedPhone(lead.id);
-                    setTimeout(() => setCopiedPhone(null), 1500);
-                  }}
-                  data-private="contacts"
-                  className="flex items-center gap-1 text-xs text-[var(--text-muted)] cursor-pointer"
-                >
-                  <Phone size={10} />
-                  {copiedPhone === lead.id ? <span className="text-green-400">✓</span> : lead.phone}
-                </button>
-              )}
-              {lead.source && <span data-private="source" className="text-xs text-[var(--text-muted)]">{lead.source}</span>}
-              {lead.messenger && <ChannelChip channel={lead.messenger} />}
-              <CalendarChip lead={lead} onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }} />
-              {lead.amount ? (
-                <span data-private="amount" className="text-xs font-semibold ml-auto" style={{ color: "var(--accent)" }}>
-                  {formatMoney(lead.amount, lead.currency)}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ))}
+          );
+        })}
         {!loading && view !== "kanban" && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl"><ListPager pager={pager} noun={isDeals ? "угод" : "лідів"} className="border-t-0" /></div>}
       </div>
 
@@ -582,90 +721,13 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
               <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
             ) : sortedLeads.length === 0 ? (
               <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
-            ) : pageLeads.map((lead) => (
-              <tr
-                key={lead.id}
-                className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--surface-2)] transition-colors cursor-pointer"
-                onClick={() => setOpenLead(lead.id)}
-              >
-                {/* Лід: ім'я (або «Угода #4501») + ніша */}
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <TaskFlag info={openTasks.get(lead.id)} />
-                    <div data-private="name" title={leadDisplayName(lead)} className={`text-[13px] font-medium truncate max-w-[240px] leading-tight ${hasRealName(lead) ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
-                      {leadDisplayName(lead)}
-                    </div>
-                  </div>
-                  {lead.niche && <div data-private="niche" className="text-[11px] text-[var(--text-muted)] truncate max-w-[160px] leading-tight mt-0.5">{lead.niche}</div>}
-                </td>
-
-                {/* Контакти: телефон (клік — копіювати) + месенджер, під ним Telegram. Instagram не показуємо. */}
-                <td className="px-3 py-2">
-                  <div data-private="contacts" className="flex items-center gap-1.5 w-fit">
-                    {lead.phone ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigator.clipboard.writeText(lead.phone!);
-                          setCopiedPhone(lead.id);
-                          setTimeout(() => setCopiedPhone(null), 1500);
-                        }}
-                        className="flex items-center gap-1 text-xs text-[var(--text)] hover:text-[var(--accent)] transition-colors cursor-pointer whitespace-nowrap"
-                        title="Скопіювати"
-                      >
-                        <Phone size={10} className="text-[var(--text-muted)]" />
-                        {copiedPhone === lead.id ? <span className="text-green-400">✓ Скопійовано</span> : lead.phone}
-                      </button>
-                    ) : lead.email ? (
-                      <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]"><Mail size={10} />{lead.email}</span>
-                    ) : (
-                      <span className="text-xs text-[var(--text-dim)]">—</span>
-                    )}
-                    {lead.messenger && <ChannelChip channel={lead.messenger} />}
-                  </div>
-                  {lead.telegram && <div data-private="contacts" className="mt-0.5 w-fit"><TelegramLink username={lead.telegram} /></div>}
-                </td>
-
-                {/* Стадія — сегментована смужка, клік по сегменту змінює стадію */}
-                <td className="px-3 py-2">
-                  <StageBar
-                    resolved={resolveStage(settings, lead)}
-                    touches={touchesOf(lead).length}
-                    onChange={(st) => moveStage(lead, st)}
-                    onFinish={() => setClosingLead({ lead })}
-                  />
-                </td>
-
-                {/* Джерело + кампанія (локацію не показуємо) */}
-                <td className="px-3 py-2">
-                  <div data-private="source" title={lead.source ?? ""} className="text-xs text-[var(--text)] truncate max-w-[150px] leading-tight">{lead.source ?? "—"}</div>
-                  {lead.sourceDetail && <div data-private="source" className="text-[11px] text-[var(--text-muted)] truncate max-w-[150px] leading-tight mt-0.5">{lead.sourceDetail}</div>}
-                </td>
-
-                <td className="px-3 py-2">
-                  {lead.amount
-                    ? <span data-private="amount" className="text-xs font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{formatMoney(lead.amount, lead.currency)}</span>
-                    : <span className="text-xs text-[var(--text-dim)]">—</span>}
-                </td>
-                <td className="px-3 py-2 text-xs text-[var(--text-muted)] whitespace-nowrap" title={new Date(lead.updatedAt).toLocaleString("uk-UA")}>
-                  {timeAgo(lead.updatedAt)}
-                </td>
-                {/* Дії: зустріч (запланована → дата/час, клік — перепланувати) + видалити */}
-                <td className="pl-3 pr-5 py-2 w-px">
-                  <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                    <MeetButton lead={lead} onClick={() => setCalendarLead(lead)} />
-                    {canDelete && <button
-                      onClick={() => setConfirmDeleteId(lead.id)}
-                      title="Видалити"
-                      aria-label="Видалити"
-                      className="w-7 h-7 flex items-center justify-center rounded-lg border transition-colors cursor-pointer text-red-400 bg-red-500/10 border-red-500/25 hover:bg-red-500/20 hover:border-red-500/50 hover:text-red-300"
-                    >
-                      <Trash2 size={13} />
-                    </button>}
-                  </div>
-                </td>
-              </tr>
-            ))}
+            ) : pageGroups.flatMap((g) => {
+              const grouped = g.rest.length > 0;
+              return [
+                renderRow(g.head, { grouped, chip: chipOf(g), badge: grouped ? badgeOf(g, g.head.id) : undefined }),
+                ...(grouped && openGroups.has(g.head.id) ? g.rest.map((l, i) => renderRow(l, { grouped: true, child: true, last: i === g.rest.length - 1, badge: badgeOf(g, l.id) })) : []),
+              ];
+            })}
           </tbody>
         </table>
         {!loading && view !== "kanban" && <ListPager pager={pager} noun={isDeals ? "угод" : "лідів"} />}
