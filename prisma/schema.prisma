@@ -726,3 +726,60 @@ model LeadAttribution {
   @@index([level, checkedAt])
   @@index([ga4Key])
 }
+
+// ── Дублі лідів: кожне звернення, зв'язки між лідами, GA4 на звернення, журнал збоїв. Таблиці створюються ліниво
+// (src/lib/duplicatesSchema.ts) і лише коли ввімкнено перемикач Setting «leadDuplicates»; наявні таблиці не змінюються.
+
+model LeadInquiry {
+  id           String   @id
+  leadId       String
+  kind         String // initial | repeat
+  at           DateTime @db.Timestamptz(3)
+  source       String?
+  sourceDetail String?
+  siteLeadId   String   @default("")
+  metaLeadId   String   @default("")
+  tech         Json     @default("{}")
+  text         String   @default("")
+  via          String   @default("webhook")
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([leadId, at])
+}
+
+model InquiryAttribution {
+  inquiryId       String   @id
+  level           Int      @db.SmallInt
+  method          String
+  ga4Key          String?
+  deltaSec        Int?
+  sourceMedium    String   @default("")
+  campaign        String   @default("")
+  adsCampaignType String   @default("")
+  landingPage     String   @default("")
+  device          String   @default("")
+  city            String   @default("")
+  matchedAt       DateTime @default(now()) @db.Timestamptz(3)
+  checkedAt       DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model LeadRelation {
+  id        String   @id
+  leadId    String
+  mainId    String
+  kind      String // repeat_sale | after_loss | duplicate | group
+  by        String   @default("auto") // auto | manual | backfill
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([leadId, mainId])
+  @@index([mainId])
+}
+
+model LeadDupLog {
+  id    Int      @id @default(autoincrement())
+  at    DateTime @default(now()) @db.Timestamptz(3)
+  step  String
+  error String   @default("")
+
+  @@index([at])
+}
