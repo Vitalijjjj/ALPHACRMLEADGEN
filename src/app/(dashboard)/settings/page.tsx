@@ -1648,7 +1648,7 @@ export default function SettingsPage() {
               <input
                 value={s.label}
                 onChange={(e) => updateStage({ ...s, label: e.target.value })}
-                className={input}
+                className={`${input} min-w-[7rem]`}
                 placeholder="Назва стадії"
                 autoFocus={!s.label}
               />
@@ -1668,7 +1668,7 @@ export default function SettingsPage() {
                   : { color: "var(--text-dim)", borderColor: "var(--border)", background: "transparent" }}
                 title="Чи вважається ця стадія угодою в роботі"
               >
-                <Briefcase size={11} /> {s.isDeal ? "Угода" : "Лід"}
+                <Briefcase size={11} /> <span className="hidden sm:inline">{s.isDeal ? "Угода" : "Лід"}</span>
               </button>
               <button
                 type="button"
@@ -1681,7 +1681,7 @@ export default function SettingsPage() {
                   ? "Обхідна стадія (як НДЗ): рахується, лише коли лід реально переведено на неї. При стрибку через неї не зараховується."
                   : "Звичайна стадія: при стрибку вперед через неї лід вважається таким, що її пройшов. Натисни, щоб зробити обхідною (як НДЗ)."}
               >
-                <CornerDownRight size={11} /> {s.skip ? "Обхід" : "Етап"}
+                <CornerDownRight size={11} /> <span className="hidden sm:inline">{s.skip ? "Обхід" : "Етап"}</span>
               </button>
               <button
                 type="button"
