@@ -32,7 +32,10 @@ import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
 import TechFields from "@/components/leads/TechFields";
 import TouchBar from "@/components/leads/TouchBar";
+import { LeadStepDots } from "@/components/leads/StepDots";
 import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
+import { STEP_NOTE_PREFIX } from "@/lib/stageSteps";
+import { AMOUNT_NOTE_PREFIX, BUDGET_NOTE_PREFIX } from "@/lib/budgetAmount";
 import { PartnerLeads, PartnerPicker } from "@/components/leads/PartnerBlocks";
 import PaymentPlan from "@/components/finance/PaymentPlan";
 import { fmtMoney, projectTitle } from "@/lib/finance";
@@ -541,7 +544,7 @@ function StageChevrons({
 
 
 // How an event of the deal feed looks: icon, colour, title (comments are the highlighted ones).
-type EventKind = "comment" | "process" | "funnel" | "stage" | "task" | "done" | "reopen" | "created" | "deal" | "payments" | "other";
+type EventKind = "comment" | "process" | "funnel" | "stage" | "task" | "done" | "reopen" | "created" | "deal" | "payments" | "step" | "amount" | "other";
 function eventMeta(a: { type: string; content: string }): { kind: EventKind; title: string; color: string; Icon: typeof MessageSquareText; text?: string } {
   const c = a.content;
   if (a.type === "NOTE") {
@@ -549,6 +552,9 @@ function eventMeta(a: { type: string; content: string }): { kind: EventKind; tit
     if (c.startsWith("Перенесено у воронку")) return { kind: "funnel", title: "Воронка змінена", color: "#38bdf8", Icon: Shuffle };
     if (c.startsWith("Справу повернуто")) return { kind: "reopen", title: "Справу повернуто в роботу", color: "#f97316", Icon: RotateCcw };
     if (c.startsWith("Етапи оплат з ліда")) return { kind: "payments", title: "Етапи оплат", color: "#22c55e", Icon: Wallet };
+    if (c.startsWith(STEP_NOTE_PREFIX)) return { kind: "step", title: "Крок стадії", color: "#7aa7ff", Icon: ListChecks };
+    if (c.startsWith(AMOUNT_NOTE_PREFIX)) return { kind: "amount", title: "Сума", color: "#22c55e", Icon: Wallet, text: c.slice(AMOUNT_NOTE_PREFIX.length).trim() };
+    if (c.startsWith(BUDGET_NOTE_PREFIX)) return { kind: "amount", title: "Бюджет з форми", color: "#22c55e", Icon: Wallet, text: c.slice(BUDGET_NOTE_PREFIX.length).trim() };
     return { kind: "comment", title: "Коментар", color: "#eab308", Icon: MessageSquareText };
   }
   if (a.type === "STATUS_CHANGE") return { kind: "stage", title: "Стадія змінена", color: "#7aa7ff", Icon: ArrowRightLeft };
@@ -1347,6 +1353,20 @@ export default function LeadDrawer({
                 onNdz={() => stageGuard.guard(lead, NDZ_STAGE, (status) => patch({ status }))}
                 onLoss={() => setClosing("loss")}
               />
+            )}
+
+            {/* «Кроки» of the current stage (set in Settings → Стадії): a click ticks / unticks, each tick goes to the history */}
+            {stage.kind === "active" && !!stage.steps?.length && (
+              <div className="flex items-start gap-2">
+                <span className="mt-1.5 text-[11px] text-[var(--text-dim)] shrink-0">Кроки</span>
+                <LeadStepDots
+                  lead={{ id: lead.id, customFields: lead.customFields }}
+                  resolved={{ funnel, stage, reason: null }}
+                  canEdit={can(access, funnel.id, "edit")}
+                  onChanged={() => { fetchLead(); onUpdate(); }}
+                  labels
+                />
+              </div>
             )}
 
             {/* Tabs */}

@@ -18,6 +18,8 @@ import MessengerIcon from "@/components/ui/MessengerIcon";
 import { timeAgo } from "@/lib/timeAgo";
 import { getFunnel, resolveStage, LEGACY_LOSS_REASONS, type CrmSettings } from "@/lib/crmSettings";
 import StageBar from "@/components/leads/StageBar";
+import { LeadStepDots } from "@/components/leads/StepDots";
+import { ACTION_DAYS, DAYS_STORAGE_KEY, LIST_SORTS, SORT_STORAGE_KEY, asActionDays, asListSort, byLastAction, withinActionDays, type ActionDays, type ListSort } from "@/lib/leadActions";
 import { touchesOf } from "@/lib/touches";
 import CloseLeadModal from "@/components/leads/CloseLeadModal";
 import LeadSearchFilter, { type FilterOptions } from "@/components/leads/LeadSearchFilter";
@@ -42,6 +44,7 @@ function toWarsawInput(utcStr: string): string {
 
 interface Lead {
   id: string;
+  lastActionAt?: string | null; // the last manual action (LeadAction) — sort «За останньою дією», filter «Дії за N днів»
   number: number;
   name: string;
   instagram: string | null;
@@ -81,6 +84,7 @@ type Tab = "leads" | "deals";
 const TAB_STORAGE_KEY = "leads-tab";
 const FUNNEL_STORAGE_KEY = "leads-funnel";
 const VIEW_STORAGE_KEY = "leads-view";
+const toolbarSelect = "flex-1 sm:flex-none min-w-0 min-h-9 px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-sm sm:text-xs text-[var(--text-muted)] hover:text-[var(--text)] outline-none focus:border-[var(--accent)] cursor-pointer transition-colors";
 type View = "list" | "kanban";
 
 // Compact colored stage chip (mobile cards).
@@ -160,7 +164,11 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [rawLeads, setLeads] = useState<Lead[]>([]);
+  // «За останньою дією» / «Дії за 1 · 7 · 30 днів» — remembered per browser; default: as before (by the last inquiry, all leads)
+  const [listSort, setListSortState] = useState<ListSort>("inquiry");
+  const [actionDays, setActionDaysState] = useState<ActionDays>(0);
+  const leads = useMemo(() => withinActionDays(rawLeads, actionDays), [rawLeads, actionDays]);
   const { campaigns: adCampaigns } = useAdCampaigns();
   const [search, setSearch] = useState("");
   // Bitrix-style filter from the search panel (applied on «Знайти»).
@@ -195,10 +203,21 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
       if (savedFunnel) setFunnelIdState(savedFunnel);
       const savedView = localStorage.getItem(VIEW_STORAGE_KEY);
       if (savedView === "list" || savedView === "kanban") setViewState(savedView);
+      setListSortState(asListSort(localStorage.getItem(SORT_STORAGE_KEY)));
+      setActionDaysState(asActionDays(localStorage.getItem(DAYS_STORAGE_KEY)));
       const savedFilter = localStorage.getItem(filterKey);
       if (savedFilter) setFilterState(normalizeFilter(JSON.parse(savedFilter)));
     } catch {}
   }, [filterKey]);
+
+  function setListSort(next: ListSort) {
+    setListSortState(next);
+    try { localStorage.setItem(SORT_STORAGE_KEY, next); } catch {}
+  }
+  function setActionDays(next: ActionDays) {
+    setActionDaysState(next);
+    try { localStorage.setItem(DAYS_STORAGE_KEY, String(next)); } catch {}
+  }
 
   function setView(next: View) {
     setViewState(next);
@@ -367,7 +386,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
 
   // Click on a stage-bar cell → move lead to that stage (optimistic).
   async function changeStatus(id: string, status: string) {
-    const prev = leads;
+    const prev = rawLeads;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, status, updatedAt: new Date().toISOString() } : l)));
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
@@ -404,8 +423,12 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   const dupGroups = useLeadGroups<Lead>(leads, funnelParam, view !== "kanban" && !potential);
   const groupList = useMemo(() => {
     const all = (dupGroups ? [...leads, ...dupGroups.extra] : leads).map((l) => ({ ...l, lastInquiryAt: dupGroups?.meta[l.id]?.lastInquiryAt ?? null }));
-    return buildGroups(all, dupGroups?.edges ?? [], dupGroups ? new Set(leads.map((l) => l.id)) : undefined);
-  }, [leads, dupGroups]);
+    const groups = buildGroups(all, dupGroups?.edges ?? [], dupGroups ? new Set(leads.map((l) => l.id)) : undefined);
+    if (listSort !== "action") return groups;
+    // «За останньою дією»: the group's freshest manual action; groups without one keep the default order after them (sort is stable)
+    const last = (g: (typeof groups)[number]) => ({ lastActionAt: [g.head, ...g.rest].reduce<string | null>((m, l) => (l.lastActionAt && (!m || l.lastActionAt > m) ? l.lastActionAt : m), null) });
+    return [...groups].sort((a, b) => byLastAction(last(a), last(b)));
+  }, [leads, dupGroups, listSort]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const toggleGroup = (id: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const repeatsIn = (g: LeadGroup<Lead>) => [g.head, ...g.rest].reduce((sum, l) => sum + (dupGroups?.meta[l.id]?.repeats ?? 0), 0);
@@ -443,7 +466,10 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                 {o.badge}{o.chip}
               </div>
               <div className="shrink-0 flex items-center gap-1.5">
-                <StageChip settings={settings} lead={lead} />
+                <span className="flex flex-col items-end">
+                  <StageChip settings={settings} lead={lead} />
+                  <LeadStepDots lead={lead} resolved={resolveStage(settings, lead)} canEdit={!accessLoaded || can(access, resolveStage(settings, lead).funnel.id, "edit")} onChanged={fetchLeads} />
+                </span>
                 <button
                   onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }}
                   title="Додати в Google Календар"
@@ -537,6 +563,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                   <StageBar
                     resolved={resolveStage(settings, lead)}
                     touches={touchesOf(lead).length}
+                    lead={lead}
+                    canEditSteps={!accessLoaded || can(access, resolveStage(settings, lead).funnel.id, "edit")}
+                    onStepsChanged={fetchLeads}
                     onChange={(st) => moveStage(lead, st)}
                     onFinish={() => setClosingLead({ lead })}
                   />
@@ -649,6 +678,22 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
             </button>
           ))}
         </div>
+        </div>
+
+        {/* Sort and «Дії за N днів» (manual actions in the CRM) */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label className="sr-only" htmlFor="leads-sort">Сортування</label>
+          <select id="leads-sort" value={listSort} onChange={(e) => setListSort(asListSort(e.target.value))} className={toolbarSelect}
+            title="Сортування списку">
+            {LIST_SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="leads-action-days">Дії за період</label>
+          <select id="leads-action-days" value={actionDays} onChange={(e) => setActionDays(asActionDays(e.target.value))}
+            className={`${toolbarSelect} ${actionDays ? "!border-[var(--accent)] !text-[var(--text)]" : ""}`}
+            title="Лише ліди, з якими була ручна дія в CRM (стадія, коментар, крок, касання, задача, сума) — рахується з дня запуску">
+            <option value={0}>Дії: усі ліди</option>
+            {ACTION_DAYS.map((d) => <option key={d} value={d}>Дії за {d} {d === 1 ? "день" : "днів"}</option>)}
+          </select>
         </div>
 
         <LeadSearchFilter
