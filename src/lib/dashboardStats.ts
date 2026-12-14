@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { repeatInquiries } from "@/lib/repeatInquiriesServer";
 import { db, ensureSchema } from "@/lib/db";
 import { getFx } from "@/lib/fxServer";
 import { toEur } from "@/lib/currency";
@@ -52,6 +53,8 @@ export interface DashboardData {
   sources: SourceRow[];
   stages: StageRow[];
   stagesTotal: number;
+  /** «Повторні звернення» (LeadInquiry repeat) of the leads that pass the filters — NOT in kpi.leads / CPL */
+  repeats: { cur: number; prev: number | null };
 }
 
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
@@ -327,6 +330,14 @@ export async function getDashboard(f: DashFilters): Promise<DashboardData> {
     todayMap.set(name, (todayMap.get(name) ?? 0) + 1);
   }
 
+  // repeat requests: counted apart, on the leads that pass the same filters
+  const reps = await repeatInquiries(lo, hi).catch(() => []);
+  const repOk = reps.length
+    ? new Set((await db.lead.findMany({ where: { AND: [...base, { id: { in: [...new Set(reps.map((r) => r.leadId))] } }] }, select: { id: true } })).map((l) => l.id))
+    : new Set<string>();
+  const repIn = (x: { from: Date; to: Date }) => reps.filter((r) => repOk.has(r.leadId) && r.at >= x.from && r.at < x.to).length;
+  const repeats = { cur: repIn(per.cur), prev: per.prev ? repIn(per.prev) : null };
+
   const info = (x: { from: Date; to: Date; label: string; short: string }): PeriodInfo => ({ label: x.label, short: x.short, from: ymd(x.from), to: ymd(new Date(x.to.getTime() - 1)) });
   return {
     mode: per.mode, p: per.p,
@@ -335,5 +346,6 @@ export async function getDashboard(f: DashFilters): Promise<DashboardData> {
     today: { total: todayLeads.length, sources: [...todayMap].map(([name, n]) => ({ name, n, color: colorOf(name) })).sort((a, b) => b.n - a.n) },
     daily: { cur: series(per.cur.from, per.cur.to), prev: per.prev && !longSpan ? series(per.prev.from, per.prev.to) : null, byMonth: longSpan },
     sources, stages, stagesTotal: parsed.length,
+    repeats,
   };
 }

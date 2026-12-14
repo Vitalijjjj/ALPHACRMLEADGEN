@@ -25,6 +25,8 @@ export interface LeadsReportData {
   adTypes: { name: string; color: string }[];
   leads: ReportLead[];
   spend: { src: string; camp: string | null; uah: number }[];
+  /** «Повторні звернення» of the range (day, source of the repeat request) — apart from `leads`: no lead, no CPL change */
+  repeats?: { d: string; src: string; ad: boolean }[];
 }
 
 export interface Counts {

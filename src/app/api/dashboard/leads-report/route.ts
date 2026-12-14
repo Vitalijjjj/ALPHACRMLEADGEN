@@ -9,6 +9,7 @@ import { getAdSettings } from "@/lib/adTypesServer";
 import { findType } from "@/lib/adTypes";
 import { syncCampaignsFromLeads } from "@/lib/adStats";
 import type { LeadsReportData, ReportLead } from "@/lib/leadsReport";
+import { repeatInquiries } from "@/lib/repeatInquiriesServer";
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -78,6 +79,14 @@ export async function GET(req: NextRequest) {
     spendMap.set(key, cur);
   }
 
+  // «Повторні звернення»: repeat requests on leads of the sales funnels (not projects), source of the request itself
+  const reps = await repeatInquiries(from, to).catch(() => []);
+  const repLeads = reps.length ? new Set((await db.lead.findMany({ where: { AND: [notProjects, { id: { in: [...new Set(reps.map((r) => r.leadId))] } }] }, select: { id: true } })).map((l) => l.id)) : new Set<string>();
+  const repeats = reps.filter((r) => repLeads.has(r.leadId)).map((r) => {
+    const type = findType(ads, r.source);
+    return { d: ymd(r.at), src: type?.name ?? (r.source?.trim() || "Не вказано"), ad: !!type };
+  });
+
   const main = crm.funnels.find((f) => !f.payments) ?? crm.funnels[0];
   const data: LeadsReportData = {
     from: ymd(from), to: ymd(toDay),
@@ -86,6 +95,7 @@ export async function GET(req: NextRequest) {
     adTypes: ads.types.map((t) => ({ name: t.name, color: t.color })),
     leads,
     spend: [...spendMap.values()],
+    repeats,
   };
   return NextResponse.json(data);
 }
