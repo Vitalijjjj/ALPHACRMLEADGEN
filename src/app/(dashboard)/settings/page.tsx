@@ -17,6 +17,7 @@ import {
 import { useAccess } from "@/lib/useAccess";
 import SourceRename from "@/components/leads/SourceRename";
 import SyncAll from "@/components/settings/SyncAll";
+import DuplicatesToggle from "@/components/settings/DuplicatesToggle";
 import { Modal } from "@/components/ui/modal";
 import { LEGACY_MIGRATION } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -1578,6 +1579,7 @@ export default function SettingsPage() {
       </section>
 
       {me?.owner && <SourceRename />}
+      {me?.owner && <DuplicatesToggle />}
 
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b border-[var(--border)] overflow-x-auto no-scrollbar">
