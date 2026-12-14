@@ -8,6 +8,8 @@ import { logStatusChange } from "@/lib/stageFlowServer";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { syncMeetingTasks, syncStageTasks } from "@/lib/taskAutomationServer";
 import { getFunnel } from "@/lib/crmSettings";
+import { recordAction } from "@/lib/leadActionsServer";
+import { amountChangeNote } from "@/lib/budgetAmount";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAccess();
@@ -152,6 +154,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       await logStatusChange(db, settings, { id, status: existing.status, funnelId: lead.funnelId }, body.status);
       // Automatic tasks: drop the unfinished ones of the old stage, create the ones of the new stage
       await syncStageTasks(db, settings, lead);
+      await recordAction(id, "stage", access.userId);
+    }
+    // the amount changed by hand → a history entry «Сума змінена: 500 € → 700 €» and an action
+    if (body.amount !== undefined || body.currency !== undefined) {
+      const note = amountChangeNote({ amount: existing.amount, currency: existing.currency }, { amount: lead.amount, currency: lead.currency });
+      if (note) {
+        await db.activity.create({ data: { leadId: id, type: "NOTE", content: note } });
+        await recordAction(id, "amount", access.userId);
+      }
     }
     if (body.kpAt !== undefined) await syncMeetingTasks(db, id, lead.kpAt);
     // the live site added to the project later → the deals handed over from it (Підписка / Апсейл) get it too

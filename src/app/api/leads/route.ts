@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { lastActionsFor } from "@/lib/leadActionsServer";
 import { db, ensureSchema } from "@/lib/db";
 import { statusMatchValues, POTENTIAL_STATUSES } from "@/lib/leadOptions";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
@@ -71,8 +72,9 @@ export async function GET(req: NextRequest) {
       include: { _count: { select: { tasks: true, deals: true } } },
       orderBy: { updatedAt: "desc" },
     });
-
-    return NextResponse.json(leads);
+    // the last manual action per lead (sort «За останньою дією», filter «Дії за N днів»)
+    const last = await lastActionsFor(leads.map((l) => l.id));
+    return NextResponse.json(leads.map((l) => ({ ...l, lastActionAt: last[l.id] ?? null })));
   } catch (e) {
     console.error("GET /api/leads:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });

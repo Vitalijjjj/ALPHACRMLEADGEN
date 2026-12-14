@@ -7,6 +7,7 @@
 //           → win/loss rules: reasons list, whether a reason is required, which lead fields must be filled
 // Lead.status stores the stage id, Lead.funnelId the funnel (null = first funnel), Lead.closeReason the reason id.
 
+import { defaultSteps, normSteps, type StageStep } from "@/lib/stageSteps";
 import { LEAD_STATUSES, LOSS_STATUSES, LEGACY_ACTIVE_MAP } from "@/lib/leadOptions";
 import { normalizeFilter, type LeadFilter } from "@/lib/leadFilter";
 import { defaultTaskSettings, normalizeTaskSettings, type TaskSettings } from "@/lib/taskAutomation";
@@ -24,6 +25,7 @@ export interface Stage {
   // Jumping over it does not count it as passed, and leaving it continues from the stage the lead came from.
   skip: boolean;
   hint?: string; // what we do on this stage (shown on hover in the deal card)
+  steps?: StageStep[]; // «Кроки»: dots next to the stage name the manager ticks (see stageSteps.ts); active stages only
 }
 
 export interface Reason {
@@ -229,6 +231,7 @@ export function defaultFunnel(dealStatuses?: string[]): Funnel {
     stages: [
       ...LEAD_STATUSES.filter((s) => s.group === "active").map((s) => ({
         id: s.value, label: s.label, color: s.accent, kind: "active" as const, isDeal: deal.has(s.value), skip: s.value === "MISSED_CALL",
+        steps: defaultSteps(s.value),
       })),
       winStage(),
       lossStage(),
@@ -389,6 +392,8 @@ function normFunnel(raw: unknown, index: number): Funnel | null {
       skip: typeof s.skip === "boolean" ? s.skip : s.id === "MISSED_CALL",
       ...(typeof s.hint === "string" && s.hint.trim() ? { hint: s.hint.trim() } : {}),
     };
+    // no `steps` key yet → the first set (main funnel only); [] stays empty — the owner removed them
+    if (stage.kind === "active") stage.steps = normSteps((s as { steps?: unknown }).steps, index === 0 ? defaultSteps(s.id) : []);
     if (stage.kind === "win") win ??= { ...stage, id: WIN_ID, isDeal: false };
     else if (stage.kind === "loss") loss ??= { ...stage, id: LOSS_ID, isDeal: false };
     else active.push(stage);

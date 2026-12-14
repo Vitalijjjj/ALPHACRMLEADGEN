@@ -7,6 +7,7 @@ import { runTransfer, type TransferResult } from "@/lib/transferServer";
 import type { TaskPrompt } from "@/lib/taskAutomation";
 import type { Access } from "@/lib/access";
 import type { CrmSettings } from "@/lib/crmSettings";
+import { recordAction } from "@/lib/leadActionsServer";
 
 async function taskEditable(access: Access, settings: CrmSettings, leadId: string | null): Promise<boolean> {
   if (!leadId) return true;
@@ -80,6 +81,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     });
   }
 
+  const actionLead = existing.leadId ?? (existing.dealId ? (await db.deal.findUnique({ where: { id: existing.dealId }, select: { leadId: true } }))?.leadId : null);
+  await recordAction(actionLead, "task", access.userId);
   return NextResponse.json({ ...task, prompt, transferred });
 }
 

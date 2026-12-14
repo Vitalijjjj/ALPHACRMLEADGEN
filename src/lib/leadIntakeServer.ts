@@ -14,6 +14,7 @@ import { sendTelegram } from "@/lib/telegram";
 import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
+import { budgetNote, parseBudget } from "@/lib/budgetAmount";
 import { ensureDuplicatesSchema } from "@/lib/duplicatesSchema";
 import { isDuplicatesEnabled, logDupFailure } from "@/lib/duplicatesServer";
 import { contactKeys, decideDuplicate, inquiryNote, inquiryText, telegramLinkedNew, telegramNewLead, telegramRepeat, type DupLead } from "@/lib/leadDuplicates";
@@ -163,7 +164,13 @@ async function campaignName(campaignId: string | undefined): Promise<string | un
 
 const answersText = (a: [string, string][]) => a.map(([k, v]) => `${k}: ${v}`).join("\n");
 
-type Existing = { id: string; budget: string | null; siteWhen: string | null; niche: string | null; customFields: unknown };
+type Existing = { id: string; amount: number | null; budget: string | null; siteWhen: string | null; niche: string | null; customFields: unknown };
+/** «Сума» from the form's «Бюджет»: only when the lead has no amount and the budget is ONE number WITH a currency («200€»). */
+function amountFromBudget(budget: string | undefined, amount: number | null): { amount: number; currency: string } | Record<string, never> {
+  if (amount != null || !budget) return {};
+  const p = parseBudget(budget);
+  return p.kind === "single" ? { amount: p.amount, currency: p.currency } : {};
+}
 /** Fills what the lead doesn't have yet: form answers with own fields, tech fields, request date / time. Never overwrites. */
 function fillEmpty(l: Existing, x: IntakeInput, tech: Record<string, string>) {
   const cf = (l.customFields && typeof l.customFields === "object" ? l.customFields : {}) as Record<string, unknown>;
@@ -177,11 +184,12 @@ function fillEmpty(l: Existing, x: IntakeInput, tech: Record<string, string>) {
   return {
     customFields: next as object,
     ...(x.budget && !l.budget ? { budget: x.budget } : {}),
+    ...amountFromBudget(x.budget, l.amount),
     ...(x.siteWhen && !l.siteWhen ? { siteWhen: x.siteWhen } : {}),
     ...(x.niche && !l.niche ? { niche: x.niche } : {}),
   };
 }
-const EXISTING = { id: true, number: true, phone: true, budget: true, siteWhen: true, niche: true, customFields: true, createdAt: true } as const;
+const EXISTING = { id: true, number: true, phone: true, amount: true, budget: true, siteWhen: true, niche: true, customFields: true, createdAt: true } as const;
 const SAME_REQUEST_MS = 2 * 86_400_000; // a lead typed in by hand around the same time = this request, not a repeat
 
 export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Promise<IntakeResult> {
@@ -289,6 +297,7 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       instagram: x.instagram ? x.instagram.replace(/^@/, "").trim() || null : null,
       comment: answersText(x.answers) || null,
       budget: x.budget || null,
+      ...amountFromBudget(x.budget, null),
       siteWhen: x.siteWhen || null,
       niche: x.niche || null,
       source: b.source,
@@ -301,6 +310,11 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
     },
   });
   await logCreation(client, settings, lead);
+  // the budget text always goes to the history; «Сума» was filled from it only when it is one number with a currency
+  if (x.budget?.trim()) {
+    const p = parseBudget(x.budget);
+    await client.activity.create({ data: { leadId: lead.id, type: "NOTE", content: budgetNote(x.budget, p, p.kind === "single") } });
+  }
   return lead;
 }
 
