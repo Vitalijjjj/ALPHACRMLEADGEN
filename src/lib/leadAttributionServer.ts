@@ -1,6 +1,6 @@
 // Context analytics, part C (server): match site leads with Ga4LeadEvent → LeadAttribution.
 // Runs after every GA4 lead-event sync. Reads Lead (technical customFields keys only), never writes it.
-import { db } from "@/lib/db";
+import { db, ensureSchema } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { SITE_LEAD_SOURCES } from "@/lib/site";
 import {
@@ -18,15 +18,16 @@ export type AttributionRunResult = {
   pending?: number;
 };
 
-type LeadRow = { id: string; createdAt: Date; source: string | null } & Record<(typeof TECH_KEYS)[number], string | null>;
+type LeadRow = { id: string; createdAt: Date; submittedAt: Date | null; source: string | null } & Record<(typeof TECH_KEYS)[number], string | null>;
 
 export async function runLeadAttribution(tz: string, now = new Date(), opts: { budget?: Budget } = {}): Promise<AttributionRunResult> {
   await ensureContextSchema();
+  await ensureSchema(); // Lead."submittedAt"
   const sources = SITE_LEAD_SOURCES.map((s) => s.toLowerCase());
   // site leads without a row, or below level 3 and recent (lead_date may differ from createdAt by a little — 1 day margin)
   const since = new Date(now.getTime() - (RECHECK_DAYS + 1) * DAY);
   const rows = await db.$queryRaw<LeadRow[]>`
-    SELECT l."id", l."createdAt", l."source",
+    SELECT l."id", l."createdAt", l."submittedAt", l."source",
       l."customFields"->>'site_lead_id' AS "site_lead_id", l."customFields"->>'lead_date' AS "lead_date",
       l."customFields"->>'lead_time' AS "lead_time", l."customFields"->>'gclid' AS "gclid",
       l."customFields"->>'gbraid' AS "gbraid", l."customFields"->>'wbraid' AS "wbraid",
@@ -36,7 +37,7 @@ export async function runLeadAttribution(tz: string, now = new Date(), opts: { b
     WHERE (lower(trim(coalesce(l."source", ''))) = ANY(${sources}) OR coalesce(l."customFields"->>'site_lead_id', '') <> '')
       AND (a."leadId" IS NULL OR (a."level" < 3 AND l."createdAt" >= ${since}))`;
   const leadsAll: AttrLead[] = rows.map((r) => ({
-    id: r.id, createdAt: r.createdAt, source: r.source,
+    id: r.id, createdAt: r.createdAt, submittedAt: r.submittedAt, source: r.source,
     tech: Object.fromEntries(TECH_KEYS.map((k) => [k, r[k]])),
   })).filter(isSiteLead);
 

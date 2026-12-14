@@ -58,6 +58,8 @@ export interface ExportLead {
   closeReason: string | null;
   closedAt: Date | null;
   createdAt: Date;
+  /** «Час заявки» — the moment of the request; the «lead» event uses it when set */
+  submittedAt?: Date | null;
   updatedAt: Date;
   source: string | null;
   sourceDetail: string | null;
@@ -75,14 +77,14 @@ export const isNotTarget = (l: { status: string; closeReason: string | null }) =
 
 /**
  * Events a lead of the «Продажі» funnel has had so far (each at most once):
- *  lead            — created (createdAt);
+ *  lead            — the request («Час заявки» submittedAt, else createdAt);
  *  qualified       — first reached a working stage after «Новий лід» (Кваліфікація … Передоплата, or Виграш; НДЗ doesn't count),
  *                    i.e. became «цільовий» as on the dashboard; not for leads that are now lost as «не ЦА»;
  *  sale            — won (closedAt), only with an amount;
  *  lost_not_target — lost with the reason «не ЦА» (closedAt).
  */
 export function leadEvents(crm: CrmSettings, l: ExportLead): LeadEvent[] {
-  const out: LeadEvent[] = [{ leadId: l.id, event: "lead", time: l.createdAt }];
+  const out: LeadEvent[] = [{ leadId: l.id, event: "lead", time: l.submittedAt ?? l.createdAt }];
   const at = (d: Date) => (d < l.createdAt ? l.createdAt : d); // never before the lead itself
   const m = milestones(crm, l);
   const notTarget = m.kind === "loss" && isNotTarget(l);

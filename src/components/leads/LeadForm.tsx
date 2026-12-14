@@ -1,5 +1,6 @@
 "use client";
 
+import { toKyivInput } from "@/lib/submittedAt";
 import { useState } from "react";
 import {
   Briefcase, Building2, ChevronDown, FileText, LayoutGrid, Plus, Search, ShoppingCart, Sparkles, Store, Target, type LucideIcon,
@@ -50,6 +51,8 @@ export interface LeadFormData {
   messenger: string;
   heardFrom?: string;
   createdAt: string;
+  /** «Час заявки», Kyiv «YYYY-MM-DDTHH:mm» — only when creating (editing changes it in the card; undefined is not sent) */
+  submittedAt?: string;
 }
 
 const SHOP_SERVICES = ["ШБ Інтернет магазин", "Індив Інтернет магазин"];
@@ -109,6 +112,7 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
     messenger: initial?.messenger ?? "",
     heardFrom: initial?.heardFrom ?? "",
     createdAt: initial?.createdAt ?? new Date().toISOString().slice(0, 10),
+    submittedAt: edit ? undefined : (initial?.submittedAt ?? toKyivInput(new Date())),
   });
   // «Ще поля» open by itself when one of them is filled (editing)
   const [more, setMore] = useState(() => !!(initial?.instagram || initial?.email || initial?.comment || initial?.siteStructure || initial?.pushAt || initial?.projectDeadline || initial?.messenger || initial?.hasExtraLang || initial?.paymentSystem));
@@ -288,6 +292,11 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
               </div>
               <div><FieldLabel>Дата створення</FieldLabel><input value={data.createdAt} onChange={set("createdAt")} type="date" className={fieldCls} style={{ colorScheme: "dark" }} /></div>
             </div>
+            {!edit && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div><FieldLabel>Час заявки</FieldLabel><input value={data.submittedAt ?? ""} onChange={(e) => put({ submittedAt: e.target.value })} type="datetime-local" className={fieldCls} style={{ colorScheme: "dark" }} /></div>
+              </div>
+            )}
             <div><FieldLabel>Коментар</FieldLabel><textarea value={data.comment} onChange={set("comment")} rows={2} className={`${fieldCls} resize-none`} placeholder="Нотатки…" /></div>
             <div><FieldLabel>Структура сайту</FieldLabel><textarea value={data.siteStructure} onChange={set("siteStructure")} rows={3} className={`${fieldCls} resize-y`} placeholder="Сторінки, розділи…" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

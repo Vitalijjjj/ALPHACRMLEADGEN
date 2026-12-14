@@ -54,6 +54,12 @@ export async function lastLeadNumber(): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
+/** Lead."submittedAt" (the moment of the first request, UTC) — lazy and idempotent */
+export const SUBMITTED_AT_SQL = [
+  `ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "submittedAt" TIMESTAMPTZ(3)`,
+  `CREATE INDEX IF NOT EXISTS "Lead_submittedAt_idx" ON "Lead" ("submittedAt")`,
+];
+
 // Deploys no longer run `prisma db push`, so columns added to the Prisma model
 // are provisioned lazily here (once per server instance) before Lead queries.
 let ensured: Promise<void> | null = null;
@@ -77,6 +83,8 @@ export function ensureSchema(): Promise<void> {
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "heardFrom" TEXT`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "budget" TEXT`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "siteWhen" TEXT`);
+      // «Час заявки» — kept OUT of the Prisma model (raw SQL only, see submittedAtServer.ts): no DEFAULT, old rows stay NULL
+      for (const q of SUBMITTED_AT_SQL) await db.$executeRawUnsafe(q);
       await db.$executeRawUnsafe(`ALTER TABLE "Activity" ADD COLUMN IF NOT EXISTS "pinned" BOOLEAN`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "caseUrl" TEXT`);
       await db.$executeRawUnsafe(`ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "partnerId" TEXT`);

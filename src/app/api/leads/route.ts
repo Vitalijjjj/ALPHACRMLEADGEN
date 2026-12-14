@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { submittedAtFor, writeSubmittedAt } from "@/lib/submittedAtServer";
+import { fromKyivInput } from "@/lib/submittedAt";
 import { db, ensureSchema } from "@/lib/db";
 import { statusMatchValues, POTENTIAL_STATUSES } from "@/lib/leadOptions";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
@@ -72,7 +74,8 @@ export async function GET(req: NextRequest) {
       orderBy: { updatedAt: "desc" },
     });
 
-    return NextResponse.json(leads);
+    const sub = await submittedAtFor(leads.map((l) => l.id));
+    return NextResponse.json(leads.map((l) => ({ ...l, submittedAt: sub[l.id] ?? null })));
   } catch (e) {
     console.error("GET /api/leads:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });
@@ -87,7 +90,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const {
     name, instagram, telegram, phone, email, comment, source, sourceDetail, geo, niche, amount, tags, status,
-    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, heardFrom, budget, siteWhen, createdAt,
+    siteStructure, hasExtraLang, languages, service, paymentSystem, usedServices, projectDeadline, pushAt, pushComment, pushStage, messenger, heardFrom, budget, siteWhen, createdAt, submittedAt,
     funnelId, closeReason, currency, projectName, payer, partnerId,
   } = body;
 
@@ -139,6 +142,10 @@ export async function POST(req: NextRequest) {
       customFields: (() => { const w = kyivDateTime(createdAt ? new Date(createdAt) : new Date()); return { [LEAD_DATE]: w.date, [LEAD_TIME]: w.time }; })(),
     },
   });
+
+  // «Час заявки»: from the form (Kyiv «YYYY-MM-DDTHH:mm» or ISO), else now
+  const subAt = typeof submittedAt === "string" && submittedAt ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(submittedAt) ? fromKyivInput(submittedAt) : new Date(submittedAt)) : null;
+  await writeSubmittedAt(lead.id, subAt && !Number.isNaN(subAt.getTime()) ? subAt : new Date());
 
   const settings = await getCrmSettings();
   // created on a later stage → history passes every stage from the first one (НДЗ skipped)

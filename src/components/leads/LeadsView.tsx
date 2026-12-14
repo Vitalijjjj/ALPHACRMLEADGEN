@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtSubmitted } from "@/lib/submittedAt";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
@@ -74,6 +75,8 @@ interface Lead {
   closeReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** «Час заявки» (UTC; shown in Kyiv time) — null for leads made before the field, until the backfill */
+  submittedAt?: string | null;
   _count: { tasks: number; deals: number };
 }
 
@@ -553,6 +556,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     ? <span data-private="amount" className="text-xs font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{formatMoney(lead.amount, lead.currency)}</span>
                     : <span className="text-xs text-[var(--text-dim)]">—</span>}
                 </td>
+                <td className="px-3 py-2 text-xs tabular-nums text-[var(--text-muted)] whitespace-nowrap" title="Час заявки (Київ)">
+                  {fmtSubmitted(lead.submittedAt)}
+                </td>
                 <td className="px-3 py-2 text-xs text-[var(--text-muted)] whitespace-nowrap" title={new Date(lead.updatedAt).toLocaleString("uk-UA")}>
                   {timeAgo(lead.updatedAt)}
                 </td>
@@ -710,7 +716,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Лід", "Контакти", "Стадія", "Джерело", "Сума", "Оновлено"].map((h) => (
+              {["Лід", "Контакти", "Стадія", "Джерело", "Сума", "Час заявки", "Оновлено"].map((h) => (
                 <th key={h} className="text-left px-3 py-2.5 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap">{h}</th>
               ))}
               <th className="px-3 py-2.5" />
@@ -718,9 +724,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
             ) : sortedLeads.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
             ) : pageGroups.flatMap((g) => {
               const grouped = g.rest.length > 0;
               return [

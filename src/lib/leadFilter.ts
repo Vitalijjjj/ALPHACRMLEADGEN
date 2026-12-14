@@ -71,6 +71,7 @@ export const FILTER_FIELDS: FilterFieldDef[] = [
   { key: "campaign", label: "Кампанія", section: "marketing", type: "text" },
   { key: "heardFrom", label: "Де побачили", section: "marketing", type: "multi", options: HEARD_FROM },
   // Дати
+  { key: "submitted", label: "Час заявки", section: "dates", type: "date" },
   { key: "created", label: "Дата створення", section: "dates", type: "date" },
   { key: "updated", label: "Дата оновлення", section: "dates", type: "date" },
   { key: "closed", label: "Дата закриття", section: "dates", type: "date" },
