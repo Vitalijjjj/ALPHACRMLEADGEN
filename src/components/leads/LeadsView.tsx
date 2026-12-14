@@ -1,5 +1,6 @@
 "use client";
 
+import { CertaintyChip, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
@@ -74,6 +75,8 @@ interface Lead {
   closeReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** «Звідки лід» (channel + certainty; the card shows the rest) */
+  channel?: { channel: string; campaignType: string; certainty: string; manual?: boolean } | null;
   _count: { tasks: number; deals: number };
 }
 
@@ -440,6 +443,11 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
               <div className="min-w-0">
                 <p data-private="name" className="font-medium text-[var(--text)] truncate">{leadDisplayName(lead)}</p>
                 {lead.niche && <p data-private="niche" className="text-xs text-[var(--text-muted)] truncate">{lead.niche}</p>}
+                {lead.channel && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] min-w-0 mt-0.5">
+                    <span className="truncate">{channelTitle(lead.channel)}</span><CertaintyChip certainty={lead.channel.certainty} />
+                  </p>
+                )}
                 {o.badge}{o.chip}
               </div>
               <div className="shrink-0 flex items-center gap-1.5">
@@ -540,6 +548,16 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     onChange={(st) => moveStage(lead, st)}
                     onFinish={() => setClosingLead({ lead })}
                   />
+                </td>
+
+                {/* Канал (звідки лід) + певність */}
+                <td className="px-3 py-2">
+                  {lead.channel ? (
+                    <div className="flex flex-col items-start gap-0.5">
+                      <span className="text-xs text-[var(--text)] whitespace-nowrap">{channelTitle(lead.channel)}</span>
+                      <CertaintyChip certainty={lead.channel.certainty} />
+                    </div>
+                  ) : <span className="text-xs text-[var(--text-dim)]">—</span>}
                 </td>
 
                 {/* Джерело + кампанія (локацію не показуємо) */}
@@ -710,7 +728,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Лід", "Контакти", "Стадія", "Джерело", "Сума", "Оновлено"].map((h) => (
+              {["Лід", "Контакти", "Стадія", "Канал", "Джерело", "Сума", "Оновлено"].map((h) => (
                 <th key={h} className="text-left px-3 py-2.5 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap">{h}</th>
               ))}
               <th className="px-3 py-2.5" />
@@ -718,9 +736,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
             ) : sortedLeads.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
             ) : pageGroups.flatMap((g) => {
               const grouped = g.rest.length > 0;
               return [

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { channelsFor } from "@/lib/leadChannelServer";
 import { db, ensureSchema } from "@/lib/db";
 import { statusMatchValues, POTENTIAL_STATUSES } from "@/lib/leadOptions";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
@@ -72,7 +73,9 @@ export async function GET(req: NextRequest) {
       orderBy: { updatedAt: "desc" },
     });
 
-    return NextResponse.json(leads);
+    // «Канал» column: channel + certainty only (the card has the rest); never breaks the list
+    const ch = await channelsFor(leads).catch(() => ({} as Awaited<ReturnType<typeof channelsFor>>));
+    return NextResponse.json(leads.map((l) => { const c = ch[l.id]; return { ...l, channel: c ? { channel: c.channel, campaignType: c.campaignType, certainty: c.certainty, manual: c.manual } : null }; }));
   } catch (e) {
     console.error("GET /api/leads:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });

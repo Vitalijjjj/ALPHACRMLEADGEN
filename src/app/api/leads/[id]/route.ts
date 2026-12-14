@@ -8,6 +8,7 @@ import { logStatusChange } from "@/lib/stageFlowServer";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { syncMeetingTasks, syncStageTasks } from "@/lib/taskAutomationServer";
 import { getFunnel } from "@/lib/crmSettings";
+import { channelsFor } from "@/lib/leadChannelServer";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAccess();
@@ -32,16 +33,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     // Linked leads: where it came from and where it was passed to (business processes)
     const linkSelect = { id: true, number: true, name: true, projectName: true, amount: true, currency: true, phone: true, funnelId: true, status: true, closeReason: true, createdAt: true } as const;
-    const [sourceLead, transfers, linked, samePhone] = await Promise.all([
+    const [sourceLead, transfers, linked, samePhone, channel] = await Promise.all([
       lead.sourceLeadId ? db.lead.findUnique({ where: { id: lead.sourceLeadId }, select: linkSelect }) : null,
       db.lead.findMany({ where: { sourceLeadId: lead.id }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // linked by hand (either side may hold the link)
       db.lead.findMany({ where: { OR: [{ id: { in: lead.links } }, { links: { has: lead.id } }], NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // same phone in other deals → suggest linking
       lead.phone ? db.lead.findMany({ where: { phone: lead.phone, NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" }, take: 20 }) : [],
+      channelsFor([lead]).then((c) => c[lead.id] ?? null).catch(() => null), // «Звідки» — never breaks the card
     ]);
     const known = new Set([lead.sourceLeadId, ...transfers.map((t) => t.id), ...linked.map((l) => l.id)]);
-    return NextResponse.json({ ...lead, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
+    return NextResponse.json({ ...lead, channel, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
   } catch (e) {
     console.error("GET /api/leads/[id]:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });
