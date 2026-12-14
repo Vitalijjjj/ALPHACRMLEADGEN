@@ -1,6 +1,6 @@
 // Context analytics A · B · C on a LOCAL throwaway database (no Google API calls).
-// Opt-in: TEST_DB=1 npm test. Refuses non-local hosts. Part C refuses a database that already has site leads or
-// attribution rows (runLeadAttribution looks at every site lead) — use a throwaway Postgres. Deletes what it creates.
+// Opt-in: TEST_DB=1 npm test. Refuses non-local hosts — use a throwaway Postgres. Deletes what it creates.
+// Part C: runLeadAttribution looks at every site lead in the database; the assertions count only the leads this test made (by id).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "fs";
@@ -73,11 +73,9 @@ test("B: «Google → CRM» fixture → GAdsDaily, days replaced, rerun identica
 test("C: runLeadAttribution — levels 3/2/1/0, no downgrade, Lead untouched, cascade", { skip }, async () => {
   const { db } = await import("@/lib/db");
   const { runLeadAttribution } = await import("@/lib/leadAttributionServer");
-  const { SITE_LEAD_SOURCES } = await import("@/lib/site");
-  const pre = await db.lead.count({ where: { source: { in: SITE_LEAD_SOURCES, mode: "insensitive" } } });
-  assert.equal(pre + (await db.leadAttribution.count()), 0, "needs a throwaway DB without site leads / attribution rows");
 
   const NOW = new Date("2026-12-11T12:00:00Z");
+  const NOW2 = new Date(NOW.getTime() + 60_000); // the second run — its checkedAt tells which of OUR leads it rechecked
   const ids: string[] = [];
   const keys: string[] = [];
   const mk = async (name: string, createdAt: string, source: string, cf: Record<string, string> = {}) => {
@@ -106,8 +104,11 @@ test("C: runLeadAttribution — levels 3/2/1/0, no downgrade, Lead untouched, ca
     await ev("tc-0a", "202612101259"); await ev("tc-0b", "202612101301");
     const before = await db.lead.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
 
+    // only our leads count: other site leads in the database may be checked by the same run
+    const checkedOurs = (at: Date) => db.leadAttribution.count({ where: { leadId: { in: ids }, checkedAt: at } });
     const r1 = await runLeadAttribution(K, NOW);
-    assert.equal(r1.checked, 5);
+    assert.ok(r1.checked >= 5);
+    assert.equal(await checkedOurs(NOW), 5);
     const level = async () => Object.fromEntries((await db.leadAttribution.findMany({ where: { leadId: { in: ids } } })).map((a) => [a.leadId, [a.level, a.method, a.ga4Key]]));
     assert.deepEqual(await level(), {
       [l3]: [3, "site_lead_id", "tc-3"], [l2]: [2, "gclid", null], [l1]: [1, "time", "tc-1"], [l0]: [0, "ambiguous", null], [old]: [0, "none", null],
@@ -116,8 +117,8 @@ test("C: runLeadAttribution — levels 3/2/1/0, no downgrade, Lead untouched, ca
 
     // a second event in l1's window → fresh result is ambiguous, the stored level 1 stays; l3 and «old» are not rechecked
     await ev("tc-1b", "202612101159");
-    const r2 = await runLeadAttribution(K, NOW);
-    assert.equal(r2.checked, 3); // l2, l1, l0 (younger than 5 days, below level 3)
+    await runLeadAttribution(K, NOW2);
+    assert.equal(await checkedOurs(NOW2), 3); // l2, l1, l0 (younger than 5 days, below level 3)
     assert.deepEqual((await level())[l1], [1, "time", "tc-1"]);
 
     // Lead rows are byte-for-byte the same
