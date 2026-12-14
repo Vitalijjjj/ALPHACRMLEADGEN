@@ -1,0 +1,210 @@
+[
+  {
+    "name": "first request",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Таргет · Кампанія-1\nТест А\n0633496104"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Таргет",
+      "sourceDetail": "Кампанія-1",
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "intake",
+        "lead_date",
+        "lead_time",
+        "utm_campaign"
+      ]
+    }
+  },
+  {
+    "name": "same phone, other format (within 30 days)",
+    "ok": true,
+    "newLeads": 0,
+    "newNotes": 1,
+    "sent": [],
+    "created": false,
+    "reason": "phone",
+    "lead": {
+      "source": "Таргет",
+      "sourceDetail": "Кампанія-1",
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "intake",
+        "lead_date",
+        "lead_time",
+        "utm_campaign"
+      ]
+    }
+  },
+  {
+    "name": "e-mail only",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Контекст\nТест Б\nb@mail.com"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Контекст",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": false,
+      "email": true,
+      "cfKeys": [
+        "gclid",
+        "intake",
+        "lead_date",
+        "lead_time"
+      ]
+    }
+  },
+  {
+    "name": "same e-mail again (the old logic has no e-mail match)",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Контекст\nТест Б\nb@mail.com"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Контекст",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": false,
+      "email": true,
+      "cfKeys": [
+        "intake",
+        "lead_date",
+        "lead_time"
+      ]
+    }
+  },
+  {
+    "name": "same phone, first lead 40 days old (the old limit is 30)",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Таргет\nТест А\n0633496104"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Таргет",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "intake",
+        "lead_date",
+        "lead_time"
+      ]
+    }
+  },
+  {
+    "name": "site request",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Контекст\nТест В\n0501112233"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Контекст",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "gclid",
+        "intake",
+        "lead_date",
+        "lead_time",
+        "site_lead_id"
+      ]
+    }
+  },
+  {
+    "name": "same site request again",
+    "ok": true,
+    "newLeads": 0,
+    "newNotes": 0,
+    "sent": [],
+    "created": false,
+    "reason": "site",
+    "lead": {
+      "source": "Контекст",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "gclid",
+        "intake",
+        "lead_date",
+        "lead_time",
+        "site_lead_id"
+      ]
+    }
+  },
+  {
+    "name": "Facebook request for a lead typed in by hand",
+    "ok": true,
+    "newLeads": 0,
+    "newNotes": 0,
+    "sent": [],
+    "created": false,
+    "reason": "meta",
+    "lead": {
+      "source": "Таргет",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": true,
+      "email": false,
+      "cfKeys": [
+        "meta_lead_id"
+      ]
+    }
+  },
+  {
+    "name": "name only",
+    "ok": true,
+    "newLeads": 1,
+    "newNotes": 0,
+    "sent": [
+      "<b>Новий лід #N</b> · Таргет\nЛише ім'я"
+    ],
+    "created": true,
+    "lead": {
+      "source": "Таргет",
+      "sourceDetail": null,
+      "status": "NEW_LEAD",
+      "phone": false,
+      "email": false,
+      "cfKeys": [
+        "intake",
+        "lead_date",
+        "lead_time"
+      ]
+    }
+  },
+  {
+    "name": "nothing at all",
+    "ok": false,
+    "newLeads": 0,
+    "newNotes": 0,
+    "sent": [],
+    "error": "Немає ні телефону, ні email, ні імені"
+  }
+]

@@ -64,12 +64,14 @@ export function decideDuplicate(keys: ContactKeys, leads: DupLead[], ctx: { funn
 // ── texts ──
 
 const answersText = (a: [string, string][]) => a.map(([k, v]) => `${k}: ${v}`).join("\n");
+type InquiryParts = { name?: string; budget?: string; siteWhen?: string; answers: [string, string][] };
+/** what the person wrote in one inquiry (kept in LeadInquiry.text and under the header of the history entry) */
+export function inquiryText(o: InquiryParts): string {
+  return [o.name && `Ім'я: ${o.name}`, o.budget && `Бюджет: ${o.budget}`, o.siteWhen && `Коли потрібен сайт: ${o.siteWhen}`, answersText(o.answers)].filter(Boolean).join("\n");
+}
 /** The history entry of a repeat inquiry — the same text the CRM has always written for «Повторна заявка» */
-export function inquiryNote(o: { date: string; time: string; source: string; detail?: string; name?: string; budget?: string; siteWhen?: string; answers: [string, string][] }): string {
-  return [
-    `Повторна заявка ${o.date.split("-").reverse().join(".")} ${o.time} (${o.source}${o.detail ? ` · ${o.detail}` : ""})`,
-    o.name && `Ім'я: ${o.name}`, o.budget && `Бюджет: ${o.budget}`, o.siteWhen && `Коли потрібен сайт: ${o.siteWhen}`, answersText(o.answers),
-  ].filter(Boolean).join("\n");
+export function inquiryNote(o: InquiryParts & { date: string; time: string; source: string; detail?: string }): string {
+  return [`Повторна заявка ${o.date.split("-").reverse().join(".")} ${o.time} (${o.source}${o.detail ? ` · ${o.detail}` : ""})`, inquiryText(o)].filter(Boolean).join("\n");
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
