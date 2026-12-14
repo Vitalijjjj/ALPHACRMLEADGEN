@@ -724,6 +724,8 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           onQuickAdd={(st) => { setCreateStatus(st); setShowCreate(true); }}
           canAdd={canCreate}
           canDelete={canDelete}
+          canEditSteps={!accessLoaded || can(access, funnel.id, "edit")}
+          onStepsChanged={fetchLeads}
         />
       )}
 

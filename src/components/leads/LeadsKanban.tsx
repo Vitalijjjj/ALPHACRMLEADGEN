@@ -11,6 +11,7 @@ import { useFx } from "@/lib/useFx";
 import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/ui/MessengerIcon";
 import { leadDisplayName, hasRealName } from "@/lib/leadOptions";
 import { resolveStage, type CrmSettings, type Funnel, type Stage } from "@/lib/crmSettings";
+import { LeadStepDots } from "@/components/leads/StepDots";
 
 // Bitrix-style kanban for the «Ліди» page: one column per stage of the funnel (+ Виграш / Програш),
 // colored arrow headers with count and sum, quick «+», drag & drop between stages.
@@ -53,10 +54,13 @@ function shortDate(iso: string) {
 }
 
 function Card<T extends KanbanLead>({
-  lead, stage, onOpen, onCalendar, onDelete,
+  lead, stage, funnel, onOpen, onCalendar, onDelete, canEditSteps, onStepsChanged,
 }: {
   lead: T;
   stage: Stage;
+  funnel: Funnel;
+  canEditSteps: boolean;
+  onStepsChanged?: () => void;
   onOpen: () => void;
   onCalendar: () => void;
   onDelete?: () => void;
@@ -100,6 +104,10 @@ function Card<T extends KanbanLead>({
         <div className="mt-2.5 pt-1.5 border-t border-white/[0.05] flex items-center gap-2 text-[10px]">
           <span className="text-[var(--text-dim)] truncate" title={`Створено ${new Date(lead.createdAt).toLocaleString("uk-UA")}`}>
             {new Date(lead.createdAt).toLocaleDateString("uk-UA", { day: "numeric", month: "short" })}
+          </span>
+          {/* «Кроки» of the column's stage — the same dots as in the list; a click ticks / unticks (never opens the card) */}
+          <span onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} className="shrink-0 -my-1">
+            <LeadStepDots lead={lead} resolved={{ funnel, stage, reason: null }} canEdit={canEditSteps} onChanged={onStepsChanged} />
           </span>
           {(() => {
             const n = touchesOf(lead).length;
@@ -165,7 +173,11 @@ export default function LeadsKanban<T extends KanbanLead>({
   onQuickAdd,
   canAdd = true,
   canDelete = true,
+  canEditSteps = false,
+  onStepsChanged,
 }: {
+  canEditSteps?: boolean;
+  onStepsChanged?: () => void;
   leads: T[];
   settings: CrmSettings;
   funnel: Funnel;
@@ -305,6 +317,9 @@ export default function LeadsKanban<T extends KanbanLead>({
                               <Card
                                 lead={lead}
                                 stage={stage}
+                                funnel={funnel}
+                                canEditSteps={canEditSteps}
+                                onStepsChanged={onStepsChanged}
                                 onOpen={() => onOpen(lead.id)}
                                 onCalendar={() => onCalendar(lead)}
                                 onDelete={canDelete ? () => onDelete(lead) : undefined}
