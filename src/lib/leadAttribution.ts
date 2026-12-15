@@ -15,7 +15,7 @@ export const GA4_COPY = ["sourceMedium", "campaign", "adsCampaignType", "landing
 export type Ga4Copy = Record<(typeof GA4_COPY)[number], string>;
 
 /** a lead as the matcher needs it: no name / phone / email, only the technical keys of customFields */
-export type AttrLead = { id: string; createdAt: Date; source: string | null; tech: Record<string, string | null | undefined> };
+export type AttrLead = { id: string; createdAt: Date; source: string | null; tech: Record<string, string | null | undefined>; submittedAt?: Date | null };
 export type AttrEvent = { key: string; dhm: string; siteLeadId: string; count: number } & Ga4Copy;
 export type Attribution = {
   leadId: string; level: Level; method: string; ga4Key: string | null; deltaSec: number | null;
@@ -31,8 +31,9 @@ export const siteLeadIdOf = (l: AttrLead) => t(l, "site_lead_id");
 /** only site leads are matched: source «Контекст» / «Сайт» / «Органіка» / «Прямий» (any case) or a site_lead_id */
 export const isSiteLead = (l: AttrLead) => SITE.has((l.source ?? "").trim().toLowerCase()) || !!siteLeadIdOf(l);
 
-/** lead_date + lead_time (Kyiv, DST-aware) when present and valid, else createdAt (UTC) */
+/** «Час заявки» (submittedAt) when set; else lead_date + lead_time (Kyiv, DST-aware) when present and valid; else createdAt (UTC) */
 export function leadMoment(l: AttrLead): Date {
+  if (l.submittedAt && !Number.isNaN(new Date(l.submittedAt).getTime())) return new Date(l.submittedAt);
   const d = t(l, "lead_date"), tm = t(l, "lead_time");
   return (d && tm && parseZoned(d, tm, KYIV_TZ)) || l.createdAt;
 }

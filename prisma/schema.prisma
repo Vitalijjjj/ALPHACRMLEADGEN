@@ -44,6 +44,9 @@ model Lead {
   heardFrom        String? // «Де побачили» (сказав клієнт)
   budget           String? // «Бюджет» — з форми («350€», «600€+») або вручну
   siteWhen         String? // «Коли потрібен сайт» — «Зараз» / «За місяць» / «Цікавлюсь»
+  // «Час заявки» — the moment of the first request (UTC). @ignore: the Prisma client never reads it (raw SQL only, see
+  // submittedAtServer.ts), so a deploy before the column exists cannot break Lead queries; kept here so `db push` won't drop it.
+  submittedAt      DateTime? @db.Timestamptz(3) @ignore
   calendarAt       DateTime?
   calendarStatus   String?
   funnelId         String?    // воронка (null = перша воронка з налаштувань)
@@ -68,6 +71,7 @@ model Lead {
   transactions  Transaction[]
   projects      Project[]
   attribution   LeadAttribution? // лише зв'язок Prisma, колонки в Lead немає
+  @@index([submittedAt])
 }
 
 

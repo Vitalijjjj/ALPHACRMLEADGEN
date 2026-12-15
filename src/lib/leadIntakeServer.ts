@@ -1,5 +1,6 @@
 // Automatic lead intake: a form submission (Facebook Lead Ads via Make / Zapier / script, a site form…) → a CRM lead.
 // Used by the webhook /api/leads/intake and by the «FB ліди → CRM» sheet import (leads nobody entered by hand).
+import { setSubmittedAt } from "@/lib/submittedAtServer";
 import { db, ensureSchema } from "@/lib/db";
 import { funnelWhere, getCrmSettings } from "@/lib/crmSettingsServer";
 import { activeStages, getFunnel, resolveStage, type CrmSettings, type Funnel } from "@/lib/crmSettings";
@@ -309,6 +310,7 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       createdAt: at,
     },
   });
+  await setSubmittedAt(lead.id, at, client); // «Час заявки»: the same moment as lead_date + lead_time (repeat requests never move it)
   await logCreation(client, settings, lead);
   // the budget text always goes to the history; «Сума» was filled from it only when it is one number with a currency
   if (x.budget?.trim()) {

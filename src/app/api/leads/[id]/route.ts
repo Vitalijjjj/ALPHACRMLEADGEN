@@ -10,6 +10,8 @@ import { syncMeetingTasks, syncStageTasks } from "@/lib/taskAutomationServer";
 import { getFunnel } from "@/lib/crmSettings";
 import { recordAction } from "@/lib/leadActionsServer";
 import { amountChangeNote } from "@/lib/budgetAmount";
+import { submittedAtFor, writeSubmittedAt } from "@/lib/submittedAtServer";
+import { fromKyivInput } from "@/lib/submittedAt";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAccess();
@@ -34,16 +36,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     // Linked leads: where it came from and where it was passed to (business processes)
     const linkSelect = { id: true, number: true, name: true, projectName: true, amount: true, currency: true, phone: true, funnelId: true, status: true, closeReason: true, createdAt: true } as const;
-    const [sourceLead, transfers, linked, samePhone] = await Promise.all([
+    const [sourceLead, transfers, linked, samePhone, sub] = await Promise.all([
       lead.sourceLeadId ? db.lead.findUnique({ where: { id: lead.sourceLeadId }, select: linkSelect }) : null,
       db.lead.findMany({ where: { sourceLeadId: lead.id }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // linked by hand (either side may hold the link)
       db.lead.findMany({ where: { OR: [{ id: { in: lead.links } }, { links: { has: lead.id } }], NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // same phone in other deals → suggest linking
       lead.phone ? db.lead.findMany({ where: { phone: lead.phone, NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" }, take: 20 }) : [],
+      submittedAtFor([lead.id]),
     ]);
     const known = new Set([lead.sourceLeadId, ...transfers.map((t) => t.id), ...linked.map((l) => l.id)]);
-    return NextResponse.json({ ...lead, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
+    return NextResponse.json({ ...lead, submittedAt: sub[lead.id] ?? null, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
   } catch (e) {
     console.error("GET /api/leads/[id]:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });
@@ -168,6 +171,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // the live site added to the project later → the deals handed over from it (Підписка / Апсейл) get it too
     if (body.caseUrl !== undefined && lead.caseUrl && lead.caseUrl !== existing.caseUrl) {
       await db.lead.updateMany({ where: { sourceLeadId: id, OR: [{ caseUrl: null }, { caseUrl: existing.caseUrl ?? "" }] }, data: { caseUrl: lead.caseUrl } });
+    }
+
+    // «Час заявки» set by hand in the card: Kyiv «YYYY-MM-DDTHH:mm» (or ISO); "" / null clears it
+    if (body.submittedAt !== undefined) {
+      const v = body.submittedAt;
+      const at = typeof v === "string" && v ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? fromKyivInput(v) : new Date(v)) : null;
+      if (at && Number.isNaN(at.getTime())) return NextResponse.json({ error: "Невірний час заявки" }, { status: 400 });
+      await writeSubmittedAt(id, at);
     }
 
     return NextResponse.json(lead);

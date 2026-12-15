@@ -1,5 +1,6 @@
 // «CRM → Facebook»: appends new lead events to the sheet of ADS_SHEET_ID (daily cron / «Вивантажити зараз»).
 // Every lead × event is written once: it is claimed in "AdsExport" first, then appended; if the append fails the claim is undone.
+import { submittedAtFor } from "@/lib/submittedAtServer";
 import { db } from "@/lib/db";
 import { ensureAdsSchema } from "@/lib/adsSchema";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
@@ -48,7 +49,8 @@ export async function exportCandidates(since: Date): Promise<ExportLead[]> {
       activities: { where: { OR: [{ content: { startsWith: "Статус змінено" } }, { content: { startsWith: "Лід створено" } }] }, select: { content: true, createdAt: true } },
     },
   });
-  return rows; // replayStages ignores log lines that aren't stage changes
+  const sub = await submittedAtFor(rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, submittedAt: sub[r.id] ?? null })); // replayStages ignores log lines that aren't stage changes
 }
 
 function tally(es: LeadEvent[]): Partial<Record<ExportEvent, number>> {

@@ -91,6 +91,8 @@ export async function runTransfer(settings: CrmSettings, process: TransferProces
 
   const created = await db.$transaction(async (tx) => {
     const copy = await tx.lead.create({ data });
+    // «Час заявки» of the same person's first request travels with the copy (raw: the column is outside the Prisma model)
+    await tx.$executeRaw`UPDATE "Lead" SET "submittedAt" = (SELECT "submittedAt" FROM "Lead" WHERE "id" = ${lead.id}) WHERE "id" = ${copy.id}`;
     await logCreation(tx, settings, copy);
     await tx.activity.create({
       data: {

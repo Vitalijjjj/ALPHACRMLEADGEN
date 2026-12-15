@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
@@ -105,6 +106,7 @@ interface LeadDetail {
   sourceLeadId: string | null;
   sourceLeadNumber: number | null;
   partnerId?: string | null;
+  submittedAt?: string | null;
   sourceLead: LinkedLead | null;
   transfers: LinkedLead[];
   linked: LinkedLead[];     // linked by hand
@@ -1284,6 +1286,7 @@ export default function LeadDrawer({
                   </div>
                 )}
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-dim)]">
+<SubmittedAtChip value={lead.submittedAt ?? null} onSave={(v) => patch({ submittedAt: v })} />
                   <span title={fmtDateTime(lead.createdAt)}>Створено {timeAgo(lead.createdAt)}</span>
                   <span title={fmtDateTime(lead.updatedAt)}>Оновлено {timeAgo(lead.updatedAt)}</span>
                   {lead.amount ? <span data-private="amount" className="font-semibold text-[var(--accent)]">{formatMoney(lead.amount, lead.currency)}</span> : null}
@@ -1949,5 +1952,26 @@ export default function LeadDrawer({
         onCreate={(d) => (editTask ? saveTask(editTask, d) : Promise.resolve())}
         subtitle={lead ? `${funnel.payments ? projectTitle(lead) : leadDisplayName(lead)} · #${lead.number}` : undefined} />
     </>
+  );
+}
+
+/** «Заявка 14.12.2026, 21:05» (Kyiv) — the moment of the first request; click to fix it by hand */
+function SubmittedAtChip({ value, onSave }: { value: string | null; onSave: (v: string) => void }) {
+  const [edit, setEdit] = useState(false);
+  if (edit) {
+    return (
+      <input
+        type="datetime-local" autoFocus aria-label="Час заявки (Київ)"
+        defaultValue={value ? toKyivInput(new Date(value)) : ""}
+        onBlur={(e) => { setEdit(false); const v = e.currentTarget.value; if (v && (!value || v !== toKyivInput(new Date(value)))) onSave(v); }}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.stopPropagation(); setEdit(false); } }}
+        className="bg-transparent border border-[var(--border)] rounded px-1 text-[11px] text-[var(--text)]" style={{ colorScheme: "dark" }}
+      />
+    );
+  }
+  return (
+    <button onClick={() => setEdit(true)} title="Час заявки (Київ) — змінити" className="tabular-nums hover:text-[var(--text)] cursor-pointer">
+      Заявка {value ? fmtSubmitted(value) : "—"}
+    </button>
   );
 }

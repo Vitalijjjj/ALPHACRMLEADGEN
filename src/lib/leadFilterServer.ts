@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { idsSubmittedBetween } from "@/lib/submittedAtServer";
 import { statusMatchValues } from "@/lib/leadOptions";
 import type { FilterQuery } from "@/lib/leadFilter";
 
@@ -106,6 +107,11 @@ export async function buildFilterWhere(q: FilterQuery): Promise<Prisma.LeadWhere
   for (const [key, r] of Object.entries(q.dates ?? {})) {
     if (!r || (!r.gte && !r.lte)) continue;
     if (DATE_COLUMNS[key]) and.push({ [DATE_COLUMNS[key]]: toDates(r) });
+    // «Час заявки»: the column lives outside the Prisma model → matching ids from raw SQL
+    else if (key === "submitted") {
+      const d = toDates(r);
+      and.push({ id: { in: await idsSubmittedBetween(d.gte, d.lte) } });
+    }
     // Close date: leads closed before the field existed have no closedAt → use their last update.
     else if (key === "closed") and.push({
       OR: [
