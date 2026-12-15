@@ -30,12 +30,12 @@ export async function runIntakeScenario(db: AnyDb, intakeLead: Intake, parseInta
     return r;
   };
   try {
-    const first = await run("first request", { name: "Тест А", phone: "0633496104", source: "Таргет", utm_campaign: "Кампанія-1" });
-    await run("same phone, other format (within 30 days)", { name: "Тест А", phone: "+380 63 349 61 04", source: "Таргет", utm_campaign: "Кампанія-2", budget: "350€" });
-    await run("e-mail only", { name: "Тест Б", email: "B@Mail.com", source: "Контекст", gclid: "G0" });
-    await run("same e-mail again (the old logic has no e-mail match)", { name: "Тест Б", email: "b@mail.com", source: "Контекст" });
+    const first = await run("first request", { name: "Тест А", phone: "0990000001", source: "Таргет", utm_campaign: "Кампанія-1" });
+    await run("same phone, other format (within 30 days)", { name: "Тест А", phone: "+380 99 000 00 01", source: "Таргет", utm_campaign: "Кампанія-2", budget: "350€" });
+    await run("e-mail only", { name: "Тест Б", email: "Test4@Example.com", source: "Контекст", gclid: "G0" });
+    await run("same e-mail again (the old logic has no e-mail match)", { name: "Тест Б", email: "test4@example.com", source: "Контекст" });
     await db.lead.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - 40 * 86_400_000) } });
-    await run("same phone, first lead 40 days old (the old limit is 30)", { name: "Тест А", phone: "0633496104", source: "Таргет" });
+    await run("same phone, first lead 40 days old (the old limit is 30)", { name: "Тест А", phone: "0990000001", source: "Таргет" });
     await run("site request", { name: "Тест В", phone: "0501112233", source: "Контекст", site_lead_id: "S-1", gclid: "G1" });
     await run("same site request again", { name: "Тест В", phone: "0501112233", source: "Контекст", site_lead_id: "S-1", gclid: "G1" });
     const hand = await db.lead.create({ data: { name: "Вручну", phone: "0671112233", source: "Таргет", status: "NEW_LEAD", tags: [], usedServices: [], customFields: {} } });

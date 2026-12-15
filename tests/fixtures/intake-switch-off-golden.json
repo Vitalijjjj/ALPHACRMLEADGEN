@@ -5,7 +5,7 @@
     "newLeads": 1,
     "newNotes": 0,
     "sent": [
-      "<b>Новий лід #N</b> · Таргет · Кампанія-1\nТест А\n0633496104"
+      "<b>Новий лід #N</b> · Таргет · Кампанія-1\nТест А\n0990000001"
     ],
     "created": true,
     "lead": {
@@ -50,7 +50,7 @@
     "newLeads": 1,
     "newNotes": 0,
     "sent": [
-      "<b>Новий лід #N</b> · Контекст\nТест Б\nb@mail.com"
+      "<b>Новий лід #N</b> · Контекст\nТест Б\ntest4@example.com"
     ],
     "created": true,
     "lead": {
@@ -73,7 +73,7 @@
     "newLeads": 1,
     "newNotes": 0,
     "sent": [
-      "<b>Новий лід #N</b> · Контекст\nТест Б\nb@mail.com"
+      "<b>Новий лід #N</b> · Контекст\nТест Б\ntest4@example.com"
     ],
     "created": true,
     "lead": {
@@ -95,7 +95,7 @@
     "newLeads": 1,
     "newNotes": 0,
     "sent": [
-      "<b>Новий лід #N</b> · Таргет\nТест А\n0633496104"
+      "<b>Новий лід #N</b> · Таргет\nТест А\n0990000001"
     ],
     "created": true,
     "lead": {

@@ -10,7 +10,7 @@ const FIRST = "main";
 const d = (s: string) => new Date(s);
 let seq = 100;
 const lead = (o: Partial<DupLead> & { kind?: StageKind } = {}): DupLead => ({
-  id: o.id ?? `L${++seq}`, number: o.number ?? seq, funnelId: null, phone: "0633496104", email: null, kind: "active", createdAt: d("2026-08-20T10:00:00Z"), lastInquiryAt: null, ...o,
+  id: o.id ?? `L${++seq}`, number: o.number ?? seq, funnelId: null, phone: "0990000001", email: null, kind: "active", createdAt: d("2026-08-20T10:00:00Z"), lastInquiryAt: null, ...o,
 });
 const decide = (c: { phone?: string; email?: string }, leads: DupLead[], funnelId: string | null = null) => decideDuplicate(contactKeys(c), leads, { funnelId, firstFunnelId: FIRST });
 
@@ -26,77 +26,77 @@ test("switch: only an explicit enabled:true turns it on; everything else is off"
 
 // ── recognising the same person ──
 test("phone: 0XXXXXXXXX, 380XXXXXXXXX, +38 (0XX) XXX-XX-XX, with spaces — all one number", () => {
-  const forms = ["0633496104", "380633496104", "+380633496104", "+38 (063) 349-61-04", "063 349 61 04", "38 063 349 61 04", "00380633496104"];
+  const forms = ["0990000001", "380990000001", "+380990000001", "+38 (099) 000-00-01", "099 000 00 01", "38 099 000 00 01", "00380990000001"];
   const keys = forms.map((f) => contactKeys({ phone: f }));
-  for (const k of keys) assert.deepEqual(k.phones, ["380633496104"], JSON.stringify(k));
+  for (const k of keys) assert.deepEqual(k.phones, ["380990000001"], JSON.stringify(k));
   for (const a of keys) for (const b of keys) assert.equal(matchBy(a, b), "phone");
 });
 
 test("several numbers in one field are all kept; any of them matches", () => {
-  const k = contactKeys({ phone: "063 349 61 04, +380501112233" });
-  assert.deepEqual(k.phones.sort(), ["380501112233", "380633496104"]);
+  const k = contactKeys({ phone: "099 000 00 01, +380501112233" });
+  assert.deepEqual(k.phones.sort(), ["380501112233", "380990000001"]);
   assert.equal(matchBy(contactKeys({ phone: "0501112233" }), k), "phone");
 });
 
 test("e-mail: case-insensitive; junk and empty are no keys", () => {
-  assert.equal(matchBy(contactKeys({ email: "Nikita@Mail.COM " }), contactKeys({ email: "nikita@mail.com" })), "email");
-  assert.equal(matchBy(contactKeys({ email: "a@b.com" }), contactKeys({ email: "c@b.com" })), null);
+  assert.equal(matchBy(contactKeys({ email: "Test1@Example.COM " }), contactKeys({ email: "test1@example.com" })), "email");
+  assert.equal(matchBy(contactKeys({ email: "test5@example.com" }), contactKeys({ email: "test6@example.com" })), null);
   assert.deepEqual(contactKeys({ phone: "abc", email: "not-an-email" }), { phones: [], email: null });
   assert.equal(matchBy(contactKeys({}), contactKeys({})), null);
-  assert.equal(matchBy(contactKeys({ phone: "0633496104" }), contactKeys({ phone: "0633496105" })), null);
+  assert.equal(matchBy(contactKeys({ phone: "0990000001" }), contactKeys({ phone: "0990000002" })), null);
 });
 
 // ── what to do ──
 test("no day limit: the same phone 400 days later is still a repeat on the open lead", () => {
   const old = lead({ createdAt: d("2025-11-01T10:00:00Z") });
-  assert.deepEqual(decide({ phone: "+380633496104" }, [old]), { action: "repeat", leadId: old.id, number: old.number, by: "phone" });
+  assert.deepEqual(decide({ phone: "+380990000001" }, [old]), { action: "repeat", leadId: old.id, number: old.number, by: "phone" });
 });
 
 test("an open lead (any stage that is not «Виграш» / «Програш») takes the repeat; the stage is not part of the decision", () => {
   const a = lead();
-  assert.equal(decide({ phone: "0633496104" }, [a]).action, "repeat");
+  assert.equal(decide({ phone: "0990000001" }, [a]).action, "repeat");
 });
 
 test("«Виграш» → a NEW lead linked as repeat_sale; «Програш» → a new linked lead too (after_loss), the old lead is never reopened", () => {
   const won = lead({ kind: "win" });
-  assert.deepEqual(decide({ phone: "0633496104" }, [won]), { action: "linked_new", relatedId: won.id, number: won.number, kind: "repeat_sale", by: "phone" });
+  assert.deepEqual(decide({ phone: "0990000001" }, [won]), { action: "linked_new", relatedId: won.id, number: won.number, kind: "repeat_sale", by: "phone" });
   const lost = lead({ kind: "loss" });
-  assert.deepEqual(decide({ phone: "0633496104" }, [lost]), { action: "linked_new", relatedId: lost.id, number: lost.number, kind: "after_loss", by: "phone" });
+  assert.deepEqual(decide({ phone: "0990000001" }, [lost]), { action: "linked_new", relatedId: lost.id, number: lost.number, kind: "after_loss", by: "phone" });
 });
 
 test("several leads: an open one beats a NEWER closed one; two open ones → the freshest by last inquiry; two closed → the freshest", () => {
   const open = lead({ createdAt: d("2026-01-01T00:00:00Z") });
   const newerWon = lead({ kind: "win", createdAt: d("2026-06-01T00:00:00Z") });
-  assert.equal((decide({ phone: "0633496104" }, [newerWon, open]) as { leadId: string }).leadId, open.id);
+  assert.equal((decide({ phone: "0990000001" }, [newerWon, open]) as { leadId: string }).leadId, open.id);
   const o1 = lead({ createdAt: d("2026-01-01T00:00:00Z"), lastInquiryAt: d("2026-09-01T00:00:00Z") });
   const o2 = lead({ createdAt: d("2026-05-01T00:00:00Z") });
-  assert.equal((decide({ phone: "0633496104" }, [o2, o1]) as { leadId: string }).leadId, o1.id); // o1's repeat inquiry is the fresher activity
+  assert.equal((decide({ phone: "0990000001" }, [o2, o1]) as { leadId: string }).leadId, o1.id); // o1's repeat inquiry is the fresher activity
   const c1 = lead({ kind: "win", createdAt: d("2026-01-01T00:00:00Z") });
   const c2 = lead({ kind: "loss", createdAt: d("2026-03-01T00:00:00Z") });
-  assert.equal((decide({ phone: "0633496104" }, [c1, c2]) as { relatedId: string }).relatedId, c2.id);
+  assert.equal((decide({ phone: "0990000001" }, [c1, c2]) as { relatedId: string }).relatedId, c2.id);
 });
 
 test("e-mail alone (no phone on either side) is a duplicate; phone wins as the reason when both match", () => {
-  const a = lead({ phone: null, email: "Nikita@mail.com" });
-  assert.deepEqual(decide({ email: "nikita@mail.com" }, [a]), { action: "repeat", leadId: a.id, number: a.number, by: "email" });
-  const b = lead({ phone: "0633496104", email: "x@y.com" });
-  assert.equal((decide({ phone: "063 349 61 04", email: "x@y.com" }, [b]) as { by: string }).by, "phone");
+  const a = lead({ phone: null, email: "Test1@example.com" });
+  assert.deepEqual(decide({ email: "test1@example.com" }, [a]), { action: "repeat", leadId: a.id, number: a.number, by: "email" });
+  const b = lead({ phone: "0990000001", email: "test8@example.com" });
+  assert.equal((decide({ phone: "099 000 00 01", email: "test8@example.com" }, [b]) as { by: string }).by, "phone");
 });
 
 test("only the SAME funnel: other funnels — «Операційка» included — are never touched; null funnel = the first funnel", () => {
   const ops = lead({ funnelId: "f_ufr8aajmd" });
-  assert.deepEqual(decide({ phone: "0633496104" }, [ops]), { action: "new" });
+  assert.deepEqual(decide({ phone: "0990000001" }, [ops]), { action: "new" });
   const inFirst = lead({ funnelId: "main" });
-  assert.equal(decide({ phone: "0633496104" }, [inFirst], null).action, "repeat"); // explicit first funnel id ≡ null
+  assert.equal(decide({ phone: "0990000001" }, [inFirst], null).action, "repeat"); // explicit first funnel id ≡ null
   const inFirstNull = lead({ funnelId: null });
-  assert.equal(decide({ phone: "0633496104" }, [inFirstNull], "main").action, "repeat");
-  assert.deepEqual(decide({ phone: "0633496104" }, [lead({ funnelId: null })], "f_sub_k7m2p9"), { action: "new" });
+  assert.equal(decide({ phone: "0990000001" }, [inFirstNull], "main").action, "repeat");
+  assert.deepEqual(decide({ phone: "0990000001" }, [lead({ funnelId: null })], "f_sub_k7m2p9"), { action: "new" });
 });
 
 test("no contact data at all, or nobody matches → a new lead", () => {
   assert.deepEqual(decide({}, [lead()]), { action: "new" });
   assert.deepEqual(decide({ phone: "0501112233" }, [lead()]), { action: "new" });
-  assert.deepEqual(decide({ phone: "0633496104" }, []), { action: "new" });
+  assert.deepEqual(decide({ phone: "0990000001" }, []), { action: "new" });
 });
 
 // ── texts ──
@@ -107,15 +107,15 @@ test("the history entry is exactly the text the CRM has always written for a rep
 });
 
 test("Telegram: «Повторна заявка до ліда #N» for a repeat, the usual «Новий лід» otherwise, HTML escaped", () => {
-  const w = { name: "A <b>", phone: "+380 63", email: "a@b.com" };
-  assert.equal(telegramNewLead(5, "Таргет", "Кампанія", w), "<b>Новий лід #5</b> · Таргет · Кампанія\nA &lt;b&gt;\n+380 63\na@b.com");
-  assert.equal(telegramRepeat(5, "Таргет", undefined, { phone: "0633496104" }), "<b>Повторна заявка до ліда #5</b> · Таргет\n0633496104");
+  const w = { name: "A <b>", phone: "+380 63", email: "test5@example.com" };
+  assert.equal(telegramNewLead(5, "Таргет", "Кампанія", w), "<b>Новий лід #5</b> · Таргет · Кампанія\nA &lt;b&gt;\n+380 63\ntest5@example.com");
+  assert.equal(telegramRepeat(5, "Таргет", undefined, { phone: "0990000001" }), "<b>Повторна заявка до ліда #5</b> · Таргет\n0990000001");
   assert.match(telegramLinkedNew(9, 5, "Контекст", undefined, {}), /^<b>Новий лід #9<\/b> · Контекст\nПовторний клієнт — пов'язано з #5$/);
 });
 
 test("the failure journal never holds e-mails or phone numbers", () => {
-  const m = maskForLog("Unique constraint failed on (email = nikita@mail.com) phone +380 (63) 349-61-04 and 380633496104 id=42");
-  assert.ok(!/@mail|nikita|3496104|349-61/.test(m), m);
+  const m = maskForLog("Unique constraint failed on (email = test1@example.com) phone +380 (99) 000-00-01 and 380990000001 id=42");
+  assert.ok(!/@example|test1|990000001|000-00-01/.test(m), m);
   assert.ok(m.length <= 300);
   assert.equal(maskForLog("x".repeat(1000)).length, 300);
 });

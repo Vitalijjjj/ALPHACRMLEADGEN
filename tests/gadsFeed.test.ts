@@ -65,7 +65,7 @@ test("«GA аудит…»: header → value rows, empty cells / stamp column dr
   assert.equal(p.rows[1].data.counting, 1);
   assert.deepEqual(p.columns, ["name", "category", "status", "type", "origin", "primary", "counting"]);
   assert.equal(p.snapshotAt?.toISOString(), "2026-12-11T00:24:00.000Z");
-  const pii = parseAudit("GA аудит: x", [["campaign", "user", "email"], ["a", "u@x.ua", "e@x.ua"]]);
+  const pii = parseAudit("GA аудит: x", [["campaign", "user", "email"], ["a", "test10@example.com", "test11@example.com"]]);
   assert.deepEqual(pii.rows[0].data, { campaign: "a" });
   assert.ok(isAuditSheet("GA аудит: ключі") && !isAuditSheet("GA зміни") && !isAuditSheet("Google → CRM"));
 });

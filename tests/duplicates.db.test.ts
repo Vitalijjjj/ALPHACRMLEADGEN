@@ -51,11 +51,11 @@ test("switch OFF in every other form ({enabled:false}, {enabled:\"true\"}, junk)
     await e.dropNew();
     for (const v of [false, "true", 1, null]) {
       await e.reset(v);
-      const first = await e.go({ name: "А", phone: "0633496104", source: "Таргет" });
-      const old40 = await e.go({ name: "А", phone: "+380633496104", source: "Таргет" });
+      const first = await e.go({ name: "А", phone: "0990000001", source: "Таргет" });
+      const old40 = await e.go({ name: "А", phone: "+380990000001", source: "Таргет" });
       assert.ok(first.ok && first.created && old40.ok && !old40.created && old40.reason === "phone", `enabled=${JSON.stringify(v)}`);
       await e.db.lead.update({ where: { id: first.id }, data: { createdAt: old(40) } });
-      const third = await e.go({ name: "А", phone: "0633496104", source: "Таргет" });
+      const third = await e.go({ name: "А", phone: "0990000001", source: "Таргет" });
       assert.ok(third.ok && third.created, "the old 30-day limit still applies");
       assert.deepEqual(await e.tables(), []);
     }
@@ -67,7 +67,7 @@ test("switch ON: a first request is a new lead with an «initial» inquiry; the 
   try {
     await e.reset(true);
     await e.db.$executeRawUnsafe(`DROP TABLE IF EXISTS "InquiryAttribution", "LeadInquiry", "LeadRelation", "LeadDupLog" CASCADE`);
-    const r = await e.go({ name: "Нікіта", phone: "0633496104", source: "Таргет", utm_campaign: "К1", meta_lead_id: "111111111111" });
+    const r = await e.go({ name: "Нікіта", phone: "0990000001", source: "Таргет", utm_campaign: "К1", meta_lead_id: "111111111111" });
     assert.ok(r.ok && r.created && !("linkedTo" in r));
     assert.deepEqual(await e.tables(), ["InquiryAttribution", "LeadDupLog", "LeadInquiry", "LeadRelation"]);
     const inq = await e.db.leadInquiry.findMany({ where: { leadId: r.id } });
@@ -80,11 +80,11 @@ test("switch ON: the same phone MONTHS later (any format) is a repeat inquiry on
   const e = await env();
   try {
     await e.reset(true);
-    const first = await e.go({ name: "Нікіта", phone: "0633496104", source: "Таргет" });
+    const first = await e.go({ name: "Нікіта", phone: "0990000001", source: "Таргет" });
     assert.ok(first.ok && first.created);
     await e.db.lead.update({ where: { id: first.id }, data: { createdAt: old(400), status: "QUALIFICATION" } });
     e.sent.length = 0;
-    const r = await e.go({ name: "Нікіта", phone: "+38 (063) 349-61-04", source: "Контекст", gclid: "GCL-1", utm_source: "google", site_lead_id: "S-9", budget: "600€" });
+    const r = await e.go({ name: "Нікіта", phone: "+38 (099) 000-00-01", source: "Контекст", gclid: "GCL-1", utm_source: "google", site_lead_id: "S-9", budget: "600€" });
     assert.ok(r.ok && !r.created && r.id === first.id && r.reason === "phone" && r.repeat === true);
     assert.equal(await e.db.lead.count(), 1);
     const lead = await e.db.lead.findUnique({ where: { id: first.id } });
@@ -106,8 +106,8 @@ test("switch ON: e-mail alone is a duplicate (case-insensitive), without a phone
   const e = await env();
   try {
     await e.reset(true);
-    const a = await e.go({ name: "Б", email: "Boris@Mail.com", source: "Контекст" });
-    const b = await e.go({ name: "Б", email: "boris@mail.COM", source: "Контекст" });
+    const a = await e.go({ name: "Б", email: "Test3@Example.com", source: "Контекст" });
+    const b = await e.go({ name: "Б", email: "test3@example.COM", source: "Контекст" });
     assert.ok(a.ok && a.created && b.ok && !b.created && b.reason === "email" && b.id === a.id);
     assert.equal(await e.db.lead.count(), 1);
   } finally { e.restore(); }
@@ -189,10 +189,10 @@ test("switch ON, the duplicate logic FAILS: the request is still stored as an or
     await e.reset(true);
     await e.go({ name: "Прогрів", phone: "0501110000", source: "Контекст" }); // makes sure the new tables exist
     // a real database error whose message holds a phone and an e-mail: the insert of the inquiry fails inside the transaction
-    await e.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION dup_test_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom phone +380633496104 email nikita@mail.com'; END $$ LANGUAGE plpgsql`);
+    await e.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION dup_test_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom phone +380990000001 email test1@example.com'; END $$ LANGUAGE plpgsql`);
     await e.db.$executeRawUnsafe(`CREATE TRIGGER dup_test_fail BEFORE INSERT ON "LeadInquiry" FOR EACH ROW EXECUTE FUNCTION dup_test_fail()`);
     let r;
-    try { r = await e.go({ name: "Нікіта", phone: "+380633496104", email: "nikita@mail.com", source: "Контекст" }); }
+    try { r = await e.go({ name: "Нікіта", phone: "+380990000001", email: "test1@example.com", source: "Контекст" }); }
     finally { await e.db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS dup_test_fail ON "LeadInquiry"`); }
     assert.ok(r.ok && r.created, "the webhook did not fail");
     assert.equal(await e.db.lead.count(), 2, "the failed transaction left nothing behind; the fallback stored the request as one ordinary new lead");
@@ -200,7 +200,7 @@ test("switch ON, the duplicate logic FAILS: the request is still stored as an or
     const log = await e.db.leadDupLog.findMany();
     assert.equal(log.length, 1);
     assert.equal(log[0].step, "intake");
-    assert.ok(!/3496104|nikita|@mail|\+380/.test(log[0].error), log[0].error);
+    assert.ok(!/990000001|test1|@example|\+380/.test(log[0].error), log[0].error);
     assert.match(e.sent.at(-1)!, /^<b>Новий лід #/);
   } finally { e.restore(); }
 });
