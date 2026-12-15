@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PhoneMissed } from "lucide-react";
 import { activeStages, type ResolvedStage } from "@/lib/crmSettings";
 import { TOUCH_MAX } from "@/lib/touches";
+import { LeadStepDots } from "@/components/leads/StepDots";
 
 // Bitrix-style segmented progress bar for a lead's stage.
 // Filled cells = how far the lead went through the funnel. Clicking a cell moves the lead to that stage;
@@ -16,7 +17,13 @@ export default function StageBar({
   onChange,
   onFinish,
   touches = 0,
+  lead,
+  canEditSteps = false,
+  onStepsChanged,
 }: {
+  lead?: { id: string; customFields?: unknown }; // given → the stage's «Кроки» are shown as dots next to its name
+  canEditSteps?: boolean;
+  onStepsChanged?: () => void;
   touches?: number; // «Касання» on the current stage — dots next to the stage name
   resolved: ResolvedStage;
   onChange?: (stageId: string) => void;
@@ -82,6 +89,7 @@ export default function StageBar({
         >
           {label}
         </span>
+        {lead && hover === null && <LeadStepDots lead={lead} resolved={resolved} canEdit={canEditSteps} onChanged={onStepsChanged} />}
         {touches > 0 && hover === null && (
           <span title={`Касання: ${touches} з ${TOUCH_MAX} без відповіді`} className="flex items-center gap-0.5 shrink-0"
             style={{ color: touches >= TOUCH_MAX ? "#fb923c" : color }}>

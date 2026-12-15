@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db, ensureSchema } from "@/lib/db";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
+import { recordAction } from "@/lib/leadActionsServer";
 import { TOUCH_KEY, TOUCH_MAX, TOUCH_STAGES, touchesOf } from "@/lib/touches";
 
 // POST { undo?: boolean } — one more «не відповів» on the current stage, or take the last one back.
@@ -36,5 +37,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         : { leadId: id, type: "CALL", content: `Касання ${at.length}/${TOUCH_MAX} — не відповів («${stageLabel}»)` },
     }),
   ]);
+  await recordAction(id, "touch", gate.access.userId);
   return NextResponse.json({ at });
 }

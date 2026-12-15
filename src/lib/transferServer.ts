@@ -41,7 +41,7 @@ function customValue(type: string, v: unknown): unknown {
 }
 
 // notes the CRM writes itself (not comments of people)
-const SYSTEM_NOTE = /^(Передано у воронку|Створено передачею|Перенесено у воронку|Справу повернуто|Етапи оплат з ліда|Проєкт створено з «Кейсів»|Коментарі з проєкту)/;
+const SYSTEM_NOTE = /^(Передано у воронку|Створено передачею|Перенесено у воронку|Справу повернуто|Етапи оплат з ліда|Проєкт створено з «Кейсів»|Коментарі з проєкту|Крок «|Сума змінена:|Бюджет з форми:)/;
 
 export type TransferResult = { id: string; number: number; target: string; existed?: boolean };
 

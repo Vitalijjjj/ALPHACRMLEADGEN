@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canLead, forbidden, requireAccess, visibleLeadsWhere } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { quietStageIds } from "@/lib/taskAutomation";
+import { recordAction } from "@/lib/leadActionsServer";
 
 const leadSelect = {
   id: true, name: true, number: true, phone: true, status: true, funnelId: true,
@@ -88,5 +89,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const actionLead = leadId || (dealId ? (await db.deal.findUnique({ where: { id: dealId }, select: { leadId: true } }))?.leadId : null);
+  await recordAction(actionLead, "task", access.userId);
   return NextResponse.json(task, { status: 201 });
 }

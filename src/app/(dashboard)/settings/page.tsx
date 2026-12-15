@@ -18,6 +18,8 @@ import { useAccess } from "@/lib/useAccess";
 import SourceRename from "@/components/leads/SourceRename";
 import SyncAll from "@/components/settings/SyncAll";
 import DuplicatesToggle from "@/components/settings/DuplicatesToggle";
+import StageStepsEditor from "@/components/settings/StageStepsEditor";
+import BudgetToAmount from "@/components/settings/BudgetToAmount";
 import { Modal } from "@/components/ui/modal";
 import { LEGACY_MIGRATION } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -1377,6 +1379,7 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<"stages" | "fields" | "close" | "processes" | "tasks" | "access">("stages");
   const { access: me } = useAccess();
   const [transfer, setTransfer] = useState<{ funnelId: string; status: string } | null>(null);
+  const [stepsOpen, setStepsOpen] = useState<string | null>(null); // the stage whose «Кроки» are being edited
 
   const stats = useQuery({
     queryKey: ["crm-settings-stats"],
@@ -1405,6 +1408,7 @@ export default function SettingsPage() {
     if (!f.name.trim()) problems.push("У воронки немає назви");
     if (!f.stages.some((s) => s.kind === "active")) problems.push(`«${f.name}»: потрібна хоча б одна стадія`);
     if (f.stages.some((s) => !s.label.trim())) problems.push(`«${f.name}»: є стадія без назви`);
+    if (f.stages.some((s) => s.steps?.some((x) => !x.label.trim()))) problems.push(`«${f.name}»: є крок стадії без назви`);
     if ([...f.win.reasons, ...f.loss.reasons].some((r) => !r.label.trim())) problems.push(`«${f.name}»: є порожня причина`);
     if (f.fields.items.some((x) => !x.label.trim())) problems.push(`«${f.name}»: є поле без назви`);
     if (f.fields.sections.some((x) => !x.label.trim())) problems.push(`«${f.name}»: є блок без назви`);
@@ -1580,6 +1584,7 @@ export default function SettingsPage() {
 
       {me?.owner && <SourceRename />}
       {me?.owner && <DuplicatesToggle />}
+      {me?.owner && <BudgetToAmount />}
 
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b border-[var(--border)] overflow-x-auto no-scrollbar">
@@ -1632,7 +1637,8 @@ export default function SettingsPage() {
         </div>
         <div className="p-2 space-y-1">
           {active.map((s, i) => (
-            <div key={s.id} className="flex items-center gap-1.5 sm:gap-2 px-1.5 py-1 rounded-lg hover:bg-[var(--surface-2)]/50">
+            <div key={s.id}>
+            <div className="flex items-center gap-1.5 sm:gap-2 px-1.5 py-1 rounded-lg hover:bg-[var(--surface-2)]/50">
               <div className="flex flex-col">
                 <button className={`${iconBtn} !p-0.5`} disabled={i === 0} onClick={() => move(i, -1)} aria-label="Вище"><ChevronUp size={13} /></button>
                 <button className={`${iconBtn} !p-0.5`} disabled={i === active.length - 1} onClick={() => move(i, 1)} aria-label="Нижче"><ChevronDown size={13} /></button>
@@ -1642,7 +1648,7 @@ export default function SettingsPage() {
               <input
                 value={s.label}
                 onChange={(e) => updateStage({ ...s, label: e.target.value })}
-                className={input}
+                className={`${input} min-w-[7rem]`}
                 placeholder="Назва стадії"
                 autoFocus={!s.label}
               />
@@ -1662,7 +1668,7 @@ export default function SettingsPage() {
                   : { color: "var(--text-dim)", borderColor: "var(--border)", background: "transparent" }}
                 title="Чи вважається ця стадія угодою в роботі"
               >
-                <Briefcase size={11} /> {s.isDeal ? "Угода" : "Лід"}
+                <Briefcase size={11} /> <span className="hidden sm:inline">{s.isDeal ? "Угода" : "Лід"}</span>
               </button>
               <button
                 type="button"
@@ -1675,7 +1681,19 @@ export default function SettingsPage() {
                   ? "Обхідна стадія (як НДЗ): рахується, лише коли лід реально переведено на неї. При стрибку через неї не зараховується."
                   : "Звичайна стадія: при стрибку вперед через неї лід вважається таким, що її пройшов. Натисни, щоб зробити обхідною (як НДЗ)."}
               >
-                <CornerDownRight size={11} /> {s.skip ? "Обхід" : "Етап"}
+                <CornerDownRight size={11} /> <span className="hidden sm:inline">{s.skip ? "Обхід" : "Етап"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStepsOpen(stepsOpen === s.id ? null : s.id)}
+                aria-expanded={stepsOpen === s.id}
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer shrink-0"
+                style={s.steps?.length
+                  ? { color: s.color, borderColor: `${s.color}60`, background: `${s.color}18` }
+                  : { color: "var(--text-dim)", borderColor: "var(--border)", background: "transparent" }}
+                title="Кроки стадії: крапки біля назви стадії, які менеджер ставить кліком"
+              >
+                <ListChecks size={11} /> {s.steps?.length ? s.steps.length : ""}<span className="hidden sm:inline">{s.steps?.length ? "" : "Кроки"}</span>
               </button>
               <span className="w-8 text-[11px] text-[var(--text-dim)] text-right shrink-0" title="Лідів на стадії">
                 {fStats?.stages[s.id] ?? 0}
@@ -1688,6 +1706,8 @@ export default function SettingsPage() {
               >
                 <Trash2 size={13} />
               </button>
+            </div>
+            {stepsOpen === s.id && <StageStepsEditor steps={s.steps ?? []} color={s.color} onChange={(steps) => updateStage({ ...s, steps })} />}
             </div>
           ))}
           <button

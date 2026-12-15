@@ -783,3 +783,16 @@ model LeadDupLog {
 
   @@index([at])
 }
+
+// Manual actions on a lead in the CRM interface (stage, comment, step, touch, task, amount) — the leads list sorts / filters by them.
+// Created lazily (src/lib/leadActionsSchema.ts); no relation field on Lead, so the Lead model is untouched.
+model LeadAction {
+  id     String   @id
+  leadId String
+  kind   String // stage | comment | step | touch | task | amount
+  at     DateTime @default(now()) @db.Timestamptz(3)
+  userId String?
+
+  @@index([leadId, at])
+  @@index([at])
+}

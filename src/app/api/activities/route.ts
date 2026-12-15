@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db } from "@/lib/db";
+import { recordAction } from "@/lib/leadActionsServer";
 
 export async function POST(req: NextRequest) {
   const gate = await requireAccess();
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
   const activity = await db.activity.create({
     data: { leadId, dealId, type: "NOTE", content },
   });
+  await recordAction(leadId, "comment", access.userId);
 
   return NextResponse.json(activity, { status: 201 });
 }
