@@ -1,4 +1,4 @@
-// Old duplicates — the plan: groups by phone / e-mail inside one funnel, kinds by what the previous lead was when the next came,
+// Old duplicates — the plan: groups by phone / e-mail inside one funnel, kinds by the stage of the earlier lead,
 // existing relations respected, nothing planned twice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ const L = (n: number, o: Partial<BLead>): BLead => ({
   closedAt: null, kind: "active", stage: "Новий лід", ...o,
 });
 
-test("groups by phone (any format) or e-mail, one funnel; kinds: won before → repeat_sale, lost before → after_loss, else duplicate", () => {
+test("groups by phone (any format) or e-mail, one funnel; kinds by the earlier lead's stage: Виграш → repeat_sale, Програш → after_loss, else duplicate", () => {
   const leads = [
     L(1, { phone: "+380501112233", kind: "win", stage: "Виграш", closedAt: new Date("2026-09-01T12:00:00Z") }),
     L(2, { phone: "050 111 22 33", kind: "loss", stage: "Програш", closedAt: new Date("2026-09-02T12:00:00Z") }),
@@ -18,14 +18,20 @@ test("groups by phone (any format) or e-mail, one funnel; kinds: won before → 
     L(5, { email: "a@example.com" }),
     L(6, { phone: "+380501112233", funnelId: "other" }), // other funnel → not in the group
     L(7, { phone: "+380999999999" }), // alone
-    L(8, { phone: "+380631111111", kind: "win", closedAt: new Date("2026-09-20T00:00:00Z") }), // closed AFTER #9 came
+    L(8, { phone: "+380631111111", kind: "win", closedAt: new Date("2026-09-20T00:00:00Z") }), // won only AFTER #9 came — the stage decides: still repeat_sale
     L(9, { phone: "+380631111111" }),
   ];
   const p = planDupBackfill(leads, [], "main");
   assert.deepEqual(p.groups.map((g) => g.leads.map((l) => l.number)), [[1, 2, 3, 4, 5], [8, 9]]);
   assert.deepEqual(p.edges.map((e) => [e.leadId, e.mainId, e.kind]), [
-    ["l2", "l1", "repeat_sale"], ["l3", "l2", "after_loss"], ["l4", "l3", "duplicate"], ["l5", "l4", "duplicate"], ["l9", "l8", "duplicate"],
+    ["l2", "l1", "repeat_sale"], ["l3", "l2", "after_loss"], ["l4", "l3", "duplicate"], ["l5", "l4", "duplicate"], ["l9", "l8", "repeat_sale"],
   ]);
+  // an earlier lead lost (any reason) → after_loss even if it was closed later; open → duplicate
+  const k = planDupBackfill([
+    L(1, { phone: "+380501112233", kind: "loss", stage: "Програш · Дубль", closedAt: new Date("2026-09-30T00:00:00Z") }),
+    L(2, { phone: "+380501112233" }), L(3, { phone: "+380501112233" }),
+  ], [], "main");
+  assert.deepEqual(k.edges.map((e) => e.kind), ["after_loss", "duplicate"]);
   // the report carries numbers and stages only
   assert.deepEqual(Object.keys(p.groups[0].leads[0]).sort(), ["createdAt", "number", "stage"]);
 });

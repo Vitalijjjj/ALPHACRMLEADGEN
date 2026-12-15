@@ -2,7 +2,7 @@
 // Server / script: src/lib/dupBackfillServer.ts, scripts/dup-backfill.ts.
 // One person = the same normalised phone or e-mail (contactKeys / matchBy of leadDuplicates.ts), within ONE funnel (null = the first).
 // Each group in time order: the oldest lead is the main one; every later lead is linked to the lead just before it:
-//   that lead was closed as «Виграш» before the later one came → repeat_sale; closed as «Програш» → after_loss; else → duplicate.
+//   by the stage of that earlier lead (now): «Виграш» → repeat_sale («Повторний продаж»), «Програш» → after_loss, else → duplicate.
 // Only relations are added (by = 'backfill'); no lead is changed, merged or deleted. A lead that already has a relation (any side) is
 // left as it is, and an existing pair is never added twice → running it again adds nothing.
 import { contactKeys, type StageKind } from "@/lib/leadDuplicates";
@@ -40,8 +40,7 @@ export function planDupBackfill(leads: BLead[], existing: { leadId: string; main
     for (let i = 1; i < g.length; i++) {
       const cur = g[i], prev = g[i - 1];
       if (linked.has(cur.id) || pairs.has(`${cur.id}|${prev.id}`)) { group.skipped++; continue; }
-      const closedBefore = prev.closedAt && prev.closedAt.getTime() <= cur.createdAt.getTime();
-      const kind: BEdge["kind"] = closedBefore && prev.kind === "win" ? "repeat_sale" : closedBefore && prev.kind === "loss" ? "after_loss" : "duplicate";
+      const kind: BEdge["kind"] = prev.kind === "win" ? "repeat_sale" : prev.kind === "loss" ? "after_loss" : "duplicate";
       edges.push({ leadId: cur.id, mainId: prev.id, kind });
       group.edges.push({ from: cur.number, to: prev.number, kind });
     }
