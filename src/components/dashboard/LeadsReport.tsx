@@ -190,6 +190,9 @@ export default function LeadsReport() {
       {/* conversion by sources */}
       <SourcesTable data={data} picked={picked} colorOf={colorOf} spendOf={spendOf} kind={kind} sourcesSel={sources} />
 
+      {/* repeat requests — apart from new leads (CPL is per new lead) */}
+      <RepeatsCard repeats={(data.repeats ?? []).filter((r) => (kind === "all" || (kind === "ad") === r.ad) && (!sources.size || sources.has(r.src)))} newLeads={srcTotal} colorOf={colorOf} />
+
       {/* where the client saw us */}
       <HeardFromTable picked={picked} />
 
@@ -517,5 +520,30 @@ function MonthSwitch({ value, onChange, max, dim }: { value: string; onChange: (
       <span className={`min-w-[112px] text-center text-[13px] font-semibold tabular-nums ${dim ? "text-[var(--text-muted)]" : "text-[var(--text)]"}`}>{monthLabel(value)}</span>
       <button disabled={value >= max} onClick={() => onChange(shiftMonth(value, 1))} className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.05] cursor-pointer disabled:opacity-30 disabled:cursor-default" aria-label="Наступний місяць"><ChevronRight size={14} /></button>
     </div>
+  );
+}
+
+/** «Повторні звернення»: people who wrote again while their lead was in work. Not new leads — «Нові ліди» and CPL stay as they are. */
+function RepeatsCard({ repeats, newLeads, colorOf }: { repeats: { d: string; src: string }[]; newLeads: number; colorOf: (s: string) => string }) {
+  const by = new Map<string, number>();
+  for (const r of repeats) by.set(r.src, (by.get(r.src) ?? 0) + 1);
+  const list = [...by].sort((a, b) => b[1] - a[1]);
+  return (
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4" aria-label="Повторні звернення">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-sm font-semibold text-[var(--text)]">Повторні звернення</h2>
+        <span className="text-2xl font-bold tabular-nums text-[var(--text)] leading-none">{repeats.length}</span>
+        <span className="text-[11px] text-[var(--text-dim)]">окремо від {newLeads} нових лідів · у CPL і конверсії не входять</span>
+      </div>
+      {list.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {list.map(([s, n]) => (
+            <span key={s} className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg border border-white/[0.06] text-xs text-[var(--text-muted)]">
+              <span className="w-2 h-2 rounded-sm" style={{ background: colorOf(s) }} />{s}<span className="tabular-nums text-[var(--text)]">{n}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

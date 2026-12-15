@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import {
-  Activity, BadgePercent, ChevronDown, ChevronRight, Euro, Layers, Megaphone, Radio, Target, Trophy, Users, Zap,
+  Activity, BadgePercent, ChevronDown, ChevronRight, Euro, Layers, Megaphone, Radio, Target, Trophy, Users, Repeat, Zap,
 } from "lucide-react";
 import { fmtMoney } from "@/lib/finance";
 import { Card } from "@/components/finance/PnlHomeTab";
@@ -51,7 +51,7 @@ export default function DashboardView({ data, value }: { data: DashboardData; va
       <DashHeader tab="overview" right={<DashFilterBar value={value} />} />
 
       {/* this period vs previous */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
         <CmpTile icon={Users} color="#C98C0A" label="Всього лідів" cur={kpi.cur.leads} prev={kpi.prev?.leads ?? null} prevName={prevName} fmt={cnt} />
         <CmpTile icon={Target} color="#22c55e" label="Цільові ліди" cur={kpi.cur.targeted} prev={kpi.prev?.targeted ?? null} prevName={prevName} fmt={cnt}
           sub={tgtShare !== null ? `${pctText(tgtShare)} від лідів${tgtSharePrev !== null ? ` · було ${pctText(tgtSharePrev)}` : ""}` : undefined} />
@@ -60,6 +60,8 @@ export default function DashboardView({ data, value }: { data: DashboardData; va
           sub="продажі ÷ ліди" />
         <CmpTile icon={Euro} color="#f472b6" label="Сер. вартість проєкту" cur={avgCheck(kpi.cur)} prev={kpi.prev ? avgCheck(kpi.prev) : null} prevName={prevName}
           fmt={(v) => fmtMoney(v, "EUR")} sub={kpi.cur.priced ? `з ${kpi.cur.priced} продажів` : "немає продажів із сумою"} />
+        <CmpTile icon={Repeat} color="#94a3b8" label="Повторні звернення" cur={data.repeats.cur} prev={data.repeats.prev} prevName={prevName} fmt={cnt}
+          sub="окремо від нових лідів · у CPL не входять" />
       </div>
 
       {/* today + ad costs | dynamics */}
