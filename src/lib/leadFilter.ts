@@ -3,6 +3,7 @@
 // The client keeps a LeadFilter, turns it into FilterQuery and sends it as ?f=<json>;
 // the server maps it to Prisma (src/lib/leadFilterServer.ts).
 
+import { CAMPAIGN_TYPES, CHANNELS, UNKNOWN_TYPE } from "@/lib/leadChannel";
 import {
   LEAD_SOURCES, LEAD_SERVICES, COMMUNICATION_CHANNELS, PAYMENT_SYSTEMS, PUSH_STAGES, CALENDAR_STATUSES, HEARD_FROM, SITE_WHEN,
 } from "@/lib/leadOptions";
@@ -70,6 +71,8 @@ export const FILTER_FIELDS: FilterFieldDef[] = [
   { key: "sources", label: "Джерело", section: "marketing", type: "multi", options: LEAD_SOURCES.map((s) => s.value) },
   { key: "campaign", label: "Кампанія", section: "marketing", type: "text" },
   { key: "heardFrom", label: "Де побачили", section: "marketing", type: "multi", options: HEARD_FROM },
+  { key: "channels", label: "Канал (звідки лід)", section: "marketing", type: "multi", options: [...CHANNELS] },
+  { key: "campaignTypes", label: "Тип кампанії Google Ads", section: "marketing", type: "multi", options: [...CAMPAIGN_TYPES, UNKNOWN_TYPE] },
   // Дати
   { key: "submitted", label: "Час заявки", section: "dates", type: "date" },
   { key: "created", label: "Дата створення", section: "dates", type: "date" },

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { idsSubmittedBetween } from "@/lib/submittedAtServer";
+import { idsByChannel } from "@/lib/leadChannelServer";
 import { statusMatchValues } from "@/lib/leadOptions";
 import type { FilterQuery } from "@/lib/leadFilter";
 
@@ -95,6 +96,8 @@ export async function buildFilterWhere(q: FilterQuery): Promise<Prisma.LeadWhere
     if (MULTI_COLUMNS[key]) and.push({ [MULTI_COLUMNS[key]]: { in: vals } });
     else if (key === "sources") and.push({ OR: vals.map((v) => ({ source: { equals: v, mode: "insensitive" as const } })) });
     else if (key === "usedServices") and.push({ usedServices: { hasSome: vals } });
+    else if (key === "channels") and.push({ id: { in: await idsByChannel(vals, []) } });
+    else if (key === "campaignTypes") and.push({ id: { in: await idsByChannel([], vals) } });
     // Old loss leads keep the reason in the status itself (e.g. TOO_EXPENSIVE) — match both.
     else if (key === "reasons") and.push({ OR: [{ closeReason: { in: vals } }, { closeReason: null, status: { in: vals } }] });
   }

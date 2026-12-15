@@ -1,4 +1,5 @@
 // GA4 «success_send_form» by minute → Ga4LeadEvent (server). Runs with the daily GA4 sync (/api/site/sync) and «Оновити».
+import { refreshLeadChannels } from "@/lib/leadChannelServer";
 import { db } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { keyInfo } from "@/lib/gscApi";
@@ -125,7 +126,12 @@ function realIo(property: string, tz: string, now: Date): LeadSyncIo {
       });
       await db.ga4LeadSyncLog.deleteMany({ where: { at: { lt: new Date(now.getTime() - LOG_KEEP_DAYS * 86_400_000) } } }).catch(() => null);
     },
-    attribution: (budget) => runLeadAttribution(tz, now, { budget }),
+    attribution: async (budget) => {
+      const r = await runLeadAttribution(tz, now, { budget });
+      // «Звідки лід»: leads of the last 5 days (+ those without a row) after every sync; never fails the sync
+      await refreshLeadChannels(now).catch((e) => console.error("lead channels:", e));
+      return r;
+    },
   };
 }
 

@@ -71,6 +71,7 @@ model Lead {
   transactions  Transaction[]
   projects      Project[]
   attribution   LeadAttribution? // лише зв'язок Prisma, колонки в Lead немає
+  channelInfo   LeadChannel?     // «Звідки лід»: лише зв'язок Prisma, колонки в Lead немає
   @@index([submittedAt])
 }
 
@@ -799,4 +800,27 @@ model LeadAction {
 
   @@index([leadId, at])
   @@index([at])
+}
+
+// «Звідки лід» — канал ліда (обчислюється; вибір менеджера зберігається з manual = true). Таблиця створюється ліниво
+// (src/lib/leadChannelSchema.ts), наявні таблиці не змінюються.
+model LeadChannel {
+  leadId       String   @id
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  channel      String
+  campaignType String   @default("")
+  campaign     String   @default("")
+  keyword      String   @default("")
+  landing      String   @default("")
+  device       String   @default("")
+  city         String   @default("")
+  sourceMedium String   @default("")
+  domain       String   @default("")
+  certainty    String
+  labels       Json     @default("[]")
+  manual       Boolean  @default(false)
+  manualBy     String?
+  computedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([channel, campaignType])
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { lastActionsFor } from "@/lib/leadActionsServer";
 import { submittedAtFor, writeSubmittedAt } from "@/lib/submittedAtServer";
 import { fromKyivInput } from "@/lib/submittedAt";
+import { channelsFor } from "@/lib/leadChannelServer";
 import { db, ensureSchema } from "@/lib/db";
 import { statusMatchValues, POTENTIAL_STATUSES } from "@/lib/leadOptions";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
@@ -74,10 +75,18 @@ export async function GET(req: NextRequest) {
       include: { _count: { select: { tasks: true, deals: true } } },
       orderBy: { updatedAt: "desc" },
     });
-    // the last manual action per lead (sort «За останньою дією», filter «Дії за N днів») and «Час заявки»
+    // the last manual action per lead (sort «За останньою дією», filter «Дії за N днів»), «Час заявки» and the «Канал» column
+    // (channel + certainty only, the card has the rest; never breaks the list)
     const ids = leads.map((l) => l.id);
-    const [last, sub] = await Promise.all([lastActionsFor(ids), submittedAtFor(ids)]);
-    return NextResponse.json(leads.map((l) => ({ ...l, lastActionAt: last[l.id] ?? null, submittedAt: sub[l.id] ?? null })));
+    const [last, sub, ch] = await Promise.all([
+      lastActionsFor(ids),
+      submittedAtFor(ids),
+      channelsFor(leads).catch(() => ({} as Awaited<ReturnType<typeof channelsFor>>)),
+    ]);
+    return NextResponse.json(leads.map((l) => {
+      const c = ch[l.id];
+      return { ...l, lastActionAt: last[l.id] ?? null, submittedAt: sub[l.id] ?? null, channel: c ? { channel: c.channel, campaignType: c.campaignType, certainty: c.certainty, manual: c.manual } : null };
+    }));
   } catch (e) {
     console.error("GET /api/leads:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });

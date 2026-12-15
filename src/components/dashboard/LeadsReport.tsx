@@ -1,5 +1,6 @@
 "use client";
 
+import LeadChannelsReport from "@/components/dashboard/LeadChannelsReport";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -194,6 +195,9 @@ export default function LeadsReport() {
 
       {/* loss reasons */}
       <ReasonsTable data={data} picked={picked} colorOf={colorOf} />
+
+      {/* «Звідки лід»: by channel and Google Ads campaign type */}
+      <LeadChannelsReport />
     </div>
   );
 }

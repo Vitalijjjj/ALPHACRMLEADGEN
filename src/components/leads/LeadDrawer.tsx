@@ -32,6 +32,7 @@ import { useAccess } from "@/lib/useAccess";
 import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
 import TechFields from "@/components/leads/TechFields";
+import ChannelBlock, { type LeadChannelView } from "@/components/leads/ChannelBlock";
 import TouchBar from "@/components/leads/TouchBar";
 import { LeadStepDots } from "@/components/leads/StepDots";
 import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
@@ -107,6 +108,7 @@ interface LeadDetail {
   sourceLeadNumber: number | null;
   partnerId?: string | null;
   submittedAt?: string | null;
+  channel?: LeadChannelView | null;
   sourceLead: LinkedLead | null;
   transfers: LinkedLead[];
   linked: LinkedLead[];     // linked by hand
@@ -660,6 +662,13 @@ export default function LeadDrawer({
       const err = await res.json().catch(() => ({}));
       toast({ kind: "info", title: "Немає прав", text: err.error ?? "Твоя роль не дозволяє змінювати цю угоду" });
     }
+    fetchLead();
+    onUpdate();
+  }
+
+  async function setChannel(channel: string, campaignType?: string) {
+    const res = await fetch(`/api/leads/${leadId}/channel`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, campaignType }) });
+    if (!res.ok) toast({ kind: "info", title: "Не збережено", text: (await res.json().catch(() => ({}))).error ?? "Спробуй ще раз" });
     fetchLead();
     onUpdate();
   }
@@ -1482,6 +1491,7 @@ export default function LeadDrawer({
                     <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
                   )}
 
+                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel} />
                   <TechFields lead={lead} canEdit={can(access, funnel.id, "edit")} onSave={saveCustom} />
 
                   {funnel.payments && (
