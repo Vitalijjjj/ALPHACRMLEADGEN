@@ -4,15 +4,21 @@
 //  3. else gclid / gbraid / wbraid → «Google Ads (тип невідомий)»;
 //  4. fbclid or utm_source facebook / instagram (or a Facebook lead form) → «Meta (Таргет)»;
 //  5. utm without ads or a referrer → «Органіка / реферал» with the domain;
-//  6. nothing → «Прямий / невідомо»; a lead younger than 48 h with no GA4 match yet → «Очікує GA4».
+//  6. no marks but a «Джерело» → the channel from it (certainty «З джерела»): Контекст / Сайт → Google Ads, Таргет → Meta (Таргет),
+//     Органіка → Органіка, Прямий → Прямий, anything else (Партнерка, Рекомендація …) as it is;
+//  7. nothing at all → «Прямий / невідомо»; a site lead younger than 48 h with no GA4 match yet → «Очікує GA4».
+// Marks win over the source; when they disagree the list shows a small mark (sourceMismatch).
 // A manager's manual choice is stored with manual = true and is never overwritten.
 
 export const CHANNELS = ["Google Ads", "Meta (Таргет)", "Органіка / реферал", "Прямий / невідомо"] as const;
-export type Channel = (typeof CHANNELS)[number];
+/** a computed channel: one of CHANNELS, «Органіка» / «Прямий» or another «Джерело» value as it is */
+export type Channel = string;
+/** the filter «Канал»: the computed channels + the ones that come from «Джерело» */
+export const FILTER_CHANNELS = ["Google Ads", "Meta (Таргет)", "Органіка / реферал", "Органіка", "Прямий", "Прямий / невідомо"] as const;
 export const CAMPAIGN_TYPES = ["Search", "Performance Max", "Demand Gen", "Display", "Video", "Shopping"] as const;
 export const UNKNOWN_TYPE = "тип невідомий";
 
-export const CERTAINTY = { exact: "Точно", labels: "За мітками", estimate: "Оцінка", unknown: "Невідомо", pending: "Очікує GA4", manual: "Вручну" } as const;
+export const CERTAINTY = { exact: "Точно", labels: "За мітками", estimate: "Оцінка", source: "З джерела", unknown: "Невідомо", pending: "Очікує GA4", manual: "Вручну" } as const;
 export type Certainty = keyof typeof CERTAINTY;
 
 export type ChannelInfo = {
@@ -63,6 +69,45 @@ const isMetaSm = (sm: string) => META_SRC.test(sm.split("/")[0]?.trim() ?? "") |
 
 const HOURS48 = 48 * 3_600_000;
 
+/** «Джерело» → channel when a lead has no technical marks; null = no source */
+export function channelFromSource(source: string | null | undefined): string | null {
+  const v = (source ?? "").trim();
+  if (!v) return null;
+  const k = v.toLowerCase();
+  if (k === "контекст" || k === "сайт") return "Google Ads";
+  if (k === "таргет") return "Meta (Таргет)";
+  if (k === "органіка") return "Органіка";
+  if (k === "прямий") return "Прямий";
+  return v;
+}
+/** «Джерело» values that give this channel (the filter «Канал»): Google Ads ← Контекст, Сайт … ; any other channel ← itself */
+export function sourcesForChannel(channel: string): string[] {
+  if (channel === "Google Ads") return ["Контекст", "Сайт"];
+  if (channel === "Meta (Таргет)") return ["Таргет"];
+  if ((CHANNELS as readonly string[]).includes(channel)) return [];
+  return [channel];
+}
+
+type ChannelHead = Pick<ChannelInfo, "channel" | "campaignType" | "certainty"> & Partial<Pick<ChannelInfo, "labels" | "domain">>;
+/** a stored channel with no marks («Невідомо» / «Очікує GA4») → the channel from «Джерело»; anything else as it is */
+export function withSource<T extends ChannelHead>(c: T, source: string | null | undefined): T {
+  if (c.certainty !== "unknown" && c.certainty !== "pending") return c;
+  const ch = channelFromSource(source);
+  if (!ch) return c;
+  return { ...c, channel: ch, campaignType: ch === "Google Ads" ? UNKNOWN_TYPE : "", certainty: "source", labels: ["Джерело"], domain: "" };
+}
+
+const family = (ch: string) =>
+  ch === "Google Ads" ? "google" : ch === "Meta (Таргет)" ? "meta" : ch === "Органіка" || ch === "Органіка / реферал" ? "organic" : ch === "Прямий" || ch === "Прямий / невідомо" ? "direct" : "";
+/** marks and «Джерело» disagree (e.g. utm facebook on a lead with source Контекст) → the source value, else null.
+ *  Only for channels decided by marks / GA4, and only for sources that map to a known channel (a Партнерка may well have utm). */
+export function sourceMismatch(c: Pick<ChannelInfo, "channel" | "certainty">, source: string | null | undefined): string | null {
+  if (c.certainty !== "exact" && c.certainty !== "labels" && c.certainty !== "estimate") return null;
+  const fs = family(channelFromSource(source) ?? "");
+  const fc = family(c.channel);
+  return fs && fc && fs !== fc ? (source ?? "").trim() : null;
+}
+
 export function leadChannel(x: ChannelInput): ChannelInfo {
   const cf = x.cf ?? {};
   const base = {
@@ -108,7 +153,10 @@ export function leadChannel(x: ChannelInput): ChannelInfo {
       sourceMedium: us ? `${us} / ${clean(cf.utm_medium) || "(none)"}` : "", certainty: "labels", labels: [us ? `utm_source=${us}` : "referrer"],
     };
   }
-  // 6) nothing — a fresh site lead may still get its GA4 event
+  // 6) no marks — the channel from «Джерело»
+  const fromSource = channelFromSource(x.source);
+  if (fromSource) return { ...base, channel: fromSource, campaignType: fromSource === "Google Ads" ? UNKNOWN_TYPE : "", certainty: "source", labels: ["Джерело"] };
+  // 7) nothing — a fresh site lead may still get its GA4 event
   const fresh = x.now.getTime() - x.createdAt.getTime() < HOURS48;
   return { ...base, channel: "Прямий / невідомо", campaignType: "", certainty: fresh && x.siteLead ? "pending" : "unknown", labels: [] };
 }
@@ -117,7 +165,7 @@ export function leadChannel(x: ChannelInput): ChannelInfo {
 export function manualChannel(channel: string, campaignType?: string): Pick<ChannelInfo, "channel" | "campaignType" | "certainty"> | null {
   if (!(CHANNELS as readonly string[]).includes(channel)) return null;
   const type = channel === "Google Ads" ? (campaignType && ([...CAMPAIGN_TYPES, UNKNOWN_TYPE] as string[]).includes(campaignType) ? campaignType : UNKNOWN_TYPE) : "";
-  return { channel: channel as Channel, campaignType: type, certainty: "manual" };
+  return { channel, campaignType: type, certainty: "manual" };
 }
 
 /** «Ліди за каналами»: week (Monday) or month key of a date, Kyiv calendar */
@@ -140,9 +188,9 @@ export function channelReport(items: { createdAt: Date; won: boolean; channel: s
     r.leads++;
     if (i.won) r.wins++;
     if (i.certainty === "estimate") r.estimate++;
-    if (i.certainty === "unknown" || i.certainty === "pending") r.unknown++;
+    if (i.certainty === "unknown" || i.certainty === "pending") r.unknown++; // «З джерела» is neither
     map.set(key, r);
   }
-  const order = (c: string) => { const i = (CHANNELS as readonly string[]).indexOf(c); return i < 0 ? 99 : i; };
+  const order = (c: string) => { const i = (FILTER_CHANNELS as readonly string[]).indexOf(c); return i < 0 ? 99 : i; };
   return [...map.values()].sort((a, b) => b.period.localeCompare(a.period) || order(a.channel) - order(b.channel) || b.leads - a.leads);
 }

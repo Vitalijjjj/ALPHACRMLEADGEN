@@ -16,7 +16,7 @@ export const isSrcAuto = (cf: unknown) => !!cf && typeof cf === "object" && (cf 
 
 /** channel → «Джерело»; null = keep the current one (no answer yet, or a lead with no marks at all) */
 export function sourceFromChannel(c: Pick<ChannelInfo, "channel" | "certainty">): string | null {
-  if (c.certainty === "pending") return null;
+  if (c.certainty === "pending" || c.certainty === "source") return null; // «З джерела» came FROM the source — never back into it
   if (c.channel === "Google Ads") return "Контекст";
   if (c.channel === "Meta (Таргет)") return "Таргет";
   if (c.channel === "Органіка / реферал") return "Органіка";

@@ -6,7 +6,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { ensureLeadChannelSchema } from "@/lib/leadChannelSchema";
 import { isSiteLead } from "@/lib/leadAttribution";
-import { leadChannel, manualChannel, type ChannelInfo } from "@/lib/leadChannel";
+import { leadChannel, manualChannel, sourceMismatch, sourcesForChannel, withSource, UNKNOWN_TYPE, type ChannelInfo } from "@/lib/leadChannel";
 
 export const RECOMPUTE_DAYS = 5;
 const MISSING_BATCH = 2000;
@@ -106,26 +106,48 @@ export async function refreshChannelsFor(ids: string[], now = new Date()): Promi
   return got.size;
 }
 
-export type StoredChannel = ChannelInfo & { manual: boolean };
-/** stored rows; a lead without one is computed on the fly (not stored here — the next refresh stores it) */
+export type StoredChannel = ChannelInfo & { manual: boolean; mismatch: string | null };
+/** stored rows; a lead without one is computed on the fly (not stored here — the next refresh stores it).
+ *  A stored «Невідомо» of a lead that has a «Джерело» is read as the channel from it («З джерела»);
+ *  `mismatch` = the source when marks and source disagree (the list shows a small mark). */
 export async function channelsFor(rows: Row[], now = new Date()): Promise<Record<string, StoredChannel>> {
   if (!rows.length) return {};
   await ensureChannelTables();
   const ids = rows.map((r) => r.id);
   const stored = await db.leadChannel.findMany({ where: { leadId: { in: ids } } });
   const out: Record<string, StoredChannel> = {};
-  for (const s of stored) out[s.leadId] = { ...s, certainty: s.certainty as ChannelInfo["certainty"], channel: s.channel as ChannelInfo["channel"], labels: Array.isArray(s.labels) ? (s.labels as string[]) : [] };
+  for (const s of stored) out[s.leadId] = { ...s, certainty: s.certainty as ChannelInfo["certainty"], labels: Array.isArray(s.labels) ? (s.labels as string[]) : [], mismatch: null };
   const missing = rows.filter((r) => !out[r.id]);
-  if (missing.length) for (const [id, c] of await computeChannels(missing, now)) out[id] = { ...c, manual: false };
+  if (missing.length) for (const [id, c] of await computeChannels(missing, now)) out[id] = { ...c, manual: false, mismatch: null };
+  for (const r of rows) {
+    const c = out[r.id];
+    if (!c || c.manual) continue;
+    const s = withSource(c, r.source);
+    out[r.id] = { ...s, mismatch: sourceMismatch(s, r.source) };
+  }
   return out;
 }
 
-/** ids for the list filter «Канал» / «Тип кампанії» (stored rows only; refresh fills the rest) */
+/** ids for the list filter «Канал» / «Тип кампанії» — by the same rules as channelsFor:
+ *  a stored row decided by marks / GA4 / by hand counts as it is; a lead with no marks (no row, «Невідомо», «Очікує GA4») and a «Джерело»
+ *  counts by the channel of its source (Контекст / Сайт → Google Ads · тип невідомий …). A lead with neither — by its stored row only. */
 export async function idsByChannel(channels: string[], types: string[]): Promise<string[]> {
   await ensureChannelTables();
-  const rows = await db.leadChannel.findMany({
-    where: { ...(channels.length ? { channel: { in: channels } } : {}), ...(types.length ? { campaignType: { in: types } } : {}) },
-    select: { leadId: true },
-  });
-  return rows.map((r) => r.leadId);
+  const srcs = [...new Set(channels.flatMap(sourcesForChannel))];
+  // a source-made channel has a campaign type only for Google Ads (тип невідомий)
+  const srcOk = !types.length || types.includes(UNKNOWN_TYPE);
+  const srcFor = types.length ? (channels.length ? srcs.filter((s) => sourcesForChannel("Google Ads").includes(s)) : sourcesForChannel("Google Ads")) : srcs;
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT l."id" FROM "Lead" l LEFT JOIN "LeadChannel" c ON c."leadId" = l."id"
+    WHERE (
+      c."leadId" IS NOT NULL
+      AND (c."manual" OR c."certainty" NOT IN ('unknown','pending') OR COALESCE(TRIM(l."source"), '') = '')
+      AND (${channels.length === 0} OR c."channel" = ANY(${channels}))
+      AND (${types.length === 0} OR c."campaignType" = ANY(${types}))
+    ) OR (
+      ${srcOk && srcFor.length > 0}
+      AND (c."leadId" IS NULL OR (NOT c."manual" AND c."certainty" IN ('unknown','pending')))
+      AND LOWER(TRIM(l."source")) = ANY(${srcFor.map((s) => s.toLowerCase())})
+    )`;
+  return rows.map((r) => r.id);
 }

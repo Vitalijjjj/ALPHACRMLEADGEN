@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     ]);
     return NextResponse.json(leads.map((l) => {
       const c = ch[l.id];
-      return { ...l, lastActionAt: last[l.id] ?? null, submittedAt: sub[l.id] ?? null, channel: c ? { channel: c.channel, campaignType: c.campaignType, certainty: c.certainty, manual: c.manual } : null };
+      return { ...l, lastActionAt: last[l.id] ?? null, submittedAt: sub[l.id] ?? null, channel: c ? { channel: c.channel, campaignType: c.campaignType, campaign: c.campaign, domain: c.domain, certainty: c.certainty, manual: c.manual, mismatch: c.mismatch } : null };
     }));
   } catch (e) {
     console.error("GET /api/leads:", e);
