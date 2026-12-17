@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Compass, Pencil } from "lucide-react";
 import { CAMPAIGN_TYPES, CERTAINTY, CHANNELS, UNKNOWN_TYPE, type Certainty } from "@/lib/leadChannel";
+import type { OriginView } from "@/lib/leadOrigin";
 
 export type LeadChannelView = {
   channel: string; campaignType: string; campaign?: string; keyword?: string; landing?: string; device?: string; city?: string;
@@ -34,11 +35,12 @@ const sel = "px-2 py-1 rounded-md bg-[var(--surface-2)] border border-[var(--bor
 
 // «Звідки» in the lead card: channel, campaign type, campaign, keyword, landing, device, city, certainty, marks.
 // A manager can set the channel by hand — the automatic recount never overwrites it.
-export default function ChannelBlock({ value, canEdit, onSet }: { value: LeadChannelView | null; canEdit: boolean; onSet: (channel: string, campaignType?: string) => void }) {
+export default function ChannelBlock({ value, origin, canEdit, onSet }: { value: LeadChannelView | null; origin?: OriginView | null; canEdit: boolean; onSet: (channel: string, campaignType?: string) => void }) {
   const [edit, setEdit] = useState(false);
   const [ch, setCh] = useState(value?.channel ?? "");
   const [type, setType] = useState(value?.campaignType ?? "");
-  const rows: [string, string | undefined][] = value ? [
+  // everything found (utm, gclid, keyword, landing, request page, form, device, city, scroll …) — the server builds it (leadOrigin.ts)
+  const rows: [string, string | undefined][] = origin ? [...origin.rows.filter(([k]) => k !== "Канал"), ["Як знайдено", origin.how]] : value ? [
     ["Кампанія", value.campaign], ["Ключове слово", value.keyword], ["Лендинг", value.landing], ["Пристрій", value.device],
     ["Місто", value.city], ["Джерело / канал", value.sourceMedium], ["Мітки", value.labels?.join(", ")],
   ] : [];

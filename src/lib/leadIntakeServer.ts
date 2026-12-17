@@ -12,7 +12,7 @@ import { cleanPhone } from "@/lib/leadFilter";
 import { normPhone } from "@/lib/adsExport";
 import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
-import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
+import { LEAD_DATE, LEAD_TIME, SITE_ANSWER_KEYS, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
 import { budgetNote, parseBudget } from "@/lib/budgetAmount";
@@ -138,6 +138,9 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
     if (!input.siteWhen && /коли|when|терм|строк/.test(k)) { input.siteWhen = normSiteWhen(flat[k]); continue; }
     if (!input.niche && /бізнес|бизнес|business|ніша|ниша|niche/.test(k)) { input.niche = flat[k].replace(/_/g, " "); continue; }
     input.answers.push([label[k], flat[k]]);
+    // «Форма» / «Звідки на сайті» of the site form: the answer stays in the comment, a copy goes to tech for «Звідки»
+    const copyKey = SITE_ANSWER_KEYS[k];
+    if (copyKey && !tech[copyKey]) tech[copyKey] = flat[k];
   }
   return input;
 }
