@@ -143,7 +143,7 @@ export async function noAnswer(leadId: string, by: By): Promise<OpResult<{ touch
 }
 
 /** update plain card fields (whitelist); dryRun lists the changes */
-export const BOT_FIELDS = ["name", "projectName", "phone", "email", "telegram", "instagram", "niche", "geo", "service", "budget", "siteWhen", "amount", "currency", "messenger", "siteStructure", "paymentSystem", "projectDeadline", "caseUrl"] as const;
+export const BOT_FIELDS = ["name", "projectName", "phone", "email", "telegram", "instagram", "niche", "geo", "service", "budget", "siteWhen", "amount", "currency", "messenger", "siteStructure", "languages", "paymentSystem", "projectDeadline", "caseUrl"] as const;
 export async function updateFields(leadId: string, patch: Record<string, unknown>, by: By, opts: { dryRun?: boolean } = {}): Promise<OpResult<{ fields: string[] }>> {
   const lead = await db.lead.findUnique({ where: { id: leadId } });
   if (!lead) return { ok: false, error: "Лід не знайдено", status: 404 };

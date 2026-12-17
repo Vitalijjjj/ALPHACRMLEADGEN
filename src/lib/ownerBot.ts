@@ -1,17 +1,15 @@
-// The owner's Telegram bot (night 17.12, block 11). Pure: settings, what is due at a tick, message texts and buttons.
-// Writes only to the owner's chat (Setting "ownerTelegramChatId", default 717526393); the group chat keeps its «Новий лід #N».
-import { addDays, addWorkdays, dateTimeBoth, hm, inQuiet, isWorkday, timeBoth, zoned, zonedToUtc, DEFAULT_TZ } from "@/lib/ownerTime";
-import { DEFAULT_STAGE_TEMPLATES, type QueueEntry } from "@/lib/callQueue";
+// Events for the owner's AI bot (block 11 → outbox, 17.12). Pure: settings and WHAT is due WHEN. The CRM sends nothing to Telegram:
+// due events are written to the outbox when the bot claims (every minute) and the bot delivers them (see docs/10-bot-api.md).
+import { addDays, addWorkdays, hm, inQuiet, isWorkday, zoned, zonedToUtc, DEFAULT_TZ } from "@/lib/ownerTime";
+import { DEFAULT_STAGE_TEMPLATES } from "@/lib/callQueue";
 
-export const DEFAULT_OWNER_CHAT = "717526393";
-export const KEYS = { chat: "ownerTelegramChatId", tz: "ownerTimeZone", workday: "workdayStart", bot: "ownerBot" } as const;
+export const KEYS = { tz: "ownerTimeZone", workday: "workdayStart", bot: "ownerBot" } as const;
 export const PUSH_STAGES = ["PROPOSAL", "PRE_AGREED", "INVOICE", "MEETING_DONE"] as const;
 export const PUSH_TITLE = "Запушити";
 export const PUSH_KIND = "push";
 
 export type OwnerBotSettings = {
-  enabled: boolean;              // the whole bot (messages to the owner, reminders, plan); off by default
-  chatId: string;
+  enabled: boolean;              // events for the bot (reminders, plan, new leads, «Запушити»); off by default
   tz: string;
   workdayStart: string;          // «12:00», Mon–Fri; the plan comes 30 min before
   quietFrom: string; quietTo: string;
@@ -31,7 +29,7 @@ export const DEFAULT_CLIENT_TEXT: Record<string, string> = {
 const str = (v: unknown, d: string) => (typeof v === "string" && v.trim() ? v.trim() : d);
 const validTz = (tz: string) => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } };
 
-export function normalizeOwnerBot(raw: { chat?: unknown; tz?: unknown; workday?: unknown; bot?: unknown }): OwnerBotSettings {
+export function normalizeOwnerBot(raw: { tz?: unknown; workday?: unknown; bot?: unknown }): OwnerBotSettings {
   const b = (raw.bot && typeof raw.bot === "object" ? raw.bot : {}) as Record<string, unknown>;
   const push = (b.push && typeof b.push === "object" ? b.push : {}) as Record<string, unknown>;
   const days: Record<string, number> = Object.fromEntries(PUSH_STAGES.map((s) => [s, 2]));
@@ -41,7 +39,6 @@ export function normalizeOwnerBot(raw: { chat?: unknown; tz?: unknown; workday?:
   const asRec = (v: unknown) => Object.fromEntries(Object.entries((v && typeof v === "object" ? v : {}) as Record<string, unknown>).filter(([, x]) => typeof x === "string" && x.trim()).map(([k, x]) => [k, String(x)]));
   return {
     enabled: b.enabled === true,
-    chatId: str(typeof raw.chat === "number" ? String(raw.chat) : raw.chat, DEFAULT_OWNER_CHAT),
     tz: validTz(tz) ? tz : DEFAULT_TZ,
     workdayStart: Number.isFinite(hm(ws)) ? ws : "12:00",
     quietFrom: Number.isFinite(hm(str(b.quietFrom, ""))) ? str(b.quietFrom, "") : "21:00",
@@ -56,16 +53,17 @@ export function normalizeOwnerBot(raw: { chat?: unknown; tz?: unknown; workday?:
 // ── what is due at a tick ──
 
 export const MEETING_OFFSETS = [120, 60, 30, 10, 0] as const; // minutes before the start
-export const WINDOW_MIN = 15; // a reminder still goes out up to 15 min late (a missed tick); older ones are dropped
+export const WINDOW_MIN = 15; // a reminder is still created up to 15 min late (a missed claim); older ones are not
 export const CLIENT_FROM = 180, CLIENT_TO = 120; // «Закинь клієнту» 3…2 h before
 
 export type Meeting = { leadId: string; number: number; name: string; phone: string | null; at: Date; lang: string };
-export type TaskRow = { id: string; title: string; deadline: Date; leadId: string | null; leadNumber: number | null; leadName: string | null };
+export type TaskRow = { id: string; title: string; deadline: Date; leadId: string | null; leadNumber: number | null; leadName: string | null; assignee: string | null };
 export type Due =
   | { key: string; kind: "meeting"; offset: number; m: Meeting }
   | { key: string; kind: "client"; m: Meeting }
   | { key: string; kind: "task-am" | "task-30"; t: TaskRow }
-  | { key: string; kind: "plan"; day: string };
+  | { key: string; kind: "plan"; day: string }
+  | { key: string; kind: "calls"; day: string };
 
 const minsLeft = (at: Date, now: Date) => (at.getTime() - now.getTime()) / 60_000;
 
@@ -92,17 +90,31 @@ export function dueAt(now: Date, s: OwnerBotSettings, meetings: Meeting[], tasks
       if (timed && left <= 30 && left > 30 - WINDOW_MIN) out.push({ key: `task-30:${t.id}:${t.deadline.getTime()}`, kind: "task-30", t });
     }
     if (isWorkday(z.day) && z.minutes >= start - 30 && z.minutes < start + 60) out.push({ key: `plan:${z.day}`, kind: "plan", day: z.day });
+    if (isWorkday(z.day) && z.minutes >= start && z.minutes < start + 60) out.push({ key: `calls:${z.day}`, kind: "calls", day: z.day });
   }
   return out;
 }
 
-// ── texts ──
+/** an immediate event (new lead, «Запушити») created in the quiet hours waits for their end */
+export function deliverAt(now: Date, s: OwnerBotSettings): Date {
+  if (!inQuiet(now, s.tz, s.quietFrom, s.quietTo)) return now;
+  const z = zoned(now, s.tz);
+  const end = zonedToUtc(z.day, s.quietTo, s.tz);
+  return end.getTime() > now.getTime() ? end : zonedToUtc(addDays(z.day, 1), s.quietTo, s.tz);
+}
 
-export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const who = (n: number, name: string) => `#${n}${name.trim() ? ` · ${esc(name.trim())}` : ""}`;
-export type Button = { text: string; url?: string; callback_data?: string };
-export type Msg = { text: string; buttons: Button[][] };
+/** the moment an event «belongs to» (its dueAt in the outbox; staleness counts from it) */
+export function dueInstant(d: Due, s: OwnerBotSettings, now: Date): Date {
+  if (d.kind === "meeting") return new Date(d.m.at.getTime() - d.offset * 60_000);
+  if (d.kind === "client") return new Date(d.m.at.getTime() - CLIENT_FROM * 60_000);
+  if (d.kind === "task-30") return new Date(d.t.deadline.getTime() - 30 * 60_000);
+  if (d.kind === "task-am") return zonedToUtc(zoned(d.t.deadline, s.tz).day, s.workdayStart, s.tz);
+  if (d.kind === "plan") return new Date(zonedToUtc(d.day, s.workdayStart, s.tz).getTime() - 30 * 60_000);
+  if (d.kind === "calls") return zonedToUtc(d.day, s.workdayStart, s.tz);
+  return now;
+}
 
+// ── links ──
 export function leadUrl(base: string, n: number) { return `${base.replace(/\/$/, "")}/leads/${n}`; }
 
 /** Google Calendar «render» link (no account data; title and time only) */
@@ -120,94 +132,10 @@ export function icsText(uid: string, title: string, at: Date, minutes = 60, url 
     "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${clean(title)}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
 }
 
-export function newLeadMsg(base: string, l: { number: number; name: string; phone: string | null; from: string }, repeatOf?: number): Msg {
-  const head = repeatOf ? `🔁 Повторна заявка до ліда #${repeatOf}` : `🆕 Новий лід #${l.number}`;
-  return {
-    text: [head, `Звідки: ${esc(l.from || "—")}`, l.name.trim() ? `Імʼя: ${esc(l.name.trim())}` : "", l.phone ? `Телефон: <code>${esc(l.phone)}</code>` : ""].filter(Boolean).join("\n"),
-    buttons: base ? [[{ text: "Відкрити в CRM", url: leadUrl(base, repeatOf ?? l.number) }]] : [],
-  };
-}
-
-const IN = (o: number) => (o === 120 ? "через 2 год" : o === 60 ? "через 1 год" : `через ${o} хв`);
-export function meetingMsg(base: string, s: OwnerBotSettings, d: Extract<Due, { kind: "meeting" }>, icsUrl: string): Msg {
-  const { m, offset } = d;
-  const when = timeBoth(m.at, s.tz);
-  const link: Button[] = base ? [{ text: "Картка", url: leadUrl(base, m.number) }] : [];
-  if (offset === 0) return {
-    text: `🟢 Зустріч починається · ${when}\n${who(m.number, m.name)}`,
-    buttons: [[{ text: "Я на зустрічі", callback_data: `mi:${m.leadId}` }, { text: "Провів", callback_data: `md:${m.leadId}` }],
-      [{ text: "Перенести", callback_data: `mp:${m.leadId}` }, { text: "Не відбулась", callback_data: `mn:${m.leadId}` }], link],
-  };
-  if (offset === 120) return {
-    text: `📅 Зустріч ${IN(offset)} · ${when}\n${who(m.number, m.name)}`,
-    buttons: [[{ text: "Памʼятаю", callback_data: `mr:${m.leadId}` }],
-      [{ text: "Додати в календар", url: gcalLink(`Зустріч #${m.number}${m.name ? ` · ${m.name}` : ""}`, m.at, 60, base ? leadUrl(base, m.number) : "") }, ...(icsUrl ? [{ text: ".ics", url: icsUrl }] : [])], link],
-  };
-  return { text: `⏰ Зустріч ${IN(offset)} · ${when}\n${who(m.number, m.name)}`, buttons: [link] };
-}
-
 export function clientText(s: OwnerBotSettings, m: Meeting) {
   const tpl = s.clientText[m.lang] ?? s.clientText.uk;
   return tpl.replace(/\{time\}/g, zoned(m.at, "Europe/Kyiv").time); // the client hears Kyiv time
 }
-export function clientMsg(base: string, s: OwnerBotSettings, m: Meeting): Msg {
-  return {
-    text: `✉️ Закинь клієнту: ${who(m.number, m.name)} (зустріч о ${timeBoth(m.at, s.tz)})\nТелефон: <code>${esc(m.phone ?? "")}</code>\n<code>${esc(clientText(s, m))}</code>`,
-    buttons: base ? [[{ text: "Картка", url: leadUrl(base, m.number) }]] : [],
-  };
-}
-
-export function taskMsg(base: string, s: OwnerBotSettings, d: Extract<Due, { kind: "task-am" | "task-30" }>): Msg {
-  const t = d.t;
-  const when = d.kind === "task-30" ? `через 30 хв · ${timeBoth(t.deadline, s.tz)}` : `сьогодні${zoned(t.deadline, s.tz).minutes ? ` о ${timeBoth(t.deadline, s.tz)}` : ""}`;
-  return {
-    text: `✅ Задача ${when}\n${esc(t.title)}${t.leadNumber ? `\n${who(t.leadNumber, t.leadName ?? "")}` : ""}`,
-    buttons: [[{ text: "Зроблено", callback_data: `td:${t.id}` }, { text: "Перенести на завтра", callback_data: `tt:${t.id}` }],
-      ...(base && t.leadNumber ? [[{ text: "Картка", url: leadUrl(base, t.leadNumber) }]] : [])],
-  };
-}
-
-const days = (n: number) => (n === 0 ? "сьогодні" : `${n} дн без дії`);
-export function queueLine(base: string, s: OwnerBotSettings, e: QueueEntry, i: number) {
-  const tpl = s.stageTemplates[e.status];
-  return `${i + 1}. ${base ? `<a href="${leadUrl(base, e.number)}">#${e.number}</a>` : `#${e.number}`} ${esc(e.name || "—")} · ${esc(e.stageLabel)} · ${e.agreedAt ? `домовились о ${timeBoth(e.agreedAt, s.tz)}` : days(e.idleDays)}`
-    + `${e.phone ? ` · <code>${esc(e.phone)}</code>` : ""}${tpl ? `\n   ↳ ${esc(tpl)}` : ""}`;
-}
-
-export const PLAN_MAX = 15;
-export function planMsg(base: string, s: OwnerBotSettings, day: string, p: { meetings: Meeting[]; tasks: TaskRow[]; queue: QueueEntry[]; prepay: { number: number; name: string; idleDays: number }[] }): Msg {
-  const d = `${day.slice(8, 10)}.${day.slice(5, 7)}`;
-  const parts = [`☀️ План на ${d}`];
-  parts.push(`\n<b>Зустрічі</b>${p.meetings.length ? "" : ": немає"}`);
-  for (const m of p.meetings) parts.push(`• ${timeBoth(m.at, s.tz)} — ${who(m.number, m.name)}`);
-  parts.push(`\n<b>Задачі</b>${p.tasks.length ? "" : ": немає"}`);
-  for (const t of p.tasks) parts.push(`• ${zoned(t.deadline, s.tz).minutes ? `${timeBoth(t.deadline, s.tz)} ` : ""}${esc(t.title)}${t.leadNumber ? ` (#${t.leadNumber})` : ""}`);
-  parts.push(`\n<b>Кому дзвонити</b>${p.queue.length ? ` (${p.queue.length})` : ": нікому"}`);
-  p.queue.slice(0, PLAN_MAX).forEach((e, i) => parts.push(queueLine(base, s, e, i)));
-  if (p.queue.length > PLAN_MAX) parts.push(`… ще ${p.queue.length - PLAN_MAX} — /next`);
-  if (p.prepay.length) parts.push(`\n⚠️ «Передоплата отримана» понад ${s.prepaymentDays} дн: ${p.prepay.map((x) => `#${x.number} (${x.idleDays} дн)`).join(", ")}`);
-  return { text: parts.join("\n"), buttons: [[{ text: "По одному → /next", callback_data: "qx:start" }]] };
-}
-
-export function nextMsg(base: string, s: OwnerBotSettings, e: QueueEntry | undefined, left: number): Msg {
-  if (!e) return { text: "Черга на сьогодні порожня 🎉", buttons: [] };
-  return {
-    text: `📞 ${queueLine(base, s, e, 0).replace(/^1\. /, "")}\n(у черзі ще ${left - 1})`,
-    buttons: [[{ text: "Подзвонив", callback_data: `qc:${e.id}` }, { text: "Не відповів", callback_data: `qn:${e.id}` }],
-      [{ text: "Пропустити", callback_data: `qs:${e.id}` }, { text: "Пізніше", callback_data: `ql:${e.id}` }]],
-  };
-}
-
-export function postponeMsg(base: string, s: OwnerBotSettings, m: { leadId: string; number: number; at: Date }): Msg {
-  const z = zoned(m.at, s.tz);
-  const tomorrow = zonedToUtc(addDays(z.day, 1), z.time, s.tz);
-  return {
-    text: `Перенести зустріч #${m.number} (${dateTimeBoth(m.at, s.tz)})?`,
-    buttons: [[{ text: "+1 година", callback_data: `m1:${m.leadId}` }, { text: `Завтра о ${zoned(tomorrow, s.tz).time}`, callback_data: `mt:${m.leadId}` }],
-      ...(base ? [[{ text: "Вибрати в CRM", url: leadUrl(base, m.number) }]] : [])],
-  };
-}
-
 /** next working day at the start of the workday (a «Передзвонити» task, a moved task) */
 export function nextWorkdayStart(now: Date, s: OwnerBotSettings, n = 1): Date {
   return zonedToUtc(addWorkdays(zoned(now, s.tz).day, n), s.workdayStart, s.tz);
@@ -217,12 +145,6 @@ export function nextWorkdayStart(now: Date, s: OwnerBotSettings, n = 1): Date {
 export function tomorrowSameTime(at: Date, s: OwnerBotSettings): Date {
   const z = zoned(at, s.tz);
   return zonedToUtc(addDays(z.day, 1), z.time, s.tz);
-}
-
-export type Callback = { op: string; id: string };
-export function parseCallback(data: string | undefined): Callback | null {
-  const m = /^([a-z][a-z0-9]):([\w-]{1,40})$/.exec(data ?? "");
-  return m ? { op: m[1], id: m[2] } : null;
 }
 
 /** the client's language for «Закинь клієнту»: a lead field if any (customFields lang / language / мова), else Ukrainian */
