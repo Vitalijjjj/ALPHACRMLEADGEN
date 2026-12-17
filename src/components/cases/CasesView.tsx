@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, CopyCheck, ExternalLink, FolderPlus, Gem, Globe, Link2, MapPin, Pencil, Plus, Search, Tag, Trash2 } from "lucide-react";
+import { Check, Copy, CopyCheck, ExternalLink, FolderPlus, Gem, Globe, Link2, MapPin, Pencil, Plus, RefreshCw, Search, Tag, Trash2 } from "lucide-react";
+import { PREVIEW_H, PREVIEW_W, previewSrc } from "@/lib/casePreview";
 import { PrivacyButton } from "@/components/ui/Privacy";
 import { Modal } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
@@ -12,7 +13,7 @@ import { ChipRow, FieldLabel, FormFooter, cellLabelCls, fieldCls } from "@/compo
 
 interface CaseRow {
   id: string; free: boolean; number: number | null; title: string; client: string; niche: string | null; geo: string | null; service: string | null;
-  url: string; done: boolean; stage: string; stageColor: string; date: string;
+  url: string; done: boolean; stage: string; stageColor: string; date: string; pv?: number | null;
 }
 interface ProjectHit { id: string; number: number; title: string; client: string; hasCase: boolean; stage: string; stageColor: string }
 
@@ -126,68 +127,59 @@ export default function CasesView() {
             <p className="mt-1 text-xs text-[var(--text-muted)] max-w-md mx-auto">Коли PM завершує проєкт в «Операційці», CRM просить посилання на готовий сайт — воно з&apos;явиться тут. Або натисни «Додати кейс».</p>
           </div>
         ) : !list.length ? <div className="py-12 text-center text-sm text-[var(--text-dim)]">Нічого не знайдено</div> : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
             {list.map((c) => {
               const col = colorOf(c.niche || c.title);
               const h = host(c.url);
               return (
-                <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] hover:border-white/15 transition-colors">
-                  {/* «browser» header with the domain */}
-                  <div className="relative h-[92px] px-4 pt-3 overflow-hidden" style={{ background: `linear-gradient(135deg, ${col}26, transparent 70%)` }}>
-                    <div className="absolute -top-10 -right-8 w-36 h-36 rounded-full blur-2xl opacity-30" style={{ background: col }} />
-                    <div className="relative flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#ff5f57]/80" /><span className="w-2 h-2 rounded-full bg-[#febc2e]/80" /><span className="w-2 h-2 rounded-full bg-[#28c840]/80" />
-                      <span className="ml-2 flex-1 min-w-0 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-black/30 border border-white/10 text-[11px] text-white/70">
-                        <Globe size={10} className="shrink-0" /><span className="truncate">{h}</span>
-                      </span>
-                    </div>
-                    <div className="relative mt-3 text-[22px] font-extrabold tracking-tight truncate" style={{ color: col }}>{h.split("/")[0]}</div>
-                  </div>
-
-                  <div className="px-4 pt-3 pb-4">
-                    <div className="flex items-start gap-2">
+                <article key={c.id} className="group relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-white/15 transition-colors flex flex-col">
+                  <CasePreview url={c.url} host={h} color={col} v={c.pv} onRefreshed={refresh} />
+                  <div className="px-2.5 pt-2 pb-2.5 flex-1 flex flex-col">
+                    <div className="flex items-start gap-1.5">
                       {c.free ? (
                         <div className="min-w-0 flex-1">
-                          <div data-private="project" className="text-sm font-semibold text-[var(--text)] truncate">{c.title || h.split("/")[0]}</div>
+                          <div data-private="project" className="text-[13px] font-semibold text-[var(--text)] truncate">{c.title || h.split("/")[0]}</div>
                           <div className="text-[11px] text-[#fbbf24]">без проєкту</div>
                         </div>
                       ) : (
                         <Link href={`/leads/${c.number}`} className="min-w-0 flex-1">
-                          <div data-private="project" className="text-sm font-semibold text-[var(--text)] truncate hover:text-[var(--accent)]">{c.title}</div>
+                          <div data-private="project" className="text-[13px] font-semibold text-[var(--text)] truncate hover:text-[var(--accent)]">{c.title}</div>
                           <div className="text-[11px] text-[var(--text-dim)] truncate">#{c.number}{c.client ? <span data-private={isPhone(c.client) ? "contacts" : "name"}> · {c.client}</span> : null}</div>
                         </Link>
                       )}
                       {c.free ? (
-                        <span className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => setForm(c)} title="Змінити" className="p-1 rounded-md text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.06] cursor-pointer"><Pencil size={13} /></button>
-                          <button onClick={() => remove(c)} title="Видалити" className="p-1 rounded-md text-[var(--text-dim)] hover:text-[#f87171] hover:bg-white/[0.06] cursor-pointer"><Trash2 size={13} /></button>
+                        <span className="shrink-0 flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <button onClick={() => setForm(c)} title="Змінити" aria-label="Змінити кейс" className="p-1 rounded-md text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.06] cursor-pointer"><Pencil size={12} /></button>
+                          <button onClick={() => remove(c)} title="Видалити" aria-label="Видалити кейс" className="p-1 rounded-md text-[var(--text-dim)] hover:text-[#f87171] hover:bg-white/[0.06] cursor-pointer"><Trash2 size={12} /></button>
                         </span>
                       ) : c.done
-                        ? <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-[#4ade80] bg-[#22c55e]/12">здано {fmtDate(c.date)}</span>
-                        : <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold" style={{ color: c.stageColor, background: `${c.stageColor}1f` }}>{c.stage}</span>}
+                        ? <span className="shrink-0 px-1 py-0.5 rounded text-[10px] font-semibold text-[#4ade80] bg-[#22c55e]/12" title={`здано ${fmtDate(c.date)}`}>{fmtDate(c.date).slice(0, 5)}</span>
+                        : <span className="shrink-0 max-w-[45%] truncate px-1 py-0.5 rounded text-[10px] font-semibold" style={{ color: c.stageColor, background: `${c.stageColor}1f` }}>{c.stage}</span>}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                      {c.niche && <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] text-[var(--text-muted)]"><Tag size={10} />{c.niche}</span>}
-                      {c.geo && <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/[0.04] text-[var(--text-muted)]"><MapPin size={10} />{c.geo}</span>}
-                      {c.service && <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] text-[var(--text-muted)]">{c.service}</span>}
-                    </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button onClick={() => copyOne(c)}
-                        className={`h-9 flex items-center justify-center gap-1.5 rounded-xl border text-sm cursor-pointer transition-colors ${copied === c.id ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]" : "border-[var(--border)] text-[var(--text)] hover:bg-white/[0.04]"}`}>
-                        {copied === c.id ? <><Check size={14} />Скопійовано</> : <><Copy size={14} />Копіювати</>}
+                    {(c.niche || c.geo || c.service) && (
+                      <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+                        {c.niche && <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.04] text-[var(--text-muted)]"><Tag size={9} />{c.niche}</span>}
+                        {c.geo && <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.04] text-[var(--text-muted)]"><MapPin size={9} />{c.geo}</span>}
+                        {c.service && <span className="px-1.5 py-0.5 rounded bg-white/[0.04] text-[var(--text-muted)] truncate max-w-full">{c.service}</span>}
+                      </div>
+                    )}
+                    <div className="mt-auto pt-2 grid grid-cols-2 gap-1.5">
+                      <button onClick={() => copyOne(c)} aria-label={`Копіювати посилання ${h}`}
+                        className={`h-8 flex items-center justify-center gap-1 rounded-lg border text-xs cursor-pointer transition-colors ${copied === c.id ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]" : "border-[var(--border)] text-[var(--text)] hover:bg-white/[0.04]"}`}>
+                        {copied === c.id ? <><Check size={13} /><span className="hidden sm:inline">Скопійовано</span></> : <><Copy size={13} /><span className="hidden sm:inline">Копіювати</span></>}
                       </button>
-                      <a href={c.url} target="_blank" rel="noopener noreferrer"
-                        className="h-9 flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-black hover:brightness-110" style={{ background: col }}>
-                        <ExternalLink size={14} />Відкрити
+                      <a href={c.url} target="_blank" rel="noopener noreferrer" aria-label={`Відкрити ${h}`}
+                        className="h-8 flex items-center justify-center gap-1 rounded-lg text-xs font-semibold text-black hover:brightness-110" style={{ background: col }}>
+                        <ExternalLink size={13} /><span className="hidden sm:inline">Відкрити</span>
                       </a>
                     </div>
                     {c.free && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        <button onClick={() => setLinking(c)} className="h-8 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#fbbf24]/40 text-xs text-[#fbbf24] hover:bg-[#fbbf24]/[0.06] cursor-pointer">
-                          <Link2 size={13} />Зв&apos;язати з проєктом
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                        <button onClick={() => setLinking(c)} title="Зв'язати з проєктом" className="h-7 flex items-center justify-center gap-1 rounded-lg border border-dashed border-[#fbbf24]/40 text-[11px] text-[#fbbf24] hover:bg-[#fbbf24]/[0.06] cursor-pointer">
+                          <Link2 size={12} /><span className="truncate">Зв&apos;язати</span>
                         </button>
-                        <button onClick={() => createProject(c)} className="h-8 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.04] cursor-pointer">
-                          <FolderPlus size={13} />Створити проєкт
+                        <button onClick={() => createProject(c)} title="Створити проєкт" className="h-7 flex items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.04] cursor-pointer">
+                          <FolderPlus size={12} /><span className="truncate">Проєкт</span>
                         </button>
                       </div>
                     )}
@@ -199,6 +191,43 @@ export default function CasesView() {
         )}
       {form && <CaseForm row={form === "new" ? null : form} niches={niches.map(([x]) => x)} onClose={() => setForm(null)} onSaved={refresh} />}
       {linking && <LinkModal row={linking} onClose={() => setLinking(null)} onDone={refresh} />}
+    </div>
+  );
+}
+
+// Site preview: a fixed 4:3 box (no layout shift), lazy <img> from our cache; while there is none — the domain «browser» tile.
+function CasePreview({ url, host: h, color, v, onRefreshed }: { url: string; host: string; color: string; v?: number | null; onRefreshed: () => void }) {
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ver, setVer] = useState<number | null>(v ?? null);
+  async function refreshShot(e: React.MouseEvent) {
+    e.preventDefault(); e.stopPropagation();
+    setBusy(true);
+    try {
+      const r = await api("/api/cases/preview", "POST", { url });
+      if (r.ready) { setVer(r.v); setFailed(false); onRefreshed(); toast({ kind: "success", title: "Превʼю оновлено", duration: 1500 }); }
+      else toast({ kind: "info", title: "Превʼю готується", text: "сервіс знімає сайт — подивись за хвилину", duration: 3000 });
+    } catch (err) { toastError((err as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <div className="relative aspect-[4/3] overflow-hidden border-b border-[var(--border)]" style={{ background: `linear-gradient(135deg, ${color}26, transparent 70%)` }}>
+      {/* fallback tile (always under the picture) */}
+      <div className="absolute inset-0 px-2.5 pt-2">
+        <div className="flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#ff5f57]/80" /><span className="w-1.5 h-1.5 rounded-full bg-[#febc2e]/80" /><span className="w-1.5 h-1.5 rounded-full bg-[#28c840]/80" />
+          <span className="ml-1.5 flex-1 min-w-0 flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/30 border border-white/10 text-[10px] text-white/70"><Globe size={9} className="shrink-0" /><span className="truncate">{h}</span></span>
+        </div>
+        <div className="mt-3 text-[17px] font-extrabold tracking-tight truncate" style={{ color }}>{h.split("/")[0]}</div>
+      </div>
+      {!failed && (
+        // eslint-disable-next-line @next/next/no-img-element -- our own cached bytes; next/image would re-encode them
+        <img src={previewSrc(url, ver)} alt={`Превʼю ${h}`} width={PREVIEW_W} height={PREVIEW_H} loading="lazy" decoding="async"
+          onError={() => setFailed(true)} className="absolute inset-0 w-full h-full object-cover object-top" />
+      )}
+      <button onClick={refreshShot} disabled={busy} title="Оновити превʼю" aria-label={`Оновити превʼю ${h}`}
+        className="absolute top-1.5 right-1.5 p-1.5 rounded-md bg-black/55 text-white/80 hover:text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer disabled:opacity-60">
+        <RefreshCw size={12} className={busy ? "animate-spin" : ""} />
+      </button>
     </div>
   );
 }
