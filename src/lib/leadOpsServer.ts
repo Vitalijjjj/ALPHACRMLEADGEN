@@ -22,7 +22,7 @@ export function stageOf(settings: CrmSettings, funnelId: string | null, status: 
 }
 
 /** move a lead to a stage of its funnel; dryRun returns what would change */
-export async function changeStage(leadId: string, status: string, by: By, opts: { dryRun?: boolean; closeReason?: string } = {}): Promise<OpResult<{ from: string; to: string }>> {
+export async function changeStage(leadId: string, status: string, by: By, opts: { dryRun?: boolean; closeReason?: string; at?: Date } = {}): Promise<OpResult<{ from: string; to: string }>> {
   await ensureSchema();
   const settings = await getCrmSettings();
   const lead = await db.lead.findUnique({ where: { id: leadId } });
@@ -41,15 +41,15 @@ export async function changeStage(leadId: string, status: string, by: By, opts: 
   await logStatusChange(db, settings, { id: leadId, status: lead.status, funnelId: updated.funnelId }, status);
   await syncStageTasks(db, settings, updated);
   await recordAction(leadId, "stage", by);
-  await afterStageChange(settings, updated, lead.status);
+  await afterStageChange(settings, updated, lead.status, opts.at);
   return { ok: true, changed: true, would, result: { from: lead.status, to: status } };
 }
 
 /** hook for side effects of a stage change (block 11: the «Запушити» task); replaced at startup by the bot module */
-let stageHook: ((settings: CrmSettings, lead: { id: string; status: string; funnelId: string | null }, from: string) => Promise<void>) | null = null;
+let stageHook: ((settings: CrmSettings, lead: { id: string; status: string; funnelId: string | null }, from: string, at?: Date) => Promise<void>) | null = null;
 export function onStageChange(fn: typeof stageHook) { stageHook = fn; }
-async function afterStageChange(settings: CrmSettings, lead: { id: string; status: string; funnelId: string | null }, from: string) {
-  if (stageHook) await stageHook(settings, lead, from).catch((e) => console.error("stage hook:", e instanceof Error ? e.message : e));
+async function afterStageChange(settings: CrmSettings, lead: { id: string; status: string; funnelId: string | null }, from: string, at?: Date) {
+  if (stageHook) await stageHook(settings, lead, from, at).catch((e) => console.error("stage hook:", e instanceof Error ? e.message : e));
 }
 
 export async function addComment(leadId: string, text: string, by: By, opts: { dryRun?: boolean } = {}): Promise<OpResult<{ id: string }>> {

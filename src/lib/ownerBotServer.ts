@@ -179,10 +179,10 @@ export async function groupIsOwnerChat(): Promise<boolean> {
 }
 
 // ── «Запушити» after КП / Попередньо погоджено / Інвойс / Зустріч проведена ──
-export async function ensurePushTask(leadId: string, stage: string, s?: OwnerBotSettings, at?: Date): Promise<string | null> {
+export async function ensurePushTask(leadId: string, stage: string, s?: OwnerBotSettings, at?: Date, force = false): Promise<string | null> {
   const st = s ?? (await getOwnerBot());
   // on only together with the owner bot (and its own switch): the existing «Задачі» rules keep working as they are
-  if (!st.enabled || !st.push.enabled || (!(stage in st.push.days) && !at)) return null;
+  if (!st.enabled || !st.push.enabled || (!(stage in st.push.days) && !force)) return null;
   const open = await db.task.findFirst({ where: { leadId, autoKind: PUSH_KIND, status: { not: "DONE" } }, select: { id: true } });
   if (open) return null; // no duplicate while one is open
   const n = st.push.days[stage] ?? 2;
@@ -191,7 +191,7 @@ export async function ensurePushTask(leadId: string, stage: string, s?: OwnerBot
   const r = await createTask(leadId, { title: PUSH_TITLE, deadline, autoKind: PUSH_KIND }, "owner");
   return r.ok && r.result ? r.result.id : null;
 }
-onStageChange(async (_settings, lead) => { await ensurePushTask(lead.id, lead.status); });
+onStageChange(async (_settings, lead, _from, at) => { await ensurePushTask(lead.id, lead.status, undefined, at); });
 /** the stage hook for the CRM's own PATCH route (same rule) */
 export async function afterCrmStageChange(lead: { id: string; status: string }) {
   try { await ensurePushTask(lead.id, lead.status); } catch (e) { console.error("push task:", e instanceof Error ? e.message : e); }
@@ -243,7 +243,7 @@ export async function handleUpdate(u: Update, now = new Date()): Promise<{ handl
     case "mi": { const l = await lead(cb.id); if (!l) break; await logNote(l.id, "Бот: власник на зустрічі"); await recordAction(l.id, "comment", "owner"); await done(`Удачі на зустрічі #${l.number}!`); break; }
     case "md": {
       const l = await lead(cb.id); if (!l) break;
-      const r = await changeStage(l.id, "MEETING_DONE", "owner");
+      const r = await changeStage(l.id, "MEETING_DONE", "owner", { at: now });
       await logNote(l.id, "Бот: зустріч проведена (власник у Telegram)");
       await send(s, { text: r.ok ? `✅ #${l.number}: «Зустріч проведена»` : `Не вдалося змінити стадію: ${r.error}`, buttons: base ? [[{ text: "Картка", url: leadUrl(base, l.number) }]] : [] });
       break;

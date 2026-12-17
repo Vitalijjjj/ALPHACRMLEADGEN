@@ -173,7 +173,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     if (body.kpAt !== undefined) await syncMeetingTasks(db, id, lead.kpAt);
     // the meeting form: «Створити задачу «Запушити» після зустрічі» — due N working days after the meeting
-    if (body.pushAfterMeeting === true && lead.kpAt) await ensurePushTask(id, "MEETING_DONE", undefined, lead.kpAt).catch(() => null);
+    if (body.pushAfterMeeting === true && lead.kpAt) await ensurePushTask(id, "MEETING_DONE", undefined, lead.kpAt, true).catch(() => null);
     // the live site added to the project later → the deals handed over from it (Підписка / Апсейл) get it too
     if (body.caseUrl !== undefined && lead.caseUrl && lead.caseUrl !== existing.caseUrl) {
       await db.lead.updateMany({ where: { sourceLeadId: id, OR: [{ caseUrl: null }, { caseUrl: existing.caseUrl ?? "" }] }, data: { caseUrl: lead.caseUrl } });
