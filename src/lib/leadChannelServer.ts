@@ -1,5 +1,7 @@
 // «Звідки лід» — server: recompute (after every GA4 sync: leads of the last 5 days + leads that have no row yet),
 // a manager's manual choice (never overwritten), reads for the card / list / filter / report.
+import { syncSourceFromChannels } from "@/lib/cardSimpleServer";
+import { sourceFromManual } from "@/lib/cardSimple";
 import { db, ensureSchema } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { ensureLeadChannelSchema } from "@/lib/leadChannelSchema";
@@ -69,6 +71,7 @@ export async function refreshLeadChannels(now = new Date(), opts: { days?: numbe
   const todo = rows.filter((r) => !r.manual);
   const channels = await computeChannels(todo, now);
   for (const r of todo) await upsert(r.id, channels.get(r.id)!);
+  await syncSourceFromChannels(todo, channels); // only new leads (src_auto) — old ones keep their «Джерело»
   return { computed: todo.length, skippedManual: rows.length - todo.length };
 }
 
@@ -88,6 +91,8 @@ export async function setManualChannel(leadId: string, channel: string, campaign
     VALUES (${leadId}, ${m.channel}, ${m.campaignType}, 'manual', true, ${by}, now())
     ON CONFLICT ("leadId") DO UPDATE SET "channel" = EXCLUDED."channel", "campaignType" = EXCLUDED."campaignType",
       "certainty" = 'manual', "manual" = true, "manualBy" = EXCLUDED."manualBy", "computedAt" = now()`;
+  const src = sourceFromManual(m.channel); // «Звідки» by hand → «Джерело» follows it (reports / CPL read the source)
+  if (src) await db.lead.updateMany({ where: { id: leadId, NOT: { source: src } }, data: { source: src } });
   return true;
 }
 

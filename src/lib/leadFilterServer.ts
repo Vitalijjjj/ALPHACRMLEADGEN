@@ -38,6 +38,7 @@ export async function searchWhere(search: string): Promise<Prisma.LeadWhereInput
       { niche: ci(s) },
       { geo: ci(s) },
       { comment: ci(s) },
+      { activities: { some: { type: "NOTE", content: ci(s) } } }, // the comment feed (form answers live there now)
       { source: ci(s) },
       { sourceDetail: ci(s) },
       { service: ci(s) },
