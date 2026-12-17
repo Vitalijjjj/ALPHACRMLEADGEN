@@ -20,10 +20,6 @@
       "schedule": "0 22 * * *"
     },
     {
-      "path": "/api/ads/google/sync",
-      "schedule": "0 5 * * *"
-    },
-    {
       "path": "/api/ads/facebook/sync",
       "schedule": "30 6 * * *"
     },

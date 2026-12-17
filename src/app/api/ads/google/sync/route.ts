@@ -4,8 +4,8 @@ import { runGoogleAdsSync } from "@/lib/gadsFeedServer";
 
 export const maxDuration = 60;
 
-// Google Sheet «Google → CRM» / «Google запити» / «GA зміни» / «GA аудит…» → GAds* tables. Vercel cron
-// (GET with `Authorization: Bearer $CRON_SECRET`) once a day, or the owner's «Оновити» (POST). Idempotent. Reads the sheet only.
+// Google Sheet «Google → CRM» / «Google запити» / «GA зміни» / «GA аудит…» → GAds* tables. Daily: inside /api/site/sync
+// (its last step, no separate cron); here: the owner's «Оновити» (POST) or a GET with `Authorization: Bearer $CRON_SECRET`. Idempotent. Reads the sheet only.
 async function allowed(req: NextRequest): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.get("authorization") === `Bearer ${secret}`) return true;

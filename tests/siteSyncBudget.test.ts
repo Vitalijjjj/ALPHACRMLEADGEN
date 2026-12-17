@@ -5,7 +5,7 @@ import { readFileSync } from "fs";
 import { ga4Call, pageReport, type ApiReport, type Ga4Io } from "@/lib/ga4Api";
 import { LEAD_FIELDS, fetchWithFallback } from "@/lib/ga4Leads";
 import { leadSyncCore, type LeadLogEntry, type LeadSyncIo } from "@/lib/ga4LeadsServer";
-import { runSitePipeline } from "@/lib/siteSyncBudget";
+import { GOOGLE_SKIPPED, runSitePipeline } from "@/lib/siteSyncBudget";
 import { SKIPPED, TimeBudgetError, budgetFrom, eachChunkWithinBudget, requestTimeoutMs } from "@/lib/timeBudget";
 import { type AttributionRunResult } from "@/lib/leadAttributionServer";
 import type { SiteSyncResult } from "@/lib/siteServer";
@@ -264,4 +264,50 @@ test("pipeline: the whole function never passes the deadline — any main-sync d
       assert.ok(c.now() <= DEADLINE, `main sync ${site} ms, GA4 ${mode}: finished at ${c.now()} ms (deadline ${DEADLINE})`);
     }
   }
+});
+
+// ── the Google Ads sheets: last step of /api/site/sync (no separate cron) ──
+
+test("pipeline: a FAST run → the Google sheets sync runs after the GA4 steps", async () => {
+  const c = clock(); const b = budgetFrom(0, c.now);
+  const order: string[] = []; const skipped: string[] = [];
+  const out = await runSitePipeline({
+    site: async () => { order.push("site"); c.advance(5_000); return okSite; },
+    leads: async () => { order.push("leads"); c.advance(5_000); return {}; },
+    google: async (bb) => { order.push(`google@${bb.left()}`); c.advance(3_000); return { ok: true }; },
+    skipLog: async (r) => { skipped.push(r); },
+  }, b);
+  assert.deepEqual(order, ["site", "leads", "google@42000"]);
+  assert.deepEqual(out.googleSheets, { ok: true });
+  assert.deepEqual(skipped, []);
+  assert.ok(c.now() <= DEADLINE);
+});
+
+test("pipeline: a SLOW run (< 15 s left) → the Google sheets are skipped with a journal entry; the main result (200) stays", async () => {
+  const c = clock(); const b = budgetFrom(0, c.now);
+  let ran = false; const skipped: string[] = [];
+  const out = await runSitePipeline({
+    site: async (ms) => { c.advance(Math.min(ms, 40_000)); return okSite; },
+    leads: async () => { c.advance(1_000); return {}; }, // 11 s left
+    google: async () => { ran = true; return { ok: true }; },
+    skipLog: async (r) => { skipped.push(r); },
+  }, b);
+  assert.equal(ran, false);
+  assert.deepEqual(skipped, [GOOGLE_SKIPPED]);
+  assert.equal(GOOGLE_SKIPPED, `${SKIPPED} (Google sheets)`);
+  assert.deepEqual(out.googleSheets, { skipped: GOOGLE_SKIPPED });
+  assert.equal(out.site.ok, true);
+});
+
+test("pipeline: a failing Google sheets step never breaks the answer", async () => {
+  const c = clock(); const b = budgetFrom(0, c.now);
+  const out = await runSitePipeline({ site: async () => okSite, leads: async () => ({}), google: async () => { throw new Error("sheet down"); } }, b);
+  assert.equal(out.site.ok, true);
+  assert.deepEqual(out.googleSheets, { ok: false, error: "sheet down" });
+});
+
+test("vercel.json: no separate cron for /api/ads/google/sync (it runs inside /api/site/sync)", () => {
+  const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string }[] };
+  assert.ok(!v.crons.some((c) => c.path === "/api/ads/google/sync"));
+  assert.ok(v.crons.some((c) => c.path === "/api/site/sync"));
 });
