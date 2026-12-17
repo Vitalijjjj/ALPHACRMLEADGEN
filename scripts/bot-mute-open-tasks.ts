@@ -1,6 +1,7 @@
-// Owner bot (night 17.12): «без нагадувань» for every task that is open NOW — only tasks created later get Telegram reminders.
+// Bot events (17.12): «без нагадувань» for every task that is open NOW — only tasks created later get task.due events.
+// Run once when the events are switched on (Settings → Бот). NOT run automatically.
 // DRY RUN BY DEFAULT. Writes only the new table BotTaskMute (task ids); tasks themselves are not changed.
-//   npx tsx --tsconfig tsconfig.json scripts/bot-mute-open-tasks.ts                       # dry run
+//   npx tsx --tsconfig tsconfig.json scripts/bot-mute-open-tasks.ts [--dry-run]             # dry run (the default)
 //   npx tsx --tsconfig tsconfig.json scripts/bot-mute-open-tasks.ts --apply [--out file.csv]
 //   npx tsx --tsconfig tsconfig.json scripts/bot-mute-open-tasks.ts --rollback file.csv
 // Idempotent (ON CONFLICT DO NOTHING). The rollback file holds the task ids this run added (no titles).

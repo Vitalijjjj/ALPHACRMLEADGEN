@@ -32,7 +32,7 @@ export const ITEMS: SettingsItem[] = [
   { id: "duplicates", group: "sources", title: "Повторні звернення", hint: "Автоматичні дублі: одна людина — один лід", words: "дубль повторна заявка", ownerOnly: true },
   { id: "gadsCash", group: "sources", title: "Google Ads → кешфлоу", hint: "Витрати Google Ads у кешфлоу (вимкнено за замовчуванням)", words: "google ads витрати кешфлоу рахунок реклама", ownerOnly: true },
   { id: "ads", group: "sources", title: "Реклама (кампанії, ключі, таблиці)", hint: "Сторінка «Реклама» → її налаштування", words: "реклама google ads facebook таблиця кампанія", href: "/ads" },
-  { id: "ownerBot", group: "integrations", title: "Бот власника в Telegram", hint: "Нагадування про зустрічі, задачі, ранковий план (вимкнено за замовчуванням)", words: "бот telegram телеграм нагадування зустріч план черга", ownerOnly: true },
+  { id: "ownerBot", group: "integrations", title: "Бот (AI-бот власника)", hint: "Токен, тестовий режим, люди бота, події: зустрічі, задачі, ранковий план", words: "бот telegram телеграм токен нагадування зустріч план черга outbox", ownerOnly: true },
   { id: "sync", group: "integrations", title: "Оновити всі звіти", hint: "Search Console, GA4, Clarity, Facebook — те саме, що роблять щоденні запуски", words: "ga4 seo clarity facebook синхронізація оновити", ownerOnly: true },
   { id: "site", group: "integrations", title: "Сайт (GA4)", hint: "Звіт сайту і відповідність заявок GA4", words: "ga4 сайт аналітика gtm", href: "/site" },
   { id: "seo", group: "integrations", title: "SEO (Search Console)", hint: "Пошукові запити й сторінки", words: "seo search console", href: "/seo" },
