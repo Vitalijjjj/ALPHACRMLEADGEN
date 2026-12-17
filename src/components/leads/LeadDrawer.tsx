@@ -1024,12 +1024,7 @@ export default function LeadDrawer({
       case "niche": return (
         <Field label={label} value={lead.niche ?? ""} onSave={(v) => patch({ niche: v })} />
       );
-      case "source": return (
-        <div className="grid grid-cols-2 gap-x-4">
-                      <Field label={label} kind="select" options={leadSources.map((s) => s.value)} value={lead.source ?? ""} onSave={(v) => patch({ source: v })} />
-                      <Field label="Кампанія / деталі" value={lead.sourceDetail ?? ""} onSave={(v) => patch({ sourceDetail: v })} />
-                    </div>
-      );
+      case "source": return null; // one visible «Звідки» (block above); «Джерело» for reports is set in its editor
       case "heardFrom": return (
         <div className="py-1.5">
           <div className="text-[10px] uppercase tracking-wide text-[var(--text-dim)] mb-1">{label}</div>
@@ -1082,9 +1077,7 @@ export default function LeadDrawer({
           </div>
         </div>
       );
-      case "comment": return (
-        <Field label={label} kind="textarea" value={lead.comment ?? ""} onSave={(v) => patch({ comment: v })} />
-      );
+      case "comment": return null; // the comment feed below replaces the field (data kept)
       case "siteStructure": return (
         <Field label={label} kind="textarea" value={lead.siteStructure ?? ""} onSave={(v) => patch({ siteStructure: v })} />
       );
@@ -1493,7 +1486,8 @@ export default function LeadDrawer({
                     <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
                   )}
 
-                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} origin={lead.origin ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel} />
+                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} origin={lead.origin ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel}
+                    source={lead.source ?? ""} sources={leadSources.map((s) => s.value)} onSource={(v) => patch({ source: v })} />
                   <TechFields lead={lead} canEdit={can(access, funnel.id, "edit")} onSave={saveCustom} />
 
                   {funnel.payments && (

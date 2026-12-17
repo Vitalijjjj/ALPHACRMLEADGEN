@@ -1,5 +1,6 @@
 // Automatic lead intake: a form submission (Facebook Lead Ads via Make / Zapier / script, a site form…) → a CRM lead.
 // Used by the webhook /api/leads/intake and by the «FB ліди → CRM» sheet import (leads nobody entered by hand).
+import { SRC_AUTO } from "@/lib/cardSimple";
 import { setSubmittedAt } from "@/lib/submittedAtServer";
 import { db, ensureSchema } from "@/lib/db";
 import { funnelWhere, getCrmSettings } from "@/lib/crmSettingsServer";
@@ -299,7 +300,7 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       email: b.email || null,
       telegram: x.telegram ? x.telegram.replace(/^@/, "").trim() || null : null,
       instagram: x.instagram ? x.instagram.replace(/^@/, "").trim() || null : null,
-      comment: answersText(x.answers) || null,
+      comment: null, // the form answers go to the comment feed (below), not to a separate «Коментар» field
       budget: x.budget || null,
       ...amountFromBudget(x.budget, null),
       siteWhen: x.siteWhen || null,
@@ -309,12 +310,14 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       status,
       tags: [],
       usedServices: [],
-      customFields: { ...b.tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time },
+      customFields: { ...b.tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time, [SRC_AUTO]: "1" }, // src_auto: «Джерело» follows «Звідки»
       createdAt: at,
     },
   });
   await setSubmittedAt(lead.id, at, client); // «Час заявки»: the same moment as lead_date + lead_time (repeat requests never move it)
   await logCreation(client, settings, lead);
+  const text = answersText(x.answers);
+  if (text) await client.activity.create({ data: { leadId: lead.id, type: "NOTE", content: text, createdAt: at } });
   // the budget text always goes to the history; «Сума» was filled from it only when it is one number with a currency
   if (x.budget?.trim()) {
     const p = parseBudget(x.budget);

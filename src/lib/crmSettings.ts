@@ -7,6 +7,7 @@
 //           → win/loss rules: reasons list, whether a reason is required, which lead fields must be filled
 // Lead.status stores the stage id, Lead.funnelId the funnel (null = first funnel), Lead.closeReason the reason id.
 
+import { HIDDEN_BY_DEFAULT } from "@/lib/cardSimple";
 import { defaultSteps, normSteps, type StageStep } from "@/lib/stageSteps";
 import { LEAD_STATUSES, LOSS_STATUSES, LEGACY_ACTIVE_MAP } from "@/lib/leadOptions";
 import { normalizeFilter, type LeadFilter } from "@/lib/leadFilter";
@@ -123,7 +124,8 @@ const LATER_AFTER: Record<string, string> = { kpAt: "amount", heardFrom: "source
 export function defaultFunnelFields(): FunnelFields {
   return {
     sections: DEFAULT_CARD_SECTIONS.map((x) => ({ ...x })),
-    items: BUILTIN_FIELDS.map((f) => ({ id: f.key, builtin: true, label: f.label, section: f.section, type: "text" as const, options: [] })),
+    // «Де побачили», «Місто / гео», «Коментар», «Джерело» are not in a new card (night 17.12, block 7); a live base keeps its fields
+    items: BUILTIN_FIELDS.filter((f) => !HIDDEN_BY_DEFAULT.has(f.key)).map((f) => ({ id: f.key, builtin: true, label: f.label, section: f.section, type: "text" as const, options: [] })),
     seen: BUILTIN_FIELDS.map((f) => f.key),
   };
 }
