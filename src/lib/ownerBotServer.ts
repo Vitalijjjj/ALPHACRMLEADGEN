@@ -3,7 +3,7 @@
 //   BotSent (key PK) — every reminder / plan sent once (the tick is idempotent);
 //   BotTaskMute (taskId PK) — tasks that get NO reminders (scripts/bot-mute-open-tasks.ts marks the open ones at the start);
 //   BotQueueSkip (leadId PK, until) — «Пропустити» / «Пізніше» in the one-by-one call mode.
-// Telegram: the same bot as «Новий лід #N» (TELEGRAM_BOT_TOKEN); only the owner's chat; tests swap the transport.
+// Telegram: a SEPARATE bot (OWNER_BOT_TOKEN), not the group-chat bot (TELEGRAM_BOT_TOKEN, untouched); only the owner's chat; tests swap the transport.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { getCrmSettings } from "@/lib/crmSettingsServer";
@@ -20,7 +20,7 @@ import { changeStage, completeTask, createTask, logNote, moveTask, noAnswer, onS
 // ── transport (swapped by tests: no real Telegram) ──
 export type TgCall = (method: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; result?: unknown }>;
 const realTg: TgCall = async (method, payload) => {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const token = process.env.OWNER_BOT_TOKEN;
   if (!token) return { ok: false };
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });
@@ -125,12 +125,12 @@ export async function queueNow(now: Date, s: OwnerBotSettings) {
 // ── the tick ──
 export function icsUrl(leadId: string, at: Date): string {
   const base = appUrl();
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || process.env.CRON_SECRET;
+  const secret = process.env.OWNER_BOT_WEBHOOK_SECRET || process.env.CRON_SECRET;
   if (!base || !secret) return "";
   return `${base}/api/bot/ics?lead=${leadId}&t=${at.getTime()}&sig=${icsSig(leadId, at.getTime())}`;
 }
 export function icsSig(leadId: string, t: number) {
-  return createHmac("sha256", process.env.TELEGRAM_WEBHOOK_SECRET || process.env.CRON_SECRET || "-").update(`ics:${leadId}:${t}`).digest("hex").slice(0, 32);
+  return createHmac("sha256", process.env.OWNER_BOT_WEBHOOK_SECRET || process.env.CRON_SECRET || "-").update(`ics:${leadId}:${t}`).digest("hex").slice(0, 32);
 }
 export function icsOk(leadId: string, t: number, sig: string) {
   const a = Buffer.from(icsSig(leadId, t)), b = Buffer.from(sig);
@@ -173,10 +173,6 @@ export async function notifyOwnerNewLead(l: { number: number; name: string; phon
     return await send(s, newLeadMsg(appUrl(), l, repeatOf));
   } catch { return false; }
 }
-/** the group chat («Новий лід #N») is skipped when it IS the owner's chat and the owner bot is on — one message, not two */
-export async function groupIsOwnerChat(): Promise<boolean> {
-  try { const s = await getOwnerBot(); return s.enabled && String(process.env.TELEGRAM_CHAT_ID ?? "") === s.chatId; } catch { return false; }
-}
 
 // ── «Запушити» after КП / Попередньо погоджено / Інвойс / Зустріч проведена ──
 export async function ensurePushTask(leadId: string, stage: string, s?: OwnerBotSettings, at?: Date, force = false): Promise<string | null> {
@@ -205,7 +201,7 @@ export type Update = {
 };
 
 export function checkWebhookSecret(header: string | null): boolean {
-  const want = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const want = process.env.OWNER_BOT_WEBHOOK_SECRET;
   if (!want || !header) return false;
   const a = Buffer.from(want), b = Buffer.from(header);
   return a.length === b.length && timingSafeEqual(a, b);

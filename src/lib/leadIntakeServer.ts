@@ -1,6 +1,6 @@
 // Automatic lead intake: a form submission (Facebook Lead Ads via Make / Zapier / script, a site form…) → a CRM lead.
 // Used by the webhook /api/leads/intake and by the «FB ліди → CRM» sheet import (leads nobody entered by hand).
-import { groupIsOwnerChat, notifyOwnerNewLead } from "@/lib/ownerBotServer";
+import { notifyOwnerNewLead } from "@/lib/ownerBotServer";
 import { setSubmittedAt } from "@/lib/submittedAtServer";
 import { db, ensureSchema } from "@/lib/db";
 import { funnelWhere, getCrmSettings } from "@/lib/crmSettingsServer";
@@ -279,7 +279,7 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
     console.error("intake: auto tasks", e);
   }
   if (x.notify !== false) {
-    if (!(await groupIsOwnerChat())) await sendTelegram(telegramNewLead(lead.number, source, detail, { name: x.name, phone, email })).catch(() => false);
+    await sendTelegram(telegramNewLead(lead.number, source, detail, { name: x.name, phone, email })).catch(() => false);
     await notifyOwnerNewLead({ number: lead.number, name: x.name ?? "", phone: phone || null, from: [source, detail].filter(Boolean).join(" · ") });
   }
   return { ok: true, created: true, id: lead.id, number: lead.number };
@@ -396,7 +396,7 @@ async function intakeWithDuplicates(x: IntakeInput, b: Base): Promise<DupOutcome
         result: { ok: true, created: false, id: same.id, number: same.number, reason: decision.by, repeat: true },
         after: async () => {
           if (!notify) return;
-          if (!(await groupIsOwnerChat())) await sendTelegram(telegramRepeat(same.number, b.source, b.detail, who)).catch(() => false);
+          await sendTelegram(telegramRepeat(same.number, b.source, b.detail, who)).catch(() => false);
           await notifyOwnerNewLead({ number: same.number, name: x.name ?? "", phone: b.phone || null, from: [b.source, b.detail].filter(Boolean).join(" · ") }, same.number);
         },
       };
@@ -417,7 +417,7 @@ async function intakeWithDuplicates(x: IntakeInput, b: Base): Promise<DupOutcome
       after: async () => {
         try { await syncStageTasks(db, settings, lead); } catch (e) { console.error("intake: auto tasks", e); }
         if (notify) {
-          if (!(await groupIsOwnerChat())) await sendTelegram(linkedTo ? telegramLinkedNew(lead.number, linkedTo, b.source, b.detail, who) : telegramNewLead(lead.number, b.source, b.detail, who)).catch(() => false);
+          await sendTelegram(linkedTo ? telegramLinkedNew(lead.number, linkedTo, b.source, b.detail, who) : telegramNewLead(lead.number, b.source, b.detail, who)).catch(() => false);
           await notifyOwnerNewLead({ number: lead.number, name: x.name ?? "", phone: b.phone || null, from: [b.source, b.detail].filter(Boolean).join(" · ") });
         }
       },

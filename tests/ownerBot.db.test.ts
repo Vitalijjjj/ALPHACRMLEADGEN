@@ -10,8 +10,8 @@ const skip = on ? false : "set TEST_DB=1 with a local DATABASE_URL of a database
 after(async () => { if (on) { const { db } = await import("@/lib/db"); await db.$disconnect(); } });
 
 test("owner bot end-to-end with a fake Telegram", { skip }, async () => {
-  delete process.env.TELEGRAM_BOT_TOKEN; // the group chat helper must not reach the network either
-  process.env.TELEGRAM_WEBHOOK_SECRET = "test-webhook-secret";
+  delete process.env.TELEGRAM_BOT_TOKEN; delete process.env.OWNER_BOT_TOKEN; // nothing may reach the network
+  process.env.OWNER_BOT_WEBHOOK_SECRET = "test-webhook-secret";
   process.env.CRON_SECRET = "test-cron-secret";
   process.env.APP_URL = "https://crm.example.com";
   const { db } = await import("@/lib/db");

@@ -11,7 +11,7 @@ export async function GET() {
   if ("error" in gate) return gate.error;
   if (!gate.access.owner) return NextResponse.json({ error: "Лише власник" }, { status: 403 });
   const s = await getOwnerBot();
-  return NextResponse.json({ ...s, env: { token: !!process.env.TELEGRAM_BOT_TOKEN, webhookSecret: !!process.env.TELEGRAM_WEBHOOK_SECRET, cron: !!process.env.CRON_SECRET } });
+  return NextResponse.json({ ...s, env: { token: !!process.env.OWNER_BOT_TOKEN, webhookSecret: !!process.env.OWNER_BOT_WEBHOOK_SECRET, cron: !!process.env.CRON_SECRET } });
 }
 
 export async function PUT(req: NextRequest) {

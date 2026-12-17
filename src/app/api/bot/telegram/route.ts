@@ -3,7 +3,7 @@ import { checkWebhookSecret, handleUpdate, type Update } from "@/lib/ownerBotSer
 
 export const maxDuration = 30;
 
-// Telegram webhook of the owner bot. Telegram sends `X-Telegram-Bot-Api-Secret-Token` = TELEGRAM_WEBHOOK_SECRET
+// Telegram webhook of the owner bot. Telegram sends `X-Telegram-Bot-Api-Secret-Token` = OWNER_BOT_WEBHOOK_SECRET
 // (set once with setWebhook … secret_token=…). Only the owner's chat is answered; any other chat is ignored.
 export async function POST(req: NextRequest) {
   if (!checkWebhookSecret(req.headers.get("x-telegram-bot-api-secret-token"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

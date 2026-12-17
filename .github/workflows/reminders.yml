@@ -12,4 +12,5 @@ jobs:
       - name: Trigger reminders endpoint
         run: |
           curl -sf "https://alphacrmleadgen.vercel.app/api/reminders" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             || echo "Reminders request failed"

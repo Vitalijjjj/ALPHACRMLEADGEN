@@ -1,9 +1,27 @@
 // The call queue of the day (morning plan, /next, Bot API). Pure. Shared by the owner bot and the Bot API (identical file).
-// Order: 1 agreed time today · 2 new leads · 3 Інвойс · 4 Попередньо погоджено · 5 Зустріч проведена · 6 КП ·
-//        7 Зустріч призначена · 8 Цільовий лід (QUALIFIED) · 9 the rest. «Передоплата отримана» is not called — listed apart when stale.
+// Order (owner, 17.12): 1 agreed time today · 2 Новий лід · 3 Кваліфікація · 4 Інвойс · 5 Попередньо погоджено · 6 Зустріч проведена ·
+//        7 КП · 8 Зустріч призначена · 9 Цільовий лід · 10 the rest. «Передоплата отримана» is not called — listed apart when stale.
+// A stage is matched by its id or by its exact name (custom funnels), like leadFactsServer does for «Цільовий лід» (id QUALIFIED).
 import { zoned } from "@/lib/ownerTime";
 
-export const QUEUE_ORDER = ["NEW_LEAD", "INVOICE", "PRE_AGREED", "MEETING_DONE", "PROPOSAL", "SCHEDULED_PROPOSAL", "QUALIFIED"] as const;
+export const QUEUE_ORDER: readonly { id: string; labels: string[] }[] = [
+  { id: "NEW_LEAD", labels: ["новий лід"] },
+  { id: "QUALIFICATION", labels: ["кваліфікація"] },
+  { id: "INVOICE", labels: ["інвойс"] },
+  { id: "PRE_AGREED", labels: ["попередньо погоджено"] },
+  { id: "MEETING_DONE", labels: ["зустріч проведена"] },
+  { id: "PROPOSAL", labels: ["комерційна пропозиція", "кп"] },
+  { id: "SCHEDULED_PROPOSAL", labels: ["зустріч призначена"] },
+  { id: "QUALIFIED", labels: ["цільовий лід"] },
+];
+const REST_RANK = QUEUE_ORDER.length + 2;
+/** 0-based place in QUEUE_ORDER, or -1 */
+export function queueStageIndex(status: string, label = ""): number {
+  const byId = QUEUE_ORDER.findIndex((q) => q.id === status);
+  if (byId >= 0) return byId;
+  const l = label.trim().toLowerCase();
+  return l ? QUEUE_ORDER.findIndex((q) => q.labels.includes(l)) : -1;
+}
 export const PREPAYMENT = "PREPAYMENT";
 
 export type QueueLead = {
@@ -22,8 +40,8 @@ export function callQueue(leads: QueueLead[], now: Date, tz: string, skip: Set<s
   for (const l of leads) {
     if (l.stageKind !== "active" || l.status === PREPAYMENT || skip.has(l.id)) continue;
     const a = agreed(l);
-    const i = (QUEUE_ORDER as readonly string[]).indexOf(l.status);
-    out.push({ ...l, agreedAt: a, idleDays: idleDays(l, now), rank: a ? 1 : i >= 0 ? i + 2 : 9 });
+    const i = queueStageIndex(l.status, l.stageLabel);
+    out.push({ ...l, agreedAt: a, idleDays: idleDays(l, now), rank: a ? 1 : i >= 0 ? i + 2 : REST_RANK });
   }
   return out.sort((x, y) => x.rank - y.rank
     || (x.agreedAt && y.agreedAt ? x.agreedAt.getTime() - y.agreedAt.getTime() : 0)

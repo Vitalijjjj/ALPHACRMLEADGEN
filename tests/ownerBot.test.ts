@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { zoned, zonedToUtc, addWorkdays, inQuiet, timeBoth } from "@/lib/ownerTime";
-import { callQueue, stalePrepayments, type QueueLead } from "@/lib/callQueue";
+import { callQueue, queueStageIndex, stalePrepayments, type QueueLead } from "@/lib/callQueue";
 import { normalizeOwnerBot, dueAt, newLeadMsg, meetingMsg, clientMsg, planMsg, parseCallback, clientLang, gcalLink, icsText, type Meeting } from "@/lib/ownerBot";
 
 const S = normalizeOwnerBot({});
@@ -60,17 +60,22 @@ test("tasks: on the day at the workday start, and 30 min before a timed one; mor
 
 const L = (o: Partial<QueueLead> & { id: string; status: string }): QueueLead => ({ number: Number(o.id.replace(/\D/g, "")) || 1, name: o.id, phone: null, stageLabel: o.status, stageKind: "active", calendarAt: null, pushAt: null, lastActionAt: null, createdAt: new Date("2026-12-10T10:00:00Z"), ...o });
 
-test("call queue order: agreed time today → new → Інвойс → Попередньо погоджено → Зустріч проведена → КП → Зустріч призначена → Цільовий → rest", () => {
+test("call queue order (owner 17.12): agreed time → Новий → Кваліфікація → Інвойс → Попередньо погоджено → Зустріч проведена → КП → Зустріч призначена → Цільовий лід → rest", () => {
   const now = new Date("2026-12-18T11:00:00Z");
   const leads = [
-    L({ id: "r1", status: "MISSED_CALL" }), L({ id: "q8", status: "QUALIFIED" }), L({ id: "s7", status: "SCHEDULED_PROPOSAL" }), L({ id: "p6", status: "PROPOSAL" }),
-    L({ id: "md5", status: "MEETING_DONE" }), L({ id: "pa4", status: "PRE_AGREED" }), L({ id: "i3", status: "INVOICE" }), L({ id: "n2", status: "NEW_LEAD" }),
+    L({ id: "r1", status: "MISSED_CALL" }), L({ id: "q9", status: "QUALIFIED" }), L({ id: "s8", status: "SCHEDULED_PROPOSAL" }), L({ id: "p7", status: "PROPOSAL" }),
+    L({ id: "md6", status: "MEETING_DONE" }), L({ id: "pa5", status: "PRE_AGREED" }), L({ id: "i4", status: "INVOICE" }), L({ id: "k3", status: "QUALIFICATION" }), L({ id: "n2", status: "NEW_LEAD" }),
     L({ id: "a1", status: "PROPOSAL", calendarAt: new Date("2026-12-18T15:00:00Z") }), L({ id: "pp", status: "PREPAYMENT", lastActionAt: new Date("2026-12-10T10:00:00Z") }),
     L({ id: "w", status: "WON", stageKind: "win" }),
   ];
-  assert.deepEqual(callQueue(leads, now, "Europe/Warsaw").map((e) => e.id), ["a1", "n2", "i3", "pa4", "md5", "p6", "s7", "q8", "r1"]);
+  assert.deepEqual(callQueue(leads, now, "Europe/Warsaw").map((e) => e.id), ["a1", "n2", "k3", "i4", "pa5", "md6", "p7", "s8", "q9", "r1"]);
   assert.deepEqual(stalePrepayments(leads, now, 3).map((e) => e.id), ["pp"]);
-  assert.deepEqual(callQueue(leads, now, "Europe/Warsaw", new Set(["a1", "n2"])).map((e) => e.id).slice(0, 2), ["i3", "pa4"]);
+  assert.deepEqual(callQueue(leads, now, "Europe/Warsaw", new Set(["a1", "n2"])).map((e) => e.id).slice(0, 2), ["k3", "i4"]);
+  // «Цільовий лід» and «Кваліфікація» are different stages; a custom funnel is matched by the exact stage name
+  assert.equal(queueStageIndex("QUALIFIED"), 7);
+  assert.equal(queueStageIndex("QUALIFICATION"), 1);
+  assert.equal(queueStageIndex("stg_custom_1", "Цільовий лід"), 7);
+  assert.equal(queueStageIndex("stg_custom_2", "Щось інше"), -1);
 });
 
 test("texts: new lead with a copyable phone and a link; repeat request; meeting start buttons; «Закинь клієнту» in Kyiv time", () => {

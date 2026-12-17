@@ -52,7 +52,7 @@ export default function OwnerBotSetting() {
             Пише лише в чат власника. Тиша {d.quietFrom}–{d.quietTo} (крім зустрічей у цей час).
           </p>
           <p className="text-[11px] mt-1 text-[var(--text-dim)]">
-            Токен {env.token ? "✓" : "✗"} · секрет вебхука {env.webhookSecret ? "✓" : "✗ (TELEGRAM_WEBHOOK_SECRET)"} · CRON_SECRET {env.cron ? "✓" : "✗"}
+            Токен {env.token ? "✓" : "✗ (OWNER_BOT_TOKEN)"} · секрет вебхука {env.webhookSecret ? "✓" : "✗ (OWNER_BOT_WEBHOOK_SECRET)"} · CRON_SECRET {env.cron ? "✓" : "✗"}
           </p>
         </div>
         <button type="button" role="switch" aria-checked={d.enabled} aria-label="Бот власника" disabled={busy}
