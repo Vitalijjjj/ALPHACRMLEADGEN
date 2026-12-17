@@ -33,6 +33,7 @@ import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
 import TechFields from "@/components/leads/TechFields";
 import ChannelBlock, { type LeadChannelView } from "@/components/leads/ChannelBlock";
+import type { OriginView } from "@/lib/leadOrigin";
 import TouchBar from "@/components/leads/TouchBar";
 import { LeadStepDots } from "@/components/leads/StepDots";
 import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
@@ -109,6 +110,7 @@ interface LeadDetail {
   partnerId?: string | null;
   submittedAt?: string | null;
   channel?: LeadChannelView | null;
+  origin?: OriginView | null;
   sourceLead: LinkedLead | null;
   transfers: LinkedLead[];
   linked: LinkedLead[];     // linked by hand
@@ -1491,7 +1493,7 @@ export default function LeadDrawer({
                     <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
                   )}
 
-                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel} />
+                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} origin={lead.origin ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel} />
                   <TechFields lead={lead} canEdit={can(access, funnel.id, "edit")} onSave={saveCustom} />
 
                   {funnel.payments && (

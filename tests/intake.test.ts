@@ -52,6 +52,7 @@ const SITE = {
   ga_client_id: "123456789.1765000000", page_url: "https://alphadigitalua.com/landing?gclid=Cj0K",
   utm_source: "google", utm_medium: "cpc", utm_campaign: "search", utm_term: "сайт", utm_content: "ad1",
   lead_date: "2026-12-10", lead_time: "14:35",
+  max_scroll_pct: "60", scroll_depth: "2/3", time_on_page: "35", // the site may send these later (night 17.12)
 };
 
 test("site payload: every new key lands in tech, nothing in the comment", () => {

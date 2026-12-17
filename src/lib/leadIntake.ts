@@ -34,10 +34,19 @@ export const TECH_FIELDS: { key: string; label: string }[] = [
   { key: "landing_page", label: "Сторінка входу" },
   { key: "referrer", label: "Referrer" },
   { key: "ga_client_id", label: "GA client_id" },
+  // the site may send these later (engagement on the page before the request) — kept as is, shown in «Звідки»
+  { key: "max_scroll_pct", label: "Глибина скролу, %" },
+  { key: "scroll_depth", label: "Глибина скролу" },
+  { key: "time_on_page", label: "Час на сторінці, с" },
+  // copies of the site form's «Форма» / «Звідки на сайті» answers (they stay in the comment as before)
+  { key: "site_form", label: "Форма (сайт)" },
+  { key: "site_place", label: "Звідки на сайті" },
 ];
 
 /** Keys added for the site form — old payloads never produce them (compatibility tests rely on this list) */
-export const SITE_TECH_KEYS = ["site_lead_id", "gbraid", "wbraid", "campaignid", "adgroupid", "keyword", "matchtype", "landing_page", "referrer", "ga_client_id"] as const;
+export const SITE_TECH_KEYS = ["site_lead_id", "gbraid", "wbraid", "campaignid", "adgroupid", "keyword", "matchtype", "landing_page", "referrer", "ga_client_id", "max_scroll_pct", "scroll_depth", "time_on_page"] as const;
+/** form answers the site sends in Ukrainian («Форма», «Звідки на сайті») → also kept as technical keys (answers unchanged) */
+export const SITE_ANSWER_KEYS: Record<string, string> = { "форма": "site_form", "звідки_на_сайті": "site_place" };
 
 export const INTAKE_LABEL: Record<string, string> = { webhook: "Автоматично (вебхук)", sheet: "Автоматично (таблиця FB)" };
 

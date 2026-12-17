@@ -91,6 +91,16 @@ export async function setManualChannel(leadId: string, channel: string, campaign
   return true;
 }
 
+/** recompute and store the channel of these leads (the card after a fresh GA4 match); a manual choice stays */
+export async function refreshChannelsFor(ids: string[], now = new Date()): Promise<number> {
+  if (!ids.length) return 0;
+  await ensureChannelTables();
+  const rows = await db.lead.findMany({ where: { id: { in: ids } }, select: { id: true, createdAt: true, source: true, customFields: true } });
+  const got = await computeChannels(rows, now);
+  for (const [id, c] of got) await upsert(id, c);
+  return got.size;
+}
+
 export type StoredChannel = ChannelInfo & { manual: boolean };
 /** stored rows; a lead without one is computed on the fly (not stored here — the next refresh stores it) */
 export async function channelsFor(rows: Row[], now = new Date()): Promise<Record<string, StoredChannel>> {
