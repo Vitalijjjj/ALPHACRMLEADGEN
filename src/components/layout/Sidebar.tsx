@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   LayoutDashboard, Users, CheckSquare,
   Bell, LogOut, X, Settings, Wallet, ChevronDown, Briefcase, Gem,
+  PanelLeftClose, PanelLeftOpen, ArrowLeftToLine, Pin,
 } from "lucide-react";
+import { useSidebarMode, type SidebarMode } from "@/lib/sidebarMode";
 import { useMobileMenu } from "@/lib/useMobileMenu";
 import { useAccess } from "@/lib/useAccess";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -236,7 +238,7 @@ const glassStyle: React.CSSProperties = {
   boxShadow: "4px 0 40px rgba(0,0,0,0.5), 1px 0 0 rgba(255,255,255,0.04) inset",
 };
 
-function NavContent({ onLinkClick }: { onLinkClick?: () => void }) {
+function NavContent({ onLinkClick, controls }: { onLinkClick?: () => void; controls?: React.ReactNode }) {
   const path = usePathname();
   const { access, loaded } = useAccess();
   const { settings } = useCrmSettings();
@@ -258,6 +260,7 @@ function NavContent({ onLinkClick }: { onLinkClick?: () => void }) {
             CRM
           </span>
         </div>
+        {controls && <div style={{ marginLeft: "auto", display: "flex", gap: 2 }}>{controls}</div>}
       </div>
 
       {/* Menu label */}
@@ -311,15 +314,115 @@ function NavContent({ onLinkClick }: { onLinkClick?: () => void }) {
   );
 }
 
+// ── desktop: collapse controls, icon rail, hidden + edge peek ──
+
+const ctrlBtn: React.CSSProperties = {
+  width: 28, height: 28, borderRadius: 8, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)",
+  color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s",
+};
+// one text on the server and in the browser (no hydration mismatch)
+const KEY_HINT = "⌘ або Ctrl + \\";
+
+function CtrlButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} style={ctrlBtn} className="sidebar-ctrl">
+      {children}
+    </button>
+  );
+}
+
+// Icons only (64 px): the same pages as the full menu; a group («Дашборд», «Облік») opens its first page.
+function RailNav({ setMode }: { setMode: (m: SidebarMode) => void }) {
+  const path = usePathname();
+  const { access, loaded } = useAccess();
+  const { settings } = useCrmSettings();
+  const allowed = (key: PageKey) => loaded && canPage(access, key) && !settings.hiddenPages.includes(key);
+  const dash = DASH_TABS.filter((t) => allowed(t.page));
+  const pnl = PNL_SECTIONS.filter((s) => allowed(s.page));
+  const inDash = dash.some((t) => path === t.href || (t.href === "/ads" && path.startsWith("/ads/")));
+  const inPnl = PNL_SECTIONS.some((s) => path === s.href || path.startsWith(`${s.href}/`));
+  type Item = { href: string; label: string; icon: typeof LayoutDashboard; active: boolean };
+  const items: Item[] = [
+    ...(dash.length ? [{ href: dash[0].href, label: "Дашборд", icon: LayoutDashboard, active: inDash }] : []),
+    ...nav.filter((n) => allowed(n.key)).flatMap((n): Item[] => [
+      { href: n.href, label: n.label, icon: n.icon, active: path.startsWith(n.href) },
+      ...(n.key === "tasks" && pnl.length ? [{ href: pnl[0].href, label: "Облік", icon: Wallet, active: inPnl }] : []),
+    ]),
+  ];
+  const link = (it: Item) => {
+    const Icon = it.icon;
+    return (
+      <Link key={it.href + it.label} href={it.href} aria-label={it.label} title={it.label} className="sidebar-rail-link"
+        style={{
+          display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 12, margin: "0 auto 4px",
+          transition: "all 0.15s", ...(it.active ? { background: "var(--accent)", color: "#000", boxShadow: "0 0 16px var(--accent-glow)" } : { color: "var(--text-muted)" }),
+        }}>
+        <Icon size={16} />
+      </Link>
+    );
+  };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", alignItems: "stretch" }}>
+      <div style={{ padding: "20px 0 12px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+        <Image src="/logo.svg" alt="AlphaCRM" width={30} height={30} />
+        <CtrlButton label={`Розгорнути меню (${KEY_HINT})`} onClick={() => setMode("full")}><PanelLeftOpen size={14} /></CtrlButton>
+        <CtrlButton label="Сховати меню повністю" onClick={() => setMode("hidden")}><ArrowLeftToLine size={14} /></CtrlButton>
+      </div>
+      <nav aria-label="Меню" style={{ flex: 1, overflowY: "auto", paddingTop: 4 }}>{items.map(link)}</nav>
+      <div style={{ padding: "10px 0 16px", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+        {allowed("settings") && link({ href: settingsItem.href, label: settingsItem.label, icon: Settings, active: path.startsWith(settingsItem.href) })}
+        <button type="button" onClick={() => signOut({ callbackUrl: "/login" })} aria-label="Вийти" title="Вийти" className="sidebar-rail-link"
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 12, margin: "0 auto", background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
+          <LogOut size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Sidebar() {
   const { isOpen, close } = useMobileMenu();
+  const { mode, peek, setMode, setPeek, init, shortcut } = useSidebarMode();
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { init(); }, [init]);
+  // Cmd/Ctrl + \ — collapse / expand (any keyboard layout: by the physical key)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === "Backslash" || e.key === "\\")) { e.preventDefault(); shortcut(); }
+      if (e.key === "Escape" && useSidebarMode.getState().peek) setPeek(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shortcut, setPeek]);
+
+  const openPeek = () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); setPeek(true); };
+  const closePeek = () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); leaveTimer.current = setTimeout(() => setPeek(false), 250); };
 
   return (
     <>
-      {/* Desktop sidebar — CSS class показує лише на lg+ */}
-      <aside className="sidebar-desktop" style={glassStyle}>
-        <NavContent />
+      {/* Desktop sidebar — CSS class показує лише на lg+; ширина й зсув контенту — від html[data-sidebar] (globals.css) */}
+      <aside
+        className={`sidebar-desktop${mode === "hidden" && peek ? " sidebar-peek" : ""}`}
+        style={glassStyle}
+        aria-label="Бічне меню"
+        onMouseEnter={mode === "hidden" ? openPeek : undefined}
+        onMouseLeave={mode === "hidden" ? closePeek : undefined}
+        onFocus={mode === "hidden" ? openPeek : undefined}
+        onBlur={mode === "hidden" ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) closePeek(); } : undefined}
+      >
+        {mode === "rail" ? <RailNav setMode={setMode} /> : (
+          <NavContent controls={mode === "hidden"
+            ? <CtrlButton label={`Закріпити меню (${KEY_HINT})`} onClick={() => setMode("full")}><Pin size={13} /></CtrlButton>
+            : <CtrlButton label={`Згорнути меню (${KEY_HINT})`} onClick={() => setMode("rail")}><PanelLeftClose size={14} /></CtrlButton>} />
+        )}
       </aside>
+
+      {/* hidden: the left edge — hover or keyboard focus slides the menu in */}
+      {mode === "hidden" && (
+        <button type="button" className="sidebar-edge" aria-label={`Показати меню (${KEY_HINT})`} title="Меню"
+          onMouseEnter={openPeek} onFocus={openPeek} onClick={openPeek} />
+      )}
 
       {/* Mobile overlay — CSS class показує лише на mobile */}
       {isOpen && (

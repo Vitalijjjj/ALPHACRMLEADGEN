@@ -4,10 +4,13 @@ import { Toaster } from "@/components/ui/toast";
 import { Dialogs } from "@/components/ui/dialogs";
 import AccessGate from "@/components/layout/AccessGate";
 import MobileNav from "@/components/layout/MobileNav";
+import { SIDEBAR_BOOT } from "@/lib/sidebarMode";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="h-full relative">
+      {/* the stored sidebar mode (full / icons / hidden) before the first paint — no jump on load */}
+      <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOT }} />
       <Sidebar />
       <div className="dashboard-content">
         <Header />
