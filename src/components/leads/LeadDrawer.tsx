@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
+import { leadTimeLabel, fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
@@ -1295,7 +1295,7 @@ export default function LeadDrawer({
                   </div>
                 )}
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-dim)]">
-<SubmittedAtChip value={lead.submittedAt ?? null} onSave={(v) => patch({ submittedAt: v })} />
+<SubmittedAtChip value={lead.submittedAt ?? null} createdAt={lead.createdAt} onSave={(v) => patch({ submittedAt: v })} />
                   <span title={fmtDateTime(lead.createdAt)}>Створено {timeAgo(lead.createdAt)}</span>
                   <span title={fmtDateTime(lead.updatedAt)}>Оновлено {timeAgo(lead.updatedAt)}</span>
                   {lead.amount ? <span data-private="amount" className="font-semibold text-[var(--accent)]">{formatMoney(lead.amount, lead.currency)}</span> : null}
@@ -1966,7 +1966,8 @@ export default function LeadDrawer({
 }
 
 /** «Заявка 14.12.2026, 21:05» (Kyiv) — the moment of the first request; click to fix it by hand */
-function SubmittedAtChip({ value, onSave }: { value: string | null; onSave: (v: string) => void }) {
+// «Заявка: 19.11 16:01» (Kyiv) at the top of the card — the lead's main time; unknown → the creation time, marked. Click — edit.
+function SubmittedAtChip({ value, createdAt, onSave }: { value: string | null; createdAt: string; onSave: (v: string) => void }) {
   const [edit, setEdit] = useState(false);
   if (edit) {
     return (
@@ -1980,8 +1981,9 @@ function SubmittedAtChip({ value, onSave }: { value: string | null; onSave: (v: 
     );
   }
   return (
-    <button onClick={() => setEdit(true)} title="Час заявки (Київ) — змінити" className="tabular-nums hover:text-[var(--text)] cursor-pointer">
-      Заявка {value ? fmtSubmitted(value) : "—"}
+    <button onClick={() => setEdit(true)} title={`${leadTimeLabel({ submittedAt: value, createdAt }).title} — змінити`}
+      className="tabular-nums font-medium text-[var(--text)] hover:text-[var(--accent)] cursor-pointer">
+      Заявка: {(() => { const t = leadTimeLabel({ submittedAt: value, createdAt }); return <>{t.text}{t.mark && <span className="font-normal text-[var(--text-dim)]"> · {t.mark}</span>}</>; })()}
     </button>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtSubmitted } from "@/lib/submittedAt";
+import { leadTimeLabel } from "@/lib/submittedAt";
 import { CertaintyChip, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -603,9 +603,11 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     ? <span data-private="amount" className="text-xs font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{formatMoney(lead.amount, lead.currency)}</span>
                     : <span className="text-xs text-[var(--text-dim)]">—</span>}
                 </td>
-                <td className="px-3 py-2 text-xs tabular-nums text-[var(--text-muted)] whitespace-nowrap" title="Час заявки (Київ)">
-                  {fmtSubmitted(lead.submittedAt)}
-                </td>
+                {(() => { const t = leadTimeLabel(lead); return (
+                  <td className="px-3 py-2 text-xs tabular-nums text-[var(--text-muted)] whitespace-nowrap" title={t.title}>
+                    {t.text}{t.mark && <span className="ml-1 text-[10px] text-[var(--text-dim)]">· {t.mark}</span>}
+                  </td>
+                ); })()}
                 <td className="px-3 py-2 text-xs text-[var(--text-muted)] whitespace-nowrap" title={new Date(lead.updatedAt).toLocaleString("uk-UA")}>
                   {timeAgo(lead.updatedAt)}
                 </td>

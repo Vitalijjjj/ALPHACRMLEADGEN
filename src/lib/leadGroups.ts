@@ -2,12 +2,13 @@
 // «last inquiry» (the list is sorted by it); the group stands in the list by the freshest activity of ANY of its leads.
 import type { RelKind } from "@/lib/leadRelations";
 
-export interface GLead { id: string; number?: number; createdAt: string | Date; lastInquiryAt?: string | Date | null }
+export interface GLead { id: string; number?: number; createdAt: string | Date; submittedAt?: string | Date | null; lastInquiryAt?: string | Date | null }
 export interface GEdge { leadId: string; mainId: string; kind: RelKind }
 export interface LeadGroup<T extends GLead> { head: T; rest: T[]; edges: GEdge[]; activity: number }
 
 const ms = (d: string | Date | null | undefined) => (d ? new Date(d).getTime() : 0);
-export const lastActivity = (l: GLead) => Math.max(ms(l.createdAt), ms(l.lastInquiryAt));
+// the lead's own moment is «Час заявки» (submittedAt), else createdAt — the list «нові зверху» goes by the request, not by the row
+export const lastActivity = (l: GLead) => Math.max(ms(l.submittedAt) || ms(l.createdAt), ms(l.lastInquiryAt));
 
 /**
  * Groups of `leads` joined by `edges` (an edge counts only when both its leads are in `leads`). Newest group first.
