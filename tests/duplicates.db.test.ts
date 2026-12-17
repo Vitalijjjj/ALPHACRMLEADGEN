@@ -40,7 +40,9 @@ test("switch OFF (no setting): the webhook behaves exactly as the old code — r
     await e.reset();
     const steps = await runIntakeScenario(e.db as never, e.intakeLead as never, e.parseIntake as never);
     const golden = JSON.parse(readFileSync("tests/fixtures/intake-switch-off-golden.json", "utf8"));
-    assert.deepEqual(JSON.parse(JSON.stringify(steps)), golden);
+    // night-1217 «картка простіше»: intake marks the source as auto-set (customFields.src_auto) — the one deliberate difference from the old code
+    const stripSrcAuto = (x: unknown): unknown => JSON.parse(JSON.stringify(x), (k, v) => (k === "cfKeys" && Array.isArray(v) ? v.filter((c) => c !== "src_auto") : v));
+    assert.deepEqual(stripSrcAuto(steps), golden);
     assert.deepEqual(await e.tables(), [], "with the switch off none of the new tables is created or touched");
   } finally { e.restore(); }
 });
