@@ -127,3 +127,19 @@ test("«З джерела» never writes back into «Джерело»", async ()
   assert.equal(sourceFromChannel({ channel: "Meta (Таргет)", certainty: "source" }), null);
   assert.equal(sourceFromChannel({ channel: "Meta (Таргет)", certainty: "labels" }), "Таргет");
 });
+
+test("repeat inquiries: no own marks → the latest marked inquiry; both marked and different → «повторно: …»", async () => {
+  const { leadChannel, withInquiry } = await import("@/lib/leadChannel");
+  const now = new Date("2026-12-17T12:00:00Z");
+  const at = new Date("2026-12-01T10:00:00Z");
+  const c = (source: string | null, cf: Record<string, unknown> = {}) => leadChannel({ createdAt: at, source, cf, now });
+  const inqFb = c(null, { utm_source: "facebook" });
+  const a = withInquiry(c("Контекст"), inqFb);
+  assert.deepEqual([a.c.channel, a.c.certainty, a.c.fromInquiry, a.repeat], ["Meta (Таргет)", "labels", true, null]);
+  const b = withInquiry(c("Контекст", { gclid: "x" }), inqFb);
+  assert.deepEqual([b.c.channel, b.c.certainty, b.c.fromInquiry, b.repeat], ["Google Ads", "labels", undefined, "Meta (Таргет)"]);
+  assert.equal(withInquiry(c("Таргет", { fbclid: "x" }), inqFb).repeat, null); // same channel — nothing to say
+  assert.equal(withInquiry(c(null), c(null)).c.certainty, "unknown"); // an inquiry with no marks changes nothing
+  const manual = { ...c("Контекст"), certainty: "manual" as const, manual: true };
+  assert.equal(withInquiry(manual, inqFb).c.channel, "Google Ads");
+});

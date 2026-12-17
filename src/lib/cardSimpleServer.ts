@@ -39,7 +39,7 @@ export async function syncSourceFromChannels(rows: { id: string; source: string 
   for (const r of rows) {
     if (!isSrcAuto(r.customFields)) continue;
     const c = channels.get(r.id);
-    const src = c ? sourceFromChannel(c) : null;
+    const src = c && !c.fromInquiry ? sourceFromChannel(c) : null; // a repeat inquiry's channel never changes «Джерело» (reports / CPL)
     if (!src || src === r.source) continue;
     await db.lead.update({ where: { id: r.id }, data: { source: src } });
     changed++;

@@ -9,6 +9,7 @@ export type LeadChannelView = {
   channel: string; campaignType: string; campaign?: string; keyword?: string; landing?: string; device?: string; city?: string;
   sourceMedium?: string; domain?: string; certainty: string; labels?: string[]; manual?: boolean;
   mismatch?: string | null; // marks and «Джерело» disagree: the source value
+  repeat?: string | null; // a repeat inquiry has other marks: its channel («повторно: …»)
 };
 
 const TONE: Record<string, string> = {
@@ -59,6 +60,8 @@ export default function ChannelBlock({ value, origin, canEdit, onSet, source, so
     ["Кампанія", value.campaign], ["Ключове слово", value.keyword], ["Лендинг", value.landing], ["Пристрій", value.device],
     ["Місто", value.city], ["Джерело / канал", value.sourceMedium], ["Мітки", value.labels?.join(", ")],
   ] : [];
+  if (value?.repeat) rows.unshift(["Повторно", value.repeat]);
+  if (value?.labels?.includes("повторне звернення")) rows.unshift(["Канал взято", "з повторного звернення (у самого ліда міток немає)"]);
 
   return (
     <section className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-2.5" aria-label="Звідки лід">
