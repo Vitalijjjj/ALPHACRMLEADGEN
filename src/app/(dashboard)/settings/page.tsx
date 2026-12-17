@@ -18,6 +18,7 @@ import { useAccess } from "@/lib/useAccess";
 import SourceRename from "@/components/leads/SourceRename";
 import SyncAll from "@/components/settings/SyncAll";
 import DuplicatesToggle from "@/components/settings/DuplicatesToggle";
+import GadsCashSetting from "@/components/settings/GadsCashSetting";
 import StageStepsEditor from "@/components/settings/StageStepsEditor";
 import BudgetToAmount from "@/components/settings/BudgetToAmount";
 import { Modal } from "@/components/ui/modal";
@@ -1584,6 +1585,7 @@ export default function SettingsPage() {
 
       {me?.owner && <SourceRename />}
       {me?.owner && <DuplicatesToggle />}
+      {me?.owner && <GadsCashSetting />}
       {me?.owner && <BudgetToAmount />}
 
       {/* Tabs */}
