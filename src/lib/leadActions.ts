@@ -35,3 +35,6 @@ export function byLastAction<T extends { lastActionAt?: string | Date | null }>(
   return ms(b.lastActionAt) - ms(a.lastActionAt);
 }
 export { ms as actionMs };
+
+/** the «Фільтри / сортування» button counter: how many of the two differ from the default (sort «За останнім зверненням», all leads) */
+export const activeSortCount = (sort: ListSort, days: ActionDays) => (sort !== "inquiry" ? 1 : 0) + (days ? 1 : 0);
