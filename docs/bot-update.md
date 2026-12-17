@@ -74,8 +74,8 @@
 
 ### Що зробити боту
 
-1. Додати профіль `alphadigital`: адресу `https://alphacrmleadgen.vercel.app` і токен від власника.
-2. Обгортка `crm ad …`: та сама, що для marketing-crm-spec; `X-Acting-Telegram-Id` ставить обгортка. Команди — у `docs/93-bot-side.md` §2.
+1. Адреса `https://alphacrmleadgen.vercel.app`; токен — у файлі `crm-alpha-token` (600) поруч із токеном першої CRM, його записує людина.
+2. Окрема обгортка `crm-alpha …` (за зразком обгортки першої CRM, але окремо від неї); `X-Acting-Telegram-Id` ставить обгортка. Команди — у `docs/93-bot-side.md` §2.
 3. Щохвилинний `crm-poll` для AlphaDigital: claim → шаблони з §3 → ack з `results`.
 4. Кнопки за таблицею §4. Для кожного натискання — `Idempotency-Key: <evt_id>:<кнопка>`. На 409 прибирати кнопки.
 5. Голосові правки картки робити через `dryRun` → підтвердження → запис (§5).

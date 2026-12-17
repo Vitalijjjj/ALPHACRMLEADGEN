@@ -1,6 +1,6 @@
 # Що зробити на боці бота (CRM AlphaDigital)
 
-Цей файл — для AI-бота власника: Claude Code у Docker на Mac власника, з Telegram-плагіном. Бот уже працює з marketing-crm-spec за схемою «CRM рахує, бот доставляє», тож обгортку можна перевикористати. Повний контракт описано в `docs/10-bot-api.md` і в `GET /api/bot/openapi.json`.
+Цей файл — для AI-бота (Claude Code з Telegram-плагіном). Бот уже працює з першою CRM (marketing-crm-spec) за схемою «CRM рахує, бот доставляє», тож обгортку можна перевикористати. Повний контракт описано в `docs/10-bot-api.md` і в `GET /api/bot/openapi.json`.
 
 ## 0. Що вже є в CRM
 
@@ -14,14 +14,10 @@
 
 ### 1. Токен і адреса
 
-Покладіть їх у файл поруч із токеном marketing-crm-spec, окремим профілем, наприклад `~/.config/crm/alphadigital.env`:
+- Токен: файл `crm-alpha-token` з правами 600 поруч із токеном першої CRM, поза будь-якою синхронізацією. Його записує людина; бот лише читає його (обрізаючи перенос рядка в кінці) і ніколи не друкує в чат чи логи.
+- Адреса: `https://alphacrmleadgen.vercel.app` — у налаштуваннях обгортки `crm-alpha`, окремо від першої CRM.
 
-```
-CRM_URL=https://alphacrmleadgen.vercel.app
-CRM_TOKEN=crm_…
-```
-
-### 2. Обгортка `~/bin/crm` — профіль `alphadigital`
+### 2. Окрема обгортка `crm-alpha` (не змішувати з `crm` першої CRM)
 
 - Ті самі правила, що й для marketing-crm-spec: таймаут 10 с, 3 повтори на мережеві помилки і 5xx, на 4xx — без повторів.
 - `X-Acting-Telegram-Id` ставить обгортка, а не модель: це id того, хто натиснув або написав.
@@ -30,17 +26,17 @@ CRM_TOKEN=crm_…
 Команди:
 
 ```
-crm ad claim [limit]           → POST /api/bot/outbox/claim?limit=
-crm ad ack <json>              → POST /api/bot/outbox/ack
-crm ad lead <ref>              → GET  /api/bot/leads/{ref}
-crm ad find <q>                → GET  /api/bot/leads?q=
-crm ad patch <ref> <json>      → PATCH /api/bot/leads/{ref}   (спершу з "dryRun": true)
-crm ad comment <ref> <text>    → POST /api/bot/leads/{ref}/comments
-crm ad stage <ref> <stage>     → POST /api/bot/leads/{ref}/stage
-crm ad task <ref> <title> [dueAt] → POST /api/bot/leads/{ref}/tasks
-crm ad meeting <ref> <ISO>     → PUT  /api/bot/leads/{ref}/meeting
-crm ad queue | plan | users    → GET  /api/bot/calls/queue | /api/bot/plan | /api/bot/users
-crm ad press <button> <ref|id> [json] → дія кнопки (таблиця в п. 4)
+crm-alpha claim [limit]           → POST /api/bot/outbox/claim?limit=
+crm-alpha ack <json>              → POST /api/bot/outbox/ack
+crm-alpha lead <ref>              → GET  /api/bot/leads/{ref}
+crm-alpha find <q>                → GET  /api/bot/leads?q=
+crm-alpha patch <ref> <json>      → PATCH /api/bot/leads/{ref}   (спершу з "dryRun": true)
+crm-alpha comment <ref> <text>    → POST /api/bot/leads/{ref}/comments
+crm-alpha stage <ref> <stage>     → POST /api/bot/leads/{ref}/stage
+crm-alpha task <ref> <title> [dueAt] → POST /api/bot/leads/{ref}/tasks
+crm-alpha meeting <ref> <ISO>     → PUT  /api/bot/leads/{ref}/meeting
+crm-alpha queue | plan | users    → GET  /api/bot/calls/queue | /api/bot/plan | /api/bot/users
+crm-alpha press <button> <ref|id> [json] → дія кнопки (таблиця в п. 4)
 ```
 
 ### 3. `crm-poll` для AlphaDigital — щохвилини
@@ -191,6 +187,6 @@ npx tsx --tsconfig tsconfig.json scripts/bot-demo.ts --apply
 
 1. `GET /api/bot/openapi.json` з токеном → 200; без токена → 401.
 2. `GET /api/bot/users` → у списку є власник `717526393`.
-3. `crm ad lead <демо #N>` → картка; `crm ad patch <N> '{"fields":{"niche":"тест"},"dryRun":true}'` → `would`, у CRM нічого не змінилось.
+3. `crm-alpha lead <демо #N>` → картка; `crm-alpha patch <N> '{"fields":{"niche":"тест"},"dryRun":true}'` → `would`, у CRM нічого не змінилось.
 4. Увімкнути події (Налаштування → Бот → «Події»). Створити тестову заявку → наступний `claim` віддає `lead.new`. Після `ack` подія не приходить удруге.
 5. Натиснути «Зроблено» на `task.due` демо-задачі → 200; натиснути ще раз → 409 «Задачу вже виконано».
