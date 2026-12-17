@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       telegram: cleanTelegram || null,
       phone: phone ? cleanPhone(String(phone)) || null : null,
       email: email || null,
-      comment: comment || null,
+      comment: null, // «Коментар» goes to the comment feed (below)
       source: source || null,
       sourceDetail: sourceDetail || null,
       geo: geo || null,
@@ -161,6 +161,7 @@ export async function POST(req: NextRequest) {
   const settings = await getCrmSettings();
   // created on a later stage → history passes every stage from the first one (НДЗ skipped)
   await logCreation(db, settings, lead);
+  if (typeof comment === "string" && comment.trim()) await db.activity.create({ data: { leadId: lead.id, type: "NOTE", content: comment.trim() } });
   try {
     await syncStageTasks(db, settings, lead);
   } catch (e) {

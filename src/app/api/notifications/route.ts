@@ -4,6 +4,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { requireAccess, visibleLeadsWhere } from "@/lib/accessServer";
 import { canNotify } from "@/lib/access";
 import { resolveStage } from "@/lib/crmSettings";
+import { submittedAtFor } from "@/lib/submittedAtServer";
 
 const leadSelect = { id: true, number: true, name: true, phone: true, projectName: true, source: true, status: true, funnelId: true, closeReason: true, amount: true, currency: true, createdAt: true } as const;
 
@@ -54,16 +55,19 @@ export async function GET() {
       : [],
   ]);
 
+  // «Час заявки» for every lead shown (the bell shows it; createdAt, marked, when unknown)
+  const sub = await submittedAtFor([...leads, ...projects, ...tabbed].map((l) => l.id)).catch(() => ({} as Record<string, Date>));
+  const withSub = <T extends { id: string }>(l: T) => ({ ...l, submittedAt: sub[l.id] ?? null });
 
   return NextResponse.json({
     // own tabs: «Апсейл», «Підписка»… — their new deals
     funnels: tabFunnels.map((f) => ({
       id: f.id, label: f.notify.label || f.name,
-      leads: tabbed.filter((l) => l.funnelId === f.id).map((l) => ({ ...l, stage: stageOf(l) })),
+      leads: tabbed.filter((l) => l.funnelId === f.id).map((l) => ({ ...withSub(l), stage: stageOf(l) })),
     })),
     notify: access.notify,
-    leads: leads.map((l) => ({ ...l, stage: stageOf(l) })),
-    projects: projects.map((l) => ({ ...l, stage: stageOf(l) })),
+    leads: leads.map((l) => ({ ...withSub(l), stage: stageOf(l) })),
+    projects: projects.map((l) => ({ ...withSub(l), stage: stageOf(l) })),
     payments,
   });
 }

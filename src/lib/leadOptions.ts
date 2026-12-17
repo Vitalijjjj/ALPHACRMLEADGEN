@@ -21,6 +21,8 @@ export const LEAD_STATUSES: LeadStatusDef[] = [
   { value: "SCHEDULED_PROPOSAL", label: "Зустріч призначена",    accent: "#818cf8", badge: "bg-indigo-500/15 text-indigo-400 border-indigo-500/20",    group: "active" },
   { value: "PROPOSAL",           label: "Комерційна пропозиція", accent: "#a78bfa", badge: "bg-violet-500/15 text-violet-400 border-violet-500/20",    group: "active" },
   { value: "MEETING_DONE",       label: "Зустріч проведена",     accent: "#c084fc", badge: "bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/20", group: "active" },
+  // the client agreed to the КП, the invoice is not out yet (night 17.12) — new installs; on a live base: Налаштування → Стадії
+  { value: "PRE_AGREED",         label: "Попередньо погоджено",  accent: "#f0abfc", badge: "bg-pink-500/15 text-pink-300 border-pink-500/20",          group: "active" },
   { value: "INVOICE",            label: "Інвойс",                accent: "#eab308", badge: "bg-yellow-500/15 text-yellow-400 border-yellow-500/20",    group: "active" },
   { value: "PREPAYMENT",         label: "Передоплата отримана",  accent: "#2dd4bf", badge: "bg-teal-500/15 text-teal-400 border-teal-500/20",          group: "active" },
   { value: "WON",                label: "Виграш — Продаж",   accent: "#22c55e", badge: "bg-green-500/15 text-green-400 border-green-500/20",       group: "win" },
@@ -93,13 +95,13 @@ export function statusMatchValues(status: string): string[] {
 // Вкладка Potential: ліди на «гарячих» стадіях (КП, Інвойс, дотики, Думає, Цікаво).
 // Додатково туди потрапляють усі ліди із запланованим пушем (pushAt) — незалежно від статусу.
 export const POTENTIAL_STATUSES = [
-  "PROPOSAL", "MEETING_DONE", "INVOICE", "PREPAYMENT", // + old codes via statusMatchValues
+  "PROPOSAL", "MEETING_DONE", "PRE_AGREED", "INVOICE", "PREPAYMENT", // + old codes via statusMatchValues
 ];
 
 // "Цільові" (qualified) leads — everything past first contact that is still in play or won.
 export const TARGETED_STATUSES = [
   "QUALIFICATION", "QUALIFIED", "MEETING_DONE", "PREPAYMENT",
-  "CONTACTED", "TARGETED", "SCHEDULED_PROPOSAL", "SET_PROPOSAL", "PROPOSAL", "INVOICE",
+  "CONTACTED", "TARGETED", "SCHEDULED_PROPOSAL", "SET_PROPOSAL", "PROPOSAL", "PRE_AGREED", "INVOICE",
   "SEND_REPORT", "TOUCH_1", "TOUCH_2", "TOUCH_3",
   "INTERESTED", "THINKING", "CLOSE", "WON", "NEGOTIATION",
 ];

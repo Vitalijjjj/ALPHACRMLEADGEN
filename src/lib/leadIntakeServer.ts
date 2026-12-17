@@ -1,5 +1,7 @@
 // Automatic lead intake: a form submission (Facebook Lead Ads via Make / Zapier / script, a site form…) → a CRM lead.
 // Used by the webhook /api/leads/intake and by the «FB ліди → CRM» sheet import (leads nobody entered by hand).
+import { SRC_AUTO } from "@/lib/cardSimple";
+import { notifyOwnerNewLead } from "@/lib/ownerBotServer";
 import { setSubmittedAt } from "@/lib/submittedAtServer";
 import { db, ensureSchema } from "@/lib/db";
 import { funnelWhere, getCrmSettings } from "@/lib/crmSettingsServer";
@@ -12,7 +14,7 @@ import { cleanPhone } from "@/lib/leadFilter";
 import { normPhone } from "@/lib/adsExport";
 import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
-import { LEAD_DATE, LEAD_TIME, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
+import { LEAD_DATE, LEAD_TIME, SITE_ANSWER_KEYS, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
 import { budgetNote, parseBudget } from "@/lib/budgetAmount";
@@ -138,6 +140,9 @@ export function parseIntake(body: Record<string, unknown>): IntakeInput {
     if (!input.siteWhen && /коли|when|терм|строк/.test(k)) { input.siteWhen = normSiteWhen(flat[k]); continue; }
     if (!input.niche && /бізнес|бизнес|business|ніша|ниша|niche/.test(k)) { input.niche = flat[k].replace(/_/g, " "); continue; }
     input.answers.push([label[k], flat[k]]);
+    // «Форма» / «Звідки на сайті» of the site form: the answer stays in the comment, a copy goes to tech for «Звідки»
+    const copyKey = SITE_ANSWER_KEYS[k];
+    if (copyKey && !tech[copyKey]) tech[copyKey] = flat[k];
   }
   return input;
 }
@@ -277,7 +282,10 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
   } catch (e) {
     console.error("intake: auto tasks", e);
   }
-  if (x.notify !== false) await sendTelegram(telegramNewLead(lead.number, source, detail, { name: x.name, phone, email })).catch(() => false);
+  if (x.notify !== false) {
+    await sendTelegram(telegramNewLead(lead.number, source, detail, { name: x.name, phone, email })).catch(() => false);
+    await notifyOwnerNewLead({ number: lead.number, name: x.name ?? "", phone: phone || null, from: [source, detail].filter(Boolean).join(" · ") });
+  }
   return { ok: true, created: true, id: lead.id, number: lead.number };
 }
 
@@ -296,7 +304,7 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       email: b.email || null,
       telegram: x.telegram ? x.telegram.replace(/^@/, "").trim() || null : null,
       instagram: x.instagram ? x.instagram.replace(/^@/, "").trim() || null : null,
-      comment: answersText(x.answers) || null,
+      comment: null, // the form answers go to the comment feed (below), not to a separate «Коментар» field
       budget: x.budget || null,
       ...amountFromBudget(x.budget, null),
       siteWhen: x.siteWhen || null,
@@ -306,12 +314,14 @@ async function createLeadRow(client: Client, settings: CrmSettings, funnel: Funn
       status,
       tags: [],
       usedServices: [],
-      customFields: { ...b.tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time },
+      customFields: { ...b.tech, [LEAD_DATE]: when.date, [LEAD_TIME]: when.time, [SRC_AUTO]: "1" }, // src_auto: «Джерело» follows «Звідки»
       createdAt: at,
     },
   });
   await setSubmittedAt(lead.id, at, client); // «Час заявки»: the same moment as lead_date + lead_time (repeat requests never move it)
   await logCreation(client, settings, lead);
+  const text = answersText(x.answers);
+  if (text) await client.activity.create({ data: { leadId: lead.id, type: "NOTE", content: text, createdAt: at } });
   // the budget text always goes to the history; «Сума» was filled from it only when it is one number with a currency
   if (x.budget?.trim()) {
     const p = parseBudget(x.budget);
@@ -390,7 +400,11 @@ async function intakeWithDuplicates(x: IntakeInput, b: Base): Promise<DupOutcome
       });
       return {
         result: { ok: true, created: false, id: same.id, number: same.number, reason: decision.by, repeat: true },
-        after: async () => { if (notify) await sendTelegram(telegramRepeat(same.number, b.source, b.detail, who)).catch(() => false); },
+        after: async () => {
+          if (!notify) return;
+          await sendTelegram(telegramRepeat(same.number, b.source, b.detail, who)).catch(() => false);
+          await notifyOwnerNewLead({ number: same.number, name: x.name ?? "", phone: b.phone || null, from: [b.source, b.detail].filter(Boolean).join(" · ") }, same.number);
+        },
       };
     }
 
@@ -408,7 +422,10 @@ async function intakeWithDuplicates(x: IntakeInput, b: Base): Promise<DupOutcome
       lead,
       after: async () => {
         try { await syncStageTasks(db, settings, lead); } catch (e) { console.error("intake: auto tasks", e); }
-        if (notify) await sendTelegram(linkedTo ? telegramLinkedNew(lead.number, linkedTo, b.source, b.detail, who) : telegramNewLead(lead.number, b.source, b.detail, who)).catch(() => false);
+        if (notify) {
+          await sendTelegram(linkedTo ? telegramLinkedNew(lead.number, linkedTo, b.source, b.detail, who) : telegramNewLead(lead.number, b.source, b.detail, who)).catch(() => false);
+          await notifyOwnerNewLead({ number: lead.number, name: x.name ?? "", phone: b.phone || null, from: [b.source, b.detail].filter(Boolean).join(" · ") });
+        }
       },
     };
   }, { timeout: 20_000, maxWait: 10_000 });

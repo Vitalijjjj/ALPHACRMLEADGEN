@@ -145,3 +145,9 @@ export async function runGa4LeadSync(now = new Date(), opts: { budget?: Budget }
   await ensureContextSchema();
   return leadSyncCore(realIo(property, tz, now), tz, now, opts.budget);
 }
+
+/** a step of /api/site/sync that did not run (e.g. the Google sheets with too little time left) → the same journal (Ga4LeadSyncLog) */
+export async function logSiteStepSkipped(reason: string, now = new Date()): Promise<void> {
+  const day = toDay(now.toISOString().slice(0, 10));
+  await db.ga4LeadSyncLog.create({ data: { from: day, to: day, rows: 0, dimsUsed: [], dropped: {}, skippedDays: [], error: reason } });
+}

@@ -24,7 +24,14 @@ async function sendTelegram(text: string) {
   return true;
 }
 
-export async function GET(_req: NextRequest) {
+/** cron only (Vercel cron and the GitHub Actions workflow send `Authorization: Bearer $CRON_SECRET`); no secret set → closed */
+function remindersAuthorized(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
+}
+
+export async function GET(req: NextRequest) {
+  if (!remindersAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
   let sent = 0;
 

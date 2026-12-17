@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtSubmitted } from "@/lib/submittedAt";
+import { leadTimeLabel } from "@/lib/submittedAt";
 import { CertaintyChip, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -21,10 +21,11 @@ import { timeAgo } from "@/lib/timeAgo";
 import { getFunnel, resolveStage, LEGACY_LOSS_REASONS, type CrmSettings } from "@/lib/crmSettings";
 import StageBar from "@/components/leads/StageBar";
 import { LeadStepDots } from "@/components/leads/StepDots";
-import { ACTION_DAYS, DAYS_STORAGE_KEY, LIST_SORTS, SORT_STORAGE_KEY, asActionDays, asListSort, byLastAction, withinActionDays, type ActionDays, type ListSort } from "@/lib/leadActions";
+import { DAYS_STORAGE_KEY, SORT_STORAGE_KEY, asActionDays, asListSort, byLastAction, withinActionDays, type ActionDays, type ListSort } from "@/lib/leadActions";
 import { touchesOf } from "@/lib/touches";
 import CloseLeadModal from "@/components/leads/CloseLeadModal";
 import LeadSearchFilter, { type FilterOptions } from "@/components/leads/LeadSearchFilter";
+import SortPanel from "@/components/leads/SortPanel";
 import FunnelPicker from "@/components/leads/FunnelPicker";
 import { EMPTY_FILTER, normalizeFilter, toFilterQuery, quickFilter, getValue, type LeadFilter, type QuickKind } from "@/lib/leadFilter";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -90,7 +91,6 @@ type Tab = "leads" | "deals";
 const TAB_STORAGE_KEY = "leads-tab";
 const FUNNEL_STORAGE_KEY = "leads-funnel";
 const VIEW_STORAGE_KEY = "leads-view";
-const toolbarSelect = "flex-1 sm:flex-none min-w-0 min-h-9 px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-sm sm:text-xs text-[var(--text-muted)] hover:text-[var(--text)] outline-none focus:border-[var(--accent)] cursor-pointer transition-colors";
 type View = "list" | "kanban";
 
 // Compact colored stage chip (mobile cards).
@@ -603,9 +603,11 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     ? <span data-private="amount" className="text-xs font-semibold whitespace-nowrap" style={{ color: "var(--accent)" }}>{formatMoney(lead.amount, lead.currency)}</span>
                     : <span className="text-xs text-[var(--text-dim)]">—</span>}
                 </td>
-                <td className="px-3 py-2 text-xs tabular-nums text-[var(--text-muted)] whitespace-nowrap" title="Час заявки (Київ)">
-                  {fmtSubmitted(lead.submittedAt)}
-                </td>
+                {(() => { const t = leadTimeLabel(lead); return (
+                  <td className="px-3 py-2 text-xs tabular-nums text-[var(--text-muted)] whitespace-nowrap" title={t.title}>
+                    {t.text}{t.mark && <span className="ml-1 text-[10px] text-[var(--text-dim)]">· {t.mark}</span>}
+                  </td>
+                ); })()}
                 <td className="px-3 py-2 text-xs text-[var(--text-muted)] whitespace-nowrap" title={new Date(lead.updatedAt).toLocaleString("uk-UA")}>
                   {timeAgo(lead.updatedAt)}
                 </td>
@@ -704,21 +706,8 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
         </div>
         </div>
 
-        {/* Sort and «Дії за N днів» (manual actions in the CRM) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <label className="sr-only" htmlFor="leads-sort">Сортування</label>
-          <select id="leads-sort" value={listSort} onChange={(e) => setListSort(asListSort(e.target.value))} className={toolbarSelect}
-            title="Сортування списку">
-            {LIST_SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-          <label className="sr-only" htmlFor="leads-action-days">Дії за період</label>
-          <select id="leads-action-days" value={actionDays} onChange={(e) => setActionDays(asActionDays(e.target.value))}
-            className={`${toolbarSelect} ${actionDays ? "!border-[var(--accent)] !text-[var(--text)]" : ""}`}
-            title="Лише ліди, з якими була ручна дія в CRM (стадія, коментар, крок, касання, задача, сума) — рахується з дня запуску">
-            <option value={0}>Дії: усі ліди</option>
-            {ACTION_DAYS.map((d) => <option key={d} value={d}>Дії за {d} {d === 1 ? "день" : "днів"}</option>)}
-          </select>
-        </div>
+        {/* Sort and «Дії за N днів» — in the collapsed «Фільтри / сортування» panel next to the search */}
+        <SortPanel sort={listSort} onSort={setListSort} days={actionDays} onDays={setActionDays} />
 
         <LeadSearchFilter
           search={search}

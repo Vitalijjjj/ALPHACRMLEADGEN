@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Compass, Pencil } from "lucide-react";
 import { CAMPAIGN_TYPES, CERTAINTY, CHANNELS, UNKNOWN_TYPE, type Certainty } from "@/lib/leadChannel";
+import type { OriginView } from "@/lib/leadOrigin";
 
 export type LeadChannelView = {
   channel: string; campaignType: string; campaign?: string; keyword?: string; landing?: string; device?: string; city?: string;
@@ -34,11 +35,16 @@ const sel = "px-2 py-1 rounded-md bg-[var(--surface-2)] border border-[var(--bor
 
 // «Звідки» in the lead card: channel, campaign type, campaign, keyword, landing, device, city, certainty, marks.
 // A manager can set the channel by hand — the automatic recount never overwrites it.
-export default function ChannelBlock({ value, canEdit, onSet }: { value: LeadChannelView | null; canEdit: boolean; onSet: (channel: string, campaignType?: string) => void }) {
+export default function ChannelBlock({ value, origin, canEdit, onSet, source, sources, onSource }: {
+  value: LeadChannelView | null; origin?: OriginView | null; canEdit: boolean; onSet: (channel: string, campaignType?: string) => void;
+  // «Джерело» (reports / CPL) is not a separate card field any more: it is set here, in the «Звідки» editor (e.g. Instagram, Партнер)
+  source?: string; sources?: string[]; onSource?: (source: string) => void;
+}) {
   const [edit, setEdit] = useState(false);
   const [ch, setCh] = useState(value?.channel ?? "");
   const [type, setType] = useState(value?.campaignType ?? "");
-  const rows: [string, string | undefined][] = value ? [
+  // everything found (utm, gclid, keyword, landing, request page, form, device, city, scroll …) — the server builds it (leadOrigin.ts)
+  const rows: [string, string | undefined][] = origin ? [...origin.rows.filter(([k]) => k !== "Канал"), ["Як знайдено", origin.how]] : value ? [
     ["Кампанія", value.campaign], ["Ключове слово", value.keyword], ["Лендинг", value.landing], ["Пристрій", value.device],
     ["Місто", value.city], ["Джерело / канал", value.sourceMedium], ["Мітки", value.labels?.join(", ")],
   ] : [];
@@ -71,6 +77,16 @@ export default function ChannelBlock({ value, canEdit, onSet }: { value: LeadCha
           <button onClick={() => { onSet(ch, ch === "Google Ads" ? type || UNKNOWN_TYPE : undefined); setEdit(false); }}
             className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-black text-xs font-medium cursor-pointer">Зберегти</button>
           <button onClick={() => setEdit(false)} className="px-2 py-1 text-xs text-[var(--text-muted)] cursor-pointer">Скасувати</button>
+          {onSource && sources && (
+            <label className="basis-full flex items-center gap-2 text-xs text-[var(--text-dim)]">
+              Джерело для звітів
+              <select className={sel} value={source ?? ""} onChange={(e) => onSource(e.target.value)} aria-label="Джерело для звітів">
+                <option value="">—</option>
+                {[...sources, ...(source && !sources.includes(source) ? [source] : [])].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <span className="text-[10px]">змінюється й саме, коли «Звідки» вказано вручну</span>
+            </label>
+          )}
         </div>
       )}
       {rows.some(([, v]) => v) && (

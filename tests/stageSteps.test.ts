@@ -29,8 +29,8 @@ test("settings: main funnel stages get the first set until the owner changes it;
   assert.deepEqual(normalizeCrmSettings(JSON.parse(JSON.stringify(s))), s);
 });
 
-test("the first set covers the 8 stages the owner named, 2–4 steps each", () => {
-  assert.deepEqual(Object.keys(DEFAULT_STAGE_STEPS).sort(), ["INVOICE", "MEETING_DONE", "MISSED_CALL", "NEW_LEAD", "PREPAYMENT", "PROPOSAL", "QUALIFIED", "SCHEDULED_PROPOSAL"]);
+test("the first set covers the 8 stages the owner named + «Попередньо погоджено» (17.12), 2–4 steps each", () => {
+  assert.deepEqual(Object.keys(DEFAULT_STAGE_STEPS).sort(), ["INVOICE", "MEETING_DONE", "MISSED_CALL", "NEW_LEAD", "PREPAYMENT", "PRE_AGREED", "PROPOSAL", "QUALIFIED", "SCHEDULED_PROPOSAL"]);
   for (const v of Object.values(DEFAULT_STAGE_STEPS)) assert.ok(v.length >= 2 && v.length <= 4);
 });
 

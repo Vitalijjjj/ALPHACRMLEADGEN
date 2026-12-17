@@ -20,7 +20,8 @@ export type AttributionRunResult = {
 
 type LeadRow = { id: string; createdAt: Date; submittedAt: Date | null; source: string | null } & Record<(typeof TECH_KEYS)[number], string | null>;
 
-export async function runLeadAttribution(tz: string, now = new Date(), opts: { budget?: Budget } = {}): Promise<AttributionRunResult> {
+/** `leadIds`: only these leads (the card opens a recent site lead) — the same rules, the rest of the CRM is only read */
+export async function runLeadAttribution(tz: string, now = new Date(), opts: { budget?: Budget; leadIds?: string[] } = {}): Promise<AttributionRunResult> {
   await ensureContextSchema();
   await ensureSchema(); // Lead."submittedAt"
   const sources = SITE_LEAD_SOURCES.map((s) => s.toLowerCase());
@@ -35,7 +36,8 @@ export async function runLeadAttribution(tz: string, now = new Date(), opts: { b
       l."customFields"->>'utm_campaign' AS "utm_campaign"
     FROM "Lead" l LEFT JOIN "LeadAttribution" a ON a."leadId" = l."id"
     WHERE (lower(trim(coalesce(l."source", ''))) = ANY(${sources}) OR coalesce(l."customFields"->>'site_lead_id', '') <> '')
-      AND (a."leadId" IS NULL OR (a."level" < 3 AND l."createdAt" >= ${since}))`;
+      AND (a."leadId" IS NULL OR (a."level" < 3 AND l."createdAt" >= ${since}))
+      AND (${!opts.leadIds} OR l."id" = ANY(${opts.leadIds ?? []}))`;
   const leadsAll: AttrLead[] = rows.map((r) => ({
     id: r.id, createdAt: r.createdAt, submittedAt: r.submittedAt, source: r.source,
     tech: Object.fromEntries(TECH_KEYS.map((k) => [k, r[k]])),

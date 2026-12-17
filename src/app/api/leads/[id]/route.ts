@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { afterCrmStageChange, ensurePushTask } from "@/lib/ownerBotServer";
 import { projectCloseBlockers } from "@/lib/projectClose";
 import { cleanPhone } from "@/lib/leadFilter";
 import { asCurrency } from "@/lib/currency";
@@ -13,6 +14,8 @@ import { amountChangeNote } from "@/lib/budgetAmount";
 import { submittedAtFor, writeSubmittedAt } from "@/lib/submittedAtServer";
 import { fromKyivInput } from "@/lib/submittedAt";
 import { channelsFor } from "@/lib/leadChannelServer";
+import { originFacts, recheckLead } from "@/lib/leadOriginServer";
+import { originView } from "@/lib/leadOrigin";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAccess();
@@ -35,20 +38,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!lead) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!canLead(access, accessSettings, lead.funnelId, "view")) return forbidden("Немає доступу до цієї воронки");
 
+    // «Звідки»: a site lead younger than 5 days is matched with GA4 again on opening (stored events only). The card waits
+    // up to 1.5 s for it; a slower run finishes after the response and shows on the next opening.
+    const sub = await submittedAtFor([lead.id]);
+    const recheck = recheckLead({ ...lead, submittedAt: sub[lead.id] ? new Date(sub[lead.id]!) : null }).catch((e) => { console.error("recheck lead:", e); return false; });
+    const done = await Promise.race([recheck.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 1500))]);
+    if (!done) after(() => recheck);
+
     // Linked leads: where it came from and where it was passed to (business processes)
     const linkSelect = { id: true, number: true, name: true, projectName: true, amount: true, currency: true, phone: true, funnelId: true, status: true, closeReason: true, createdAt: true } as const;
-    const [sourceLead, transfers, linked, samePhone, sub, channel] = await Promise.all([
+    const [sourceLead, transfers, linked, samePhone, facts, channel] = await Promise.all([
       lead.sourceLeadId ? db.lead.findUnique({ where: { id: lead.sourceLeadId }, select: linkSelect }) : null,
       db.lead.findMany({ where: { sourceLeadId: lead.id }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // linked by hand (either side may hold the link)
       db.lead.findMany({ where: { OR: [{ id: { in: lead.links } }, { links: { has: lead.id } }], NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" } }),
       // same phone in other deals → suggest linking
       lead.phone ? db.lead.findMany({ where: { phone: lead.phone, NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" }, take: 20 }) : [],
-      submittedAtFor([lead.id]),
+      originFacts(lead.id).catch(() => ({ attr: null, eventPage: null })),
       channelsFor([lead]).then((c) => c[lead.id] ?? null).catch(() => null), // «Звідки» — never breaks the card
     ]);
     const known = new Set([lead.sourceLeadId, ...transfers.map((t) => t.id), ...linked.map((l) => l.id)]);
-    return NextResponse.json({ ...lead, submittedAt: sub[lead.id] ?? null, channel, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
+    const origin = originView({ cf: (lead.customFields ?? {}) as Record<string, unknown>, comment: lead.comment, attr: facts.attr, eventPage: facts.eventPage, channel });
+    return NextResponse.json({ ...lead, submittedAt: sub[lead.id] ?? null, channel, origin, sourceLead, transfers, linked, suggested: samePhone.filter((x) => !known.has(x.id)) });
   } catch (e) {
     console.error("GET /api/leads/[id]:", e);
     return NextResponse.json({ error: "DB error", detail: String(e) }, { status: 500 });
@@ -160,6 +171,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       // Automatic tasks: drop the unfinished ones of the old stage, create the ones of the new stage
       await syncStageTasks(db, settings, lead);
       await recordAction(id, "stage", access.userId);
+      await afterCrmStageChange(lead); // owner bot: «Запушити» in N working days (only when the bot and its switch are on)
     }
     // the amount changed by hand → a history entry «Сума змінена: 500 € → 700 €» and an action
     if (body.amount !== undefined || body.currency !== undefined) {
@@ -170,6 +182,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
     if (body.kpAt !== undefined) await syncMeetingTasks(db, id, lead.kpAt);
+    // the meeting form: «Створити задачу «Запушити» після зустрічі» — due N working days after the meeting
+    if (body.pushAfterMeeting === true && lead.kpAt) await ensurePushTask(id, "MEETING_DONE", undefined, lead.kpAt, true).catch(() => null);
     // the live site added to the project later → the deals handed over from it (Підписка / Апсейл) get it too
     if (body.caseUrl !== undefined && lead.caseUrl && lead.caseUrl !== existing.caseUrl) {
       await db.lead.updateMany({ where: { sourceLeadId: id, OR: [{ caseUrl: null }, { caseUrl: existing.caseUrl ?? "" }] }, data: { caseUrl: lead.caseUrl } });

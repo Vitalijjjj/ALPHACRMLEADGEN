@@ -7,6 +7,7 @@
 //           → win/loss rules: reasons list, whether a reason is required, which lead fields must be filled
 // Lead.status stores the stage id, Lead.funnelId the funnel (null = first funnel), Lead.closeReason the reason id.
 
+import { HIDDEN_BY_DEFAULT } from "@/lib/cardSimple";
 import { defaultSteps, normSteps, type StageStep } from "@/lib/stageSteps";
 import { LEAD_STATUSES, LOSS_STATUSES, LEGACY_ACTIVE_MAP } from "@/lib/leadOptions";
 import { normalizeFilter, type LeadFilter } from "@/lib/leadFilter";
@@ -123,7 +124,8 @@ const LATER_AFTER: Record<string, string> = { kpAt: "amount", heardFrom: "source
 export function defaultFunnelFields(): FunnelFields {
   return {
     sections: DEFAULT_CARD_SECTIONS.map((x) => ({ ...x })),
-    items: BUILTIN_FIELDS.map((f) => ({ id: f.key, builtin: true, label: f.label, section: f.section, type: "text" as const, options: [] })),
+    // «Де побачили», «Місто / гео», «Коментар», «Джерело» are not in a new card (night 17.12, block 7); a live base keeps its fields
+    items: BUILTIN_FIELDS.filter((f) => !HIDDEN_BY_DEFAULT.has(f.key)).map((f) => ({ id: f.key, builtin: true, label: f.label, section: f.section, type: "text" as const, options: [] })),
     seen: BUILTIN_FIELDS.map((f) => f.key),
   };
 }
@@ -208,7 +210,7 @@ export const STAGE_COLORS = [
 
 // «Угоди в роботі» by default: everything after qualification.
 const DEFAULT_DEAL_STATUSES = new Set([
-  "QUALIFIED", "SCHEDULED_PROPOSAL", "PROPOSAL", "MEETING_DONE", "INVOICE", "PREPAYMENT",
+  "QUALIFIED", "SCHEDULED_PROPOSAL", "PROPOSAL", "MEETING_DONE", "PRE_AGREED", "INVOICE", "PREPAYMENT",
 ]);
 
 // Old loss statuses (before «Програш + причина»). Leads still holding them are read as LOST with that reason.
@@ -256,6 +258,26 @@ export function defaultFunnel(dealStatuses?: string[]): Funnel {
     notify: { mode: "leads", label: "" },
     partners: false,
   };
+}
+
+/**
+ * Standard stages a stored main funnel may lack (added later to the defaults). The settings page offers each one with one click;
+ * nothing is added by itself — the stages on a live base are the owner's. `before`: the stage it goes in front of.
+ */
+export const LATER_STAGES: { id: string; before: string }[] = [{ id: "PRE_AGREED", before: "INVOICE" }];
+export function missingStandardStages(f: Funnel): Stage[] {
+  if (f.id !== "main") return [];
+  const have = new Set(f.stages.map((s) => s.id));
+  const def = defaultFunnel();
+  return LATER_STAGES.filter((x) => !have.has(x.id)).map((x) => def.stages.find((s) => s.id === x.id)!).filter(Boolean);
+}
+/** the funnel with `stage` inserted in front of its LATER_STAGES «before» stage (or before the win stage when that one is gone) */
+export function withStandardStage(f: Funnel, stage: Stage): Funnel {
+  const before = LATER_STAGES.find((x) => x.id === stage.id)?.before;
+  let i = f.stages.findIndex((s) => s.id === before);
+  if (i < 0) i = f.stages.findIndex((s) => s.kind !== "active");
+  if (i < 0) i = f.stages.length;
+  return { ...f, stages: [...f.stages.slice(0, i), { ...stage }, ...f.stages.slice(i)] };
 }
 
 export function newFunnel(name: string): Funnel {

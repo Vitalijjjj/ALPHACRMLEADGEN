@@ -1,11 +1,12 @@
 // Google Ads: the owner's Google Sheet → GAdsDaily / GAdsSearchTerm / GAdsChange / GAdsAudit (daily cron / «Оновити»).
-// Read-only for the sheet; nothing is written to the cashflow. State in Setting «gadsFeed».
+// Read-only for the sheet. After «Google → CRM» the spend goes to the cashflow when the owner turned it on (gadsCashServer.ts). State in Setting «gadsFeed».
 import { db } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { a1, adsSheetId, readValues, sheetTitles } from "@/lib/sheetsApi";
 import { rateOn } from "@/lib/financeServer";
 import { getFx } from "@/lib/fxServer";
 import { kyivToday } from "@/lib/site";
+import { syncGoogleCashflow, type GadsCashResult } from "@/lib/gadsCashServer";
 import {
   GOOGLE_CHANGES_SHEET, GOOGLE_DAILY_SHEET, GOOGLE_TERMS_SHEET, isAuditSheet, parseAudit, parseChanges, parseGoogleDaily, parseSearchTerms, skipSummary,
   type GDailyRow,
@@ -17,7 +18,7 @@ type Reasons = { reason: string; count: number; rows: number[] }[];
 type Part = { read: number; saved: number; skipped?: number; duplicates?: number; reasons?: Reasons; missing?: boolean; error?: string };
 export type GAdsFeedState = {
   at: string; ok: boolean; error?: string;
-  daily?: Part & { days?: number }; terms?: Part; changes?: Part & { added?: number }; audit?: Part & { sheets?: string[] };
+  daily?: Part & { days?: number }; cash?: GadsCashResult; terms?: Part; changes?: Part & { added?: number }; audit?: Part & { sheets?: string[] };
 };
 
 const dayDate = (k: string) => new Date(`${k}T00:00:00.000Z`);
@@ -117,6 +118,8 @@ export async function runGoogleAdsSync(): Promise<GAdsFeedState> {
       try { return (await fn()) as T; } catch (e) { return { read: 0, saved: 0, error: errMsg(e) } as T; }
     };
     state.daily = await part(GOOGLE_DAILY_SHEET, () => syncDaily(sheet));
+    // spend → cashflow (only when on; only after a clean daily import — a failed read never removes operations)
+    if (!state.daily.error && !state.daily.missing) state.cash = await syncGoogleCashflow().catch((e) => ({ error: errMsg(e) }));
     state.terms = await part(GOOGLE_TERMS_SHEET, () => syncTerms(sheet));
     state.changes = await part(GOOGLE_CHANGES_SHEET, () => syncChanges(sheet));
     state.audit = await part(null, () => syncAudit(sheet, titles));

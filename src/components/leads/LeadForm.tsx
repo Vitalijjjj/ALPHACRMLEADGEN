@@ -297,7 +297,7 @@ export function LeadForm({ onSave, onCancel, initial, funnelId, edit }: LeadForm
                 <div><FieldLabel>Час заявки</FieldLabel><input value={data.submittedAt ?? ""} onChange={(e) => put({ submittedAt: e.target.value })} type="datetime-local" className={fieldCls} style={{ colorScheme: "dark" }} /></div>
               </div>
             )}
-            <div><FieldLabel>Коментар</FieldLabel><textarea value={data.comment} onChange={set("comment")} rows={2} className={`${fieldCls} resize-none`} placeholder="Нотатки…" /></div>
+            {!edit && <div><FieldLabel>Перший коментар</FieldLabel><textarea value={data.comment} onChange={set("comment")} rows={2} className={`${fieldCls} resize-none`} placeholder="Піде у стрічку коментарів…" /></div>}
             <div><FieldLabel>Структура сайту</FieldLabel><textarea value={data.siteStructure} onChange={set("siteStructure")} rows={3} className={`${fieldCls} resize-y`} placeholder="Сторінки, розділи…" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>

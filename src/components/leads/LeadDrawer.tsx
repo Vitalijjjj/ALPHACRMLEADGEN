@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
+import { leadTimeLabel, fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
@@ -33,6 +33,7 @@ import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
 import TechFields from "@/components/leads/TechFields";
 import ChannelBlock, { type LeadChannelView } from "@/components/leads/ChannelBlock";
+import type { OriginView } from "@/lib/leadOrigin";
 import TouchBar from "@/components/leads/TouchBar";
 import { LeadStepDots } from "@/components/leads/StepDots";
 import { isTouchStage, NDZ_STAGE } from "@/lib/touches";
@@ -109,6 +110,7 @@ interface LeadDetail {
   partnerId?: string | null;
   submittedAt?: string | null;
   channel?: LeadChannelView | null;
+  origin?: OriginView | null;
   sourceLead: LinkedLead | null;
   transfers: LinkedLead[];
   linked: LinkedLead[];     // linked by hand
@@ -601,6 +603,7 @@ export default function LeadDrawer({
   const [linkKind, setLinkKind] = useState<RelKind>("group");
   const [note, setNote] = useState("");
   const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
+  const [pushAfterMeeting, setPushAfterMeeting] = useState(false); // owner bot: «Запушити» after the meeting (sent with the time)
   const [busy, setBusy] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -1022,12 +1025,7 @@ export default function LeadDrawer({
       case "niche": return (
         <Field label={label} value={lead.niche ?? ""} onSave={(v) => patch({ niche: v })} />
       );
-      case "source": return (
-        <div className="grid grid-cols-2 gap-x-4">
-                      <Field label={label} kind="select" options={leadSources.map((s) => s.value)} value={lead.source ?? ""} onSave={(v) => patch({ source: v })} />
-                      <Field label="Кампанія / деталі" value={lead.sourceDetail ?? ""} onSave={(v) => patch({ sourceDetail: v })} />
-                    </div>
-      );
+      case "source": return null; // one visible «Звідки» (block above); «Джерело» for reports is set in its editor
       case "heardFrom": return (
         <div className="py-1.5">
           <div className="text-[10px] uppercase tracking-wide text-[var(--text-dim)] mb-1">{label}</div>
@@ -1080,9 +1078,7 @@ export default function LeadDrawer({
           </div>
         </div>
       );
-      case "comment": return (
-        <Field label={label} kind="textarea" value={lead.comment ?? ""} onSave={(v) => patch({ comment: v })} />
-      );
+      case "comment": return null; // the comment feed below replaces the field (data kept)
       case "siteStructure": return (
         <Field label={label} kind="textarea" value={lead.siteStructure ?? ""} onSave={(v) => patch({ siteStructure: v })} />
       );
@@ -1153,15 +1149,19 @@ export default function LeadDrawer({
                       onSave={(v) => patch({ pushAt: v })}
                     />
       );
-      case "kpAt": return (
+      case "kpAt": return (<>
         <Field
                       label={label}
                       kind="datetime"
                       value={lead.kpAt ? toLocalInput(lead.kpAt) : ""}
                       display={lead.kpAt ? <span className="text-[#a78bfa]">{fmtDateTime(lead.kpAt)}</span> : undefined}
-                      onSave={(v) => patch({ kpAt: v ? new Date(v).toISOString() : null })}
+                      onSave={(v) => patch({ kpAt: v ? new Date(v).toISOString() : null, ...(v && pushAfterMeeting ? { pushAfterMeeting: true } : {}) })}
                     />
-      );
+        <label className="flex items-center gap-1.5 -mt-0.5 mb-1 text-[11px] text-[var(--text-dim)] cursor-pointer select-none">
+          <input type="checkbox" checked={pushAfterMeeting} onChange={(e) => setPushAfterMeeting(e.target.checked)} className="accent-[var(--accent)]" />
+          Створити задачу «Запушити» після зустрічі
+        </label>
+      </>);
       case "pushComment": return (
         <Field label={label} kind="textarea" value={lead.pushComment ?? ""} onSave={(v) => patch({ pushComment: v })} />
       );
@@ -1295,7 +1295,7 @@ export default function LeadDrawer({
                   </div>
                 )}
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-dim)]">
-<SubmittedAtChip value={lead.submittedAt ?? null} onSave={(v) => patch({ submittedAt: v })} />
+<SubmittedAtChip value={lead.submittedAt ?? null} createdAt={lead.createdAt} onSave={(v) => patch({ submittedAt: v })} />
                   <span title={fmtDateTime(lead.createdAt)}>Створено {timeAgo(lead.createdAt)}</span>
                   <span title={fmtDateTime(lead.updatedAt)}>Оновлено {timeAgo(lead.updatedAt)}</span>
                   {lead.amount ? <span data-private="amount" className="font-semibold text-[var(--accent)]">{formatMoney(lead.amount, lead.currency)}</span> : null}
@@ -1491,7 +1491,8 @@ export default function LeadDrawer({
                     <PaymentPlan lead={{ id: lead.id, amount: lead.amount, currency: lead.currency }} canEdit={can(access, funnel.id, "edit")} target={payTarget.name} />
                   )}
 
-                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel} />
+                  <ChannelBlock key={`${lead.channel?.channel}|${lead.channel?.campaignType}`} value={lead.channel ?? null} origin={lead.origin ?? null} canEdit={can(access, funnel.id, "edit")} onSet={setChannel}
+                    source={lead.source ?? ""} sources={leadSources.map((s) => s.value)} onSource={(v) => patch({ source: v })} />
                   <TechFields lead={lead} canEdit={can(access, funnel.id, "edit")} onSave={saveCustom} />
 
                   {funnel.payments && (
@@ -1966,7 +1967,8 @@ export default function LeadDrawer({
 }
 
 /** «Заявка 14.12.2026, 21:05» (Kyiv) — the moment of the first request; click to fix it by hand */
-function SubmittedAtChip({ value, onSave }: { value: string | null; onSave: (v: string) => void }) {
+// «Заявка: 19.11 16:01» (Kyiv) at the top of the card — the lead's main time; unknown → the creation time, marked. Click — edit.
+function SubmittedAtChip({ value, createdAt, onSave }: { value: string | null; createdAt: string; onSave: (v: string) => void }) {
   const [edit, setEdit] = useState(false);
   if (edit) {
     return (
@@ -1980,8 +1982,9 @@ function SubmittedAtChip({ value, onSave }: { value: string | null; onSave: (v: 
     );
   }
   return (
-    <button onClick={() => setEdit(true)} title="Час заявки (Київ) — змінити" className="tabular-nums hover:text-[var(--text)] cursor-pointer">
-      Заявка {value ? fmtSubmitted(value) : "—"}
+    <button onClick={() => setEdit(true)} title={`${leadTimeLabel({ submittedAt: value, createdAt }).title} — змінити`}
+      className="tabular-nums font-medium text-[var(--text)] hover:text-[var(--accent)] cursor-pointer">
+      Заявка: {(() => { const t = leadTimeLabel({ submittedAt: value, createdAt }); return <>{t.text}{t.mark && <span className="font-normal text-[var(--text-dim)]"> · {t.mark}</span>}</>; })()}
     </button>
   );
 }
