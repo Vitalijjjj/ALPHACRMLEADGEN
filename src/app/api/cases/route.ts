@@ -3,6 +3,7 @@ import { requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { resolveStage } from "@/lib/crmSettings";
 import { normUrl } from "@/lib/caseUrl";
+import { previewVersions } from "@/lib/casePreviewServer";
 
 const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     }),
     db.caseLink.findMany({ orderBy: { createdAt: "desc" } }),
   ]);
-  return NextResponse.json([
+  const list = [
     ...free.map((c) => ({
       id: c.id, free: true, number: null, title: c.title || "", client: "", niche: c.niche, geo: c.geo, service: null,
       url: c.url, done: false, stage: "", stageColor: "", date: c.createdAt.toISOString(),
@@ -47,7 +48,10 @@ export async function GET(req: NextRequest) {
         url: r.caseUrl, done: stage.kind === "win", stage: stage.label, stageColor: stage.color, date: (r.closedAt ?? r.updatedAt).toISOString(),
       };
     }),
-  ]);
+  ];
+  // pv: when the preview picture was cached (busts the browser cache after «Оновити превʼю»); a failure never breaks the list
+  const pv = await previewVersions(list.map((c) => c.url ?? "").filter(Boolean)).catch(() => ({} as Record<string, number>));
+  return NextResponse.json(list.map((c) => ({ ...c, pv: pv[c.url ?? ""] ?? null })));
 }
 
 // «Додати кейс»: a link without a project (it can be linked to one later)
