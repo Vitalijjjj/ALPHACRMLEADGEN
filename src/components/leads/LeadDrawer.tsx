@@ -603,6 +603,7 @@ export default function LeadDrawer({
   const [linkKind, setLinkKind] = useState<RelKind>("group");
   const [note, setNote] = useState("");
   const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
+  const [pushAfterMeeting, setPushAfterMeeting] = useState(false); // owner bot: «Запушити» after the meeting (sent with the time)
   const [busy, setBusy] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -1148,15 +1149,19 @@ export default function LeadDrawer({
                       onSave={(v) => patch({ pushAt: v })}
                     />
       );
-      case "kpAt": return (
+      case "kpAt": return (<>
         <Field
                       label={label}
                       kind="datetime"
                       value={lead.kpAt ? toLocalInput(lead.kpAt) : ""}
                       display={lead.kpAt ? <span className="text-[#a78bfa]">{fmtDateTime(lead.kpAt)}</span> : undefined}
-                      onSave={(v) => patch({ kpAt: v ? new Date(v).toISOString() : null })}
+                      onSave={(v) => patch({ kpAt: v ? new Date(v).toISOString() : null, ...(v && pushAfterMeeting ? { pushAfterMeeting: true } : {}) })}
                     />
-      );
+        <label className="flex items-center gap-1.5 -mt-0.5 mb-1 text-[11px] text-[var(--text-dim)] cursor-pointer select-none">
+          <input type="checkbox" checked={pushAfterMeeting} onChange={(e) => setPushAfterMeeting(e.target.checked)} className="accent-[var(--accent)]" />
+          Створити задачу «Запушити» після зустрічі
+        </label>
+      </>);
       case "pushComment": return (
         <Field label={label} kind="textarea" value={lead.pushComment ?? ""} onSave={(v) => patch({ pushComment: v })} />
       );

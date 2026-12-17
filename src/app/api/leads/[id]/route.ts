@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { afterCrmStageChange, ensurePushTask } from "@/lib/ownerBotServer";
 import { projectCloseBlockers } from "@/lib/projectClose";
 import { cleanPhone } from "@/lib/leadFilter";
 import { asCurrency } from "@/lib/currency";
@@ -170,6 +171,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       // Automatic tasks: drop the unfinished ones of the old stage, create the ones of the new stage
       await syncStageTasks(db, settings, lead);
       await recordAction(id, "stage", access.userId);
+      await afterCrmStageChange(lead); // owner bot: «Запушити» in N working days (only when the bot and its switch are on)
     }
     // the amount changed by hand → a history entry «Сума змінена: 500 € → 700 €» and an action
     if (body.amount !== undefined || body.currency !== undefined) {
@@ -180,6 +182,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
     if (body.kpAt !== undefined) await syncMeetingTasks(db, id, lead.kpAt);
+    // the meeting form: «Створити задачу «Запушити» після зустрічі» — due N working days after the meeting
+    if (body.pushAfterMeeting === true && lead.kpAt) await ensurePushTask(id, "MEETING_DONE", undefined, lead.kpAt, true).catch(() => null);
     // the live site added to the project later → the deals handed over from it (Підписка / Апсейл) get it too
     if (body.caseUrl !== undefined && lead.caseUrl && lead.caseUrl !== existing.caseUrl) {
       await db.lead.updateMany({ where: { sourceLeadId: id, OR: [{ caseUrl: null }, { caseUrl: existing.caseUrl ?? "" }] }, data: { caseUrl: lead.caseUrl } });
