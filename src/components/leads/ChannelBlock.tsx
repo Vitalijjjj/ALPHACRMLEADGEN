@@ -8,12 +8,14 @@ import type { OriginView } from "@/lib/leadOrigin";
 export type LeadChannelView = {
   channel: string; campaignType: string; campaign?: string; keyword?: string; landing?: string; device?: string; city?: string;
   sourceMedium?: string; domain?: string; certainty: string; labels?: string[]; manual?: boolean;
+  mismatch?: string | null; // marks and «Джерело» disagree: the source value
 };
 
 const TONE: Record<string, string> = {
   exact: "text-emerald-300 border-emerald-400/30 bg-emerald-400/10",
   labels: "text-sky-300 border-sky-400/30 bg-sky-400/10",
   estimate: "text-amber-300 border-amber-400/30 bg-amber-400/10",
+  source: "text-teal-200 border-teal-300/30 bg-teal-300/10",
   manual: "text-violet-300 border-violet-400/30 bg-violet-400/10",
   pending: "text-[var(--text-muted)] border-white/10 bg-white/[0.04]",
   unknown: "text-[var(--text-dim)] border-white/10 bg-white/[0.03]",
@@ -24,6 +26,15 @@ export function CertaintyChip({ certainty }: { certainty: string }) {
     <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium whitespace-nowrap ${TONE[certainty] ?? TONE.unknown}`}>
       {CERTAINTY[certainty as Certainty] ?? certainty}
     </span>
+  );
+}
+
+/** small «≠ Джерело» mark: the channel is by marks, the lead's «Джерело» says another one */
+export function MismatchMark({ source }: { source?: string | null }) {
+  if (!source) return null;
+  return (
+    <span title={`Мітки не збігаються з джерелом «${source}»: канал показано за мітками`}
+      className="inline-flex items-center px-1 py-0.5 rounded border border-amber-400/30 text-[10px] leading-none text-amber-300 whitespace-nowrap">≠ {source}</span>
   );
 }
 
@@ -56,6 +67,7 @@ export default function ChannelBlock({ value, origin, canEdit, onSet, source, so
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] shrink-0">Звідки</span>
         <span className="text-sm text-[var(--text)] truncate">{value ? channelTitle(value) : "—"}</span>
         {value && <CertaintyChip certainty={value.certainty} />}
+        {value && <MismatchMark source={value.mismatch} />}
         {canEdit && !edit && (
           <button onClick={() => { setCh(value?.channel ?? ""); setType(value?.campaignType ?? ""); setEdit(true); }}
             className="ml-auto p-1 rounded text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer" title="Вказати канал вручну" aria-label="Вказати канал вручну">

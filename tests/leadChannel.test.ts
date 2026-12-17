@@ -93,3 +93,37 @@ test("lazy SQL = the migration file byte for byte; a new table only", () => {
   const st = splitSql(LEAD_CHANNEL_SQL);
   assert.ok(st.every((s) => /^CREATE (TABLE|INDEX) IF NOT EXISTS/.test(s)), st.join("\n"));
 });
+
+test("no marks → channel from «Джерело» («З джерела»); marks win, a disagreement is flagged", async () => {
+  const { leadChannel, withSource, sourceMismatch, channelFromSource, sourcesForChannel, CERTAINTY } = await import("@/lib/leadChannel");
+  const now = new Date("2026-12-17T12:00:00Z");
+  const old = new Date("2026-12-01T10:00:00Z");
+  const c = (source: string | null, cf: Record<string, unknown> = {}) => leadChannel({ createdAt: old, source, cf, now });
+  // Dato-like: Таргет with no marks
+  const dato = c("Таргет");
+  assert.deepEqual([dato.channel, dato.certainty, CERTAINTY[dato.certainty]], ["Meta (Таргет)", "source", "З джерела"]);
+  assert.deepEqual([c("Контекст").channel, c("Контекст").campaignType, c("Сайт").channel], ["Google Ads", "тип невідомий", "Google Ads"]);
+  assert.deepEqual([c("Органіка").channel, c("Прямий").channel], ["Органіка", "Прямий"]);
+  assert.deepEqual([c("Партнерка").channel, c("Партнерка").certainty, c("Рекомендація").channel], ["Партнерка", "source", "Рекомендація"]);
+  // nothing at all → «Прямий / невідомо», «Невідомо»
+  assert.deepEqual([c(null).channel, c("  ").certainty], ["Прямий / невідомо", "unknown"]);
+  // utm facebook → by marks, even when «Джерело» says otherwise; the disagreement is flagged, agreement is not
+  const fb = c("Контекст", { utm_source: "facebook" });
+  assert.deepEqual([fb.channel, CERTAINTY[fb.certainty]], ["Meta (Таргет)", "За мітками"]);
+  assert.equal(sourceMismatch(fb, "Контекст"), "Контекст");
+  assert.equal(sourceMismatch(fb, "Таргет"), null);
+  assert.equal(sourceMismatch(c("Партнерка", { utm_source: "facebook" }), "Партнерка"), null); // a partner may well have utm
+  assert.equal(sourceMismatch(dato, "Таргет"), null);
+  // a stored «Невідомо» is read with the source; manual / marks stay as they are
+  assert.deepEqual(withSource({ channel: "Прямий / невідомо", campaignType: "", certainty: "unknown" as const }, "Таргет"), { channel: "Meta (Таргет)", campaignType: "", certainty: "source", labels: ["Джерело"], domain: "" });
+  assert.equal(withSource({ channel: "Google Ads", campaignType: "Search", certainty: "labels" as const }, "Таргет").channel, "Google Ads");
+  assert.equal(withSource({ channel: "Прямий / невідомо", campaignType: "", certainty: "unknown" as const }, "").certainty, "unknown");
+  assert.equal(channelFromSource("контекст"), "Google Ads");
+  assert.deepEqual([sourcesForChannel("Google Ads"), sourcesForChannel("Органіка / реферал"), sourcesForChannel("Партнерка")], [["Контекст", "Сайт"], [], ["Партнерка"]]);
+});
+
+test("«З джерела» never writes back into «Джерело»", async () => {
+  const { sourceFromChannel } = await import("@/lib/cardSimple");
+  assert.equal(sourceFromChannel({ channel: "Meta (Таргет)", certainty: "source" }), null);
+  assert.equal(sourceFromChannel({ channel: "Meta (Таргет)", certainty: "labels" }), "Таргет");
+});

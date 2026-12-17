@@ -32,7 +32,7 @@ import { useAccess } from "@/lib/useAccess";
 import DealPayments from "@/components/finance/DealPayments";
 import SourcePayments from "@/components/leads/SourcePayments";
 import TechFields from "@/components/leads/TechFields";
-import ChannelBlock, { type LeadChannelView } from "@/components/leads/ChannelBlock";
+import ChannelBlock, { channelTitle, type LeadChannelView } from "@/components/leads/ChannelBlock";
 import type { OriginView } from "@/lib/leadOrigin";
 import TouchBar from "@/components/leads/TouchBar";
 import { LeadStepDots } from "@/components/leads/StepDots";
@@ -1783,7 +1783,7 @@ export default function LeadDrawer({
                                 </span>
                               );
                             } else if (a.type === "CREATED") {
-                              body = <span className="text-sm text-[var(--text)]">{leadDisplayName(lead)}{lead.source ? <span className="text-[var(--text-muted)]"> · {lead.source}</span> : ""}</span>;
+                              body = <span className="text-sm text-[var(--text)]">{leadDisplayName(lead)}{lead.channel ? <span className="text-[var(--text-muted)]"> · {channelTitle(lead.channel)}</span> : ""}</span>;
                             } else {
                               body = <span className="text-sm text-[var(--text)] whitespace-pre-wrap break-words">{linkifyNumbers(ev.text ?? a.content)}</span>;
                             }

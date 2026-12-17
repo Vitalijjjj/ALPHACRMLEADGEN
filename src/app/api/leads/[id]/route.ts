@@ -55,7 +55,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       // same phone in other deals → suggest linking
       lead.phone ? db.lead.findMany({ where: { phone: lead.phone, NOT: { id: lead.id } }, select: linkSelect, orderBy: { createdAt: "asc" }, take: 20 }) : [],
       originFacts(lead.id).catch(() => ({ attr: null, eventPage: null })),
-      channelsFor([lead]).then((c) => c[lead.id] ?? null).catch(() => null), // «Звідки» — never breaks the card
+      // «Звідки» — never breaks the card; a channel without a campaign shows the source's details («[26.11.2026] Україна / 5 міс…»)
+      channelsFor([lead]).then((c) => { const x = c[lead.id] ?? null; return x && !x.campaign && lead.sourceDetail ? { ...x, campaign: lead.sourceDetail } : x; }).catch(() => null),
     ]);
     const known = new Set([lead.sourceLeadId, ...transfers.map((t) => t.id), ...linked.map((l) => l.id)]);
     const origin = originView({ cf: (lead.customFields ?? {}) as Record<string, unknown>, comment: lead.comment, attr: facts.attr, eventPage: facts.eventPage, channel });

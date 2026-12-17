@@ -36,7 +36,8 @@ test("lead channels: refresh, manual override kept, filter, report", { skip }, a
   assert.equal(c[gcl.id].campaignType, "тип невідомий");
   assert.equal(c[fb.id].channel, "Meta (Таргет)");
   assert.deepEqual([c[ref.id].channel, c[ref.id].domain], ["Органіка / реферал", "bing.com"]);
-  assert.equal(c[none.id].certainty, "pending");
+  // a fresh site lead with no marks but source «Контекст» → the channel from the source (was «Очікує GA4» before «З джерела»)
+  assert.deepEqual([c[none.id].channel, c[none.id].certainty], ["Google Ads", "source"]);
   assert.equal(c[oldNoRow.id].channel, "Meta (Таргет)"); // old, but had no row → filled once
 
   // manual choice survives a recount, even when GA4 says otherwise

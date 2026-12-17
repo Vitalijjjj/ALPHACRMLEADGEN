@@ -118,5 +118,6 @@ test("fixtures: certainty levels (used in the night report)", () => {
     counts[CERTAINTY[c.certainty]] = (counts[CERTAINTY[c.certainty]] ?? 0) + 1;
   }
   console.log("certainty on fixtures:", JSON.stringify(counts));
-  assert.deepEqual(counts, { "Точно": 1, "За мітками": 3, "Оцінка": 2, "Невідомо": 2 });
+  // no marks but a «Джерело» (Контекст / Таргет …) → the channel from the source, «З джерела» (not «Невідомо»)
+  assert.deepEqual(counts, { "Точно": 1, "За мітками": 3, "Оцінка": 2, "З джерела": 2 });
 });

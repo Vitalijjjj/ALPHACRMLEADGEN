@@ -1,7 +1,7 @@
 "use client";
 
 import { leadTimeLabel } from "@/lib/submittedAt";
-import { CertaintyChip, channelTitle } from "@/components/leads/ChannelBlock";
+import { CertaintyChip, MismatchMark, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
@@ -83,7 +83,7 @@ interface Lead {
   /** «Час заявки» (UTC; shown in Kyiv time) — null for leads made before the field, until the backfill */
   submittedAt?: string | null;
   /** «Звідки лід» (channel + certainty; the card shows the rest) */
-  channel?: { channel: string; campaignType: string; certainty: string; manual?: boolean } | null;
+  channel?: { channel: string; campaignType: string; campaign?: string; domain?: string; certainty: string; manual?: boolean; mismatch?: string | null } | null;
   _count: { tasks: number; deals: number };
 }
 
@@ -143,6 +143,9 @@ function MeetButton({ lead, onClick }: { lead: Lead; onClick: () => void }) {
     </button>
   );
 }
+
+/** the second line of «Канал»: the source's details («[26.11.2026] Україна / 5 міс…») or the campaign found by marks */
+const channelDetail = (l: { sourceDetail: string | null; channel?: { campaign?: string } | null }) => (l.sourceDetail ?? "").trim() || (l.channel?.campaign ?? "").trim();
 
 function ChannelChip({ channel }: { channel: string }) {
   return <MessengerIcon channel={channel} size={11} title={`Спілкуємось у ${channel}`} />;
@@ -471,9 +474,10 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                 {lead.niche && <p data-private="niche" className="text-xs text-[var(--text-muted)] truncate">{lead.niche}</p>}
                 {lead.channel && (
                   <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] min-w-0 mt-0.5">
-                    <span className="truncate">{channelTitle(lead.channel)}</span><CertaintyChip certainty={lead.channel.certainty} />
+                    <span className="truncate">{channelTitle(lead.channel)}</span><CertaintyChip certainty={lead.channel.certainty} /><MismatchMark source={lead.channel.mismatch} />
                   </p>
                 )}
+                {channelDetail(lead) && <p data-private="source" title={channelDetail(lead)} className="text-[11px] text-[var(--text-dim)] truncate">{channelDetail(lead)}</p>}
                 {o.badge}{o.chip}
               </div>
               <div className="shrink-0 flex items-center gap-1.5">
@@ -507,7 +511,6 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                   {copiedPhone === lead.id ? <span className="text-green-400">✓</span> : lead.phone}
                 </button>
               )}
-              {lead.source && <span data-private="source" className="text-xs text-[var(--text-muted)]">{lead.source}</span>}
               {lead.messenger && <ChannelChip channel={lead.messenger} />}
               <CalendarChip lead={lead} onClick={(e) => { e.stopPropagation(); setCalendarLead(lead); }} />
               {lead.amount ? (
@@ -582,20 +585,18 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                   />
                 </td>
 
-                {/* Канал (звідки лід) + певність */}
+                {/* Канал (звідки лід): канал + певність (+ розбіжність з джерелом), другим рядком — кампанія / деталі джерела */}
                 <td className="px-3 py-2">
                   {lead.channel ? (
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="text-xs text-[var(--text)] whitespace-nowrap">{channelTitle(lead.channel)}</span>
-                      <CertaintyChip certainty={lead.channel.certainty} />
+                    <div className="flex flex-col items-start gap-0.5 w-[240px] max-w-[240px]">
+                      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 max-w-full">
+                        <span title={channelTitle(lead.channel)} className="text-xs text-[var(--text)] truncate leading-tight">{channelTitle(lead.channel)}</span>
+                        <CertaintyChip certainty={lead.channel.certainty} />
+                        <MismatchMark source={lead.channel.mismatch} />
+                      </span>
+                      {channelDetail(lead) && <span data-private="source" title={channelDetail(lead)} className="text-[11px] text-[var(--text-muted)] truncate max-w-full leading-tight">{channelDetail(lead)}</span>}
                     </div>
                   ) : <span className="text-xs text-[var(--text-dim)]">—</span>}
-                </td>
-
-                {/* Джерело + кампанія (локацію не показуємо) */}
-                <td className="px-3 py-2">
-                  <div data-private="source" title={lead.source ?? ""} className="text-xs text-[var(--text)] truncate max-w-[150px] leading-tight">{lead.source ?? "—"}</div>
-                  {lead.sourceDetail && <div data-private="source" className="text-[11px] text-[var(--text-muted)] truncate max-w-[150px] leading-tight mt-0.5">{lead.sourceDetail}</div>}
                 </td>
 
                 <td className="px-3 py-2">
@@ -770,7 +771,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              {["Лід", "Контакти", "Стадія", "Канал", "Джерело", "Сума", "Час заявки", "Оновлено"].map((h) => (
+              {["Лід", "Контакти", "Стадія", "Канал", "Сума", "Час заявки", "Оновлено"].map((h) => (
                 <th key={h} className="text-left px-3 py-2.5 text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap">{h}</th>
               ))}
               <th className="px-3 py-2.5" />
@@ -778,9 +779,9 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={9} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">Завантаження...</td></tr>
             ) : sortedLeads.length === 0 ? (
-              <tr><td colSpan={9} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-[var(--text-muted)]">{isDeals ? "Угод в роботі немає" : "Лідів немає"}</td></tr>
             ) : pageGroups.flatMap((g) => {
               const grouped = g.rest.length > 0;
               return [
