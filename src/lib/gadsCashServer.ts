@@ -31,7 +31,7 @@ export async function syncGoogleCashflow(opts: { dryRun?: boolean; settings?: Ga
     .map((t) => ({ ...t, day: dayKey(t.date) }));
   // a manual «Google Ads» expense on a day → that day stays manual (no double count)
   const manual = await db.transaction.findMany({
-    where: { kind: "expense", category: ADS_CAT, counterparty: { equals: GOOGLE_CASH_PLATFORM, mode: "insensitive" }, NOT: { createdBy: GADS_CASH_CREATED_BY } },
+    where: { kind: "expense", category: ADS_CAT, counterparty: { equals: GOOGLE_CASH_PLATFORM, mode: "insensitive" }, OR: [{ createdBy: null }, { createdBy: { not: GADS_CASH_CREATED_BY } }] }, // NULL-safe: a plain NOT drops manual rows (createdBy IS NULL)
     select: { date: true },
   });
   const camps = await db.adCampaign.findMany({ where: { trafficType: { equals: "Контекст", mode: "insensitive" } }, select: { id: true, name: true } });
