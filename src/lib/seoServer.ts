@@ -3,12 +3,12 @@
 import { Prisma, type GscProperty } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ensureSeoSchema } from "@/lib/seoSchema";
-import { SEO_MAIN_KEY, SEO_SEED } from "@/lib/seoSeed";
+import { SEO_KEY_ADDITIONS, SEO_MAIN_KEY, SEO_SEED } from "@/lib/seoSeed";
 import { gscConfigured, keyInfo, listProperties, queryAnalytics, type GscApiRow } from "@/lib/gscApi";
 import {
   BRAND_PATTERN, EMPTY_TOTALS, GSC_HISTORY_MONTHS, GSC_NO_ACCESS, GSC_PROPERTIES, GSC_REFETCH_DAYS,
-  addDays, addMonths, dayKey, gscEndDay, normKey, pickGscProperty, prevRange,
-  type DayRange, type KeyBlock, type PositionRow, type QueryRow, type Row, type SeoFilters, type SeoReport, type SeoStatus, type Totals,
+  addDays, addMonths, dayKey, gscEndDay, isPersonalQuery, normKey, pickGscProperty, prevRange,
+  type DayRange, type ExportPageRow, type ExportQueryRow, type KeyBlock, type PositionRow, type QueryRow, type Row, type SeoFilters, type SeoReport, type SeoStatus, type Totals,
 } from "@/lib/seo";
 
 export class SeoError extends Error {}
@@ -29,6 +29,7 @@ export function ensureSeo(): Promise<void> {
           });
         }
       }
+      await ensureKeyAdditions();
       if (!(await db.seoQuery.count())) {
         const main = SEO_SEED.filter((g) => g.kind === "SERVICE" && g.page).map((g) => ({ query: normKey(g.keys[0]), page: g.page }));
         await db.seoQuery.createMany({ data: main, skipDuplicates: true });
@@ -36,6 +37,21 @@ export function ensureSeo(): Promise<void> {
     })().catch((e) => { seeded = null; throw e; });
   }
   return seeded;
+}
+
+/** SEO_KEY_ADDITIONS: missing groups / keys only (never unhides, renames or removes) */
+async function ensureKeyAdditions() {
+  for (const a of SEO_KEY_ADDITIONS) {
+    let g = await db.seoKeyGroup.findUnique({ where: { name: a.name }, include: { _count: { select: { keys: true } } } });
+    if (!g) {
+      const max = (await db.seoKeyGroup.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? -1;
+      await db.seoKeyGroup.create({ data: { name: a.name, kind: "SERVICE", page: a.page, sortOrder: max + 1 } }).catch(() => undefined); // a parallel instance made it
+      g = await db.seoKeyGroup.findUnique({ where: { name: a.name }, include: { _count: { select: { keys: true } } } });
+    }
+    if (!g) continue;
+    const base = g._count.keys;
+    await db.seoKey.createMany({ data: a.keys.map((q, j) => ({ groupId: g.id, query: normKey(q), sortOrder: base + j })), skipDuplicates: true });
+  }
 }
 
 // ───────────────────────── sync ─────────────────────────
@@ -245,6 +261,69 @@ export async function seoReport(f: SeoFilters): Promise<SeoReport> {
     countryOptions: countryOpts.map((c) => c.country),
     keys: await keyBlocks(f),
   };
+}
+
+// ───────────────────────── export (CSV) ─────────────────────────
+
+/** query → its page with the most impressions (Search Console, live; the CRM stores queries without pages). null = unavailable */
+export type PageOfQuery = (range: DayRange) => Promise<Map<string, string> | null>;
+const livePageOfQuery: PageOfQuery = async (range) => {
+  if (!gscConfigured()) return null;
+  const p = await db.gscProperty.findFirst();
+  if (!p || p.permission === GSC_NO_ACCESS) return null;
+  try {
+    const rows = await Promise.race([
+      queryAnalytics(p.property, { from: range.from, to: range.to, dimensions: ["query", "page"] }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 20_000)),
+    ]);
+    const best = new Map<string, { page: string; imp: number }>();
+    for (const r of rows) {
+      const q = normKey(r.keys[0]), cur = best.get(q);
+      if (!cur || r.impressions > cur.imp) best.set(q, { page: r.keys[1], imp: r.impressions });
+    }
+    return new Map([...best].map(([q, b]) => [q, b.page]));
+  } catch {
+    return null;
+  }
+};
+
+const posChange = (cur: number | null, prev: number | null) => (cur == null || prev == null ? null : prev - cur);
+
+/** «Запити» CSV: query × country × device for the filters (period, country, device, brand, «містить»), vs the previous period */
+export async function seoExportQueries(f: SeoFilters, pageOf: PageOfQuery = livePageOfQuery): Promise<{ rows: ExportQueryRow[]; pages: boolean }> {
+  await ensureSeo();
+  const prev = prevRange(f.range);
+  type R = RawAgg & { query: string; country: string; device: string };
+  const [cur, prv, pages] = await Promise.all([
+    db.$queryRaw<R[]>`SELECT query, country, device, ${SUMS} FROM "GscQueryDay" WHERE ${conds(f.range, f, true)} GROUP BY query, country, device`,
+    db.$queryRaw<R[]>`SELECT query, country, device, ${SUMS} FROM "GscQueryDay" WHERE ${conds(prev, f, true)} GROUP BY query, country, device`,
+    pageOf(f.range),
+  ]);
+  const k = (r: R) => `${r.query}\u0001${r.country}\u0001${r.device}`;
+  const before = new Map(prv.map((r) => [k(r), totals(r)]));
+  const rows = cur.filter((r) => !isPersonalQuery(r.query)).map((r): ExportQueryRow => {
+    const t = totals(r), p = before.get(k(r)) ?? null;
+    return {
+      query: r.query, page: pages?.get(r.query) ?? "", country: r.country, device: r.device, ...t,
+      positionChange: posChange(t.position, p?.position ?? null), impressionsChange: t.impressions - (p?.impressions ?? 0),
+    };
+  });
+  rows.sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || a.query.localeCompare(b.query));
+  return { rows, pages: pages != null };
+}
+
+/** «Сторінки» CSV: Google gives pages without country / device / query, so only the period applies */
+export async function seoExportPages(f: SeoFilters): Promise<ExportPageRow[]> {
+  await ensureSeo();
+  const prev = prevRange(f.range);
+  type R = RawAgg & { page: string };
+  const q = (r: DayRange) => db.$queryRaw<R[]>`SELECT page, ${SUMS} FROM "GscPageDay" WHERE date BETWEEN ${toDay(r.from)} AND ${toDay(r.to)} GROUP BY page`;
+  const [cur, prv] = await Promise.all([q(f.range), q(prev)]);
+  const before = new Map(prv.map((r) => [r.page, totals(r)]));
+  return cur.map((r): ExportPageRow => {
+    const t = totals(r), p = before.get(r.page) ?? null;
+    return { page: r.page, ...t, positionChange: posChange(t.position, p?.position ?? null), impressionsChange: t.impressions - (p?.impressions ?? 0) };
+  }).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || a.page.localeCompare(b.page));
 }
 
 // ───────────────────────── «Ключові запити» ─────────────────────────

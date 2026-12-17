@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Download, RefreshCw, Search } from "lucide-react";
 import DashHeader from "@/components/dashboard/DashHeader";
 import { toast, toastError } from "@/components/ui/toast";
 import { useAccess } from "@/lib/useAccess";
@@ -149,6 +149,7 @@ export default function SeoPage() {
           <input value={qInput} onChange={(e) => { setQInput(e.target.value); if (!e.target.value) setQ(""); }} placeholder="Запит містить…"
             className={`${selectCls} pl-7 w-44 cursor-text`} />
         </form>
+        <ExportMenu params={params} disabled={!st?.dataTo} />
       </div>
 
       <p className="text-[11px] text-[var(--text-dim)] -mt-1">
@@ -182,6 +183,38 @@ export default function SeoPage() {
       )}
 
       <SeoPositions />
+    </div>
+  );
+}
+
+// «Експорт (CSV)»: two files with the same filters as the page — queries (× country × device) and pages.
+function ExportMenu({ params, disabled }: { params: string; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  const item = "block px-3 py-2 rounded-lg hover:bg-white/[0.05] text-[var(--text)]";
+  return (
+    <div ref={ref} className="relative sm:ml-auto">
+      <button onClick={() => setOpen(!open)} disabled={disabled} aria-expanded={open}
+        className={`${selectCls} flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-default`} title="Вивантажити з поточними фільтрами">
+        <Download size={13} /> Експорт (CSV)
+      </button>
+      {open && (
+        <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 text-xs shadow-xl">
+          <a href={`/api/seo/export?kind=queries&${params}`} download onClick={() => setOpen(false)} className={item}>
+            Запити<span className="block text-[var(--text-dim)]">запит, сторінка, країна, пристрій, зміна до попереднього періоду</span>
+          </a>
+          <a href={`/api/seo/export?kind=pages&${params}`} download onClick={() => setOpen(false)} className={item}>
+            Сторінки<span className="block text-[var(--text-dim)]">лише період: Google дає сторінки без країни й пристрою</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 }

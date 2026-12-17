@@ -28,3 +28,15 @@ export const SEO_SEED: { name: string; kind: "SERVICE" | "BRAND"; page: string |
 ];
 /** The site's main query — the card on top of «Ключові запити» */
 export const SEO_MAIN_KEY = "розробка сайтів";
+
+/**
+ * Queries every existing database must have (2026-12-17) — added lazily by `ensureSeo`, only the missing ones:
+ * a group is created if absent, a key is inserted if absent, a key the owner hid stays hidden, nothing is removed.
+ * Spellings are as people search (Search Console / site semantics), hyphenated and not.
+ */
+export const SEO_KEY_ADDITIONS: { name: string; page: string; keys: string[] }[] = [
+  { name: "Розробка сайтів", page: "/", keys: ["створення сайтів", "створення сайту", "розробка сайту", "розробка сайтів під ключ", "создание сайтов", "разработка сайтов"] },
+  { name: "Інтернет-магазин", page: "/shop", keys: ["замовити інтернет магазин", "розробка інтернет магазину", "заказать интернет магазин", "интернет магазин под ключ"] },
+  { name: "Лендінг", page: "/landing", keys: ["лендинг під ключ", "лендинг ціна", "лендінг ціна", "замовити сайт лендінг", "створення лендингу"] },
+  { name: "Корпоративний сайт", page: "/corporate", keys: ["корпоративний сайт ціна", "корпоративний сайт під ключ", "корпоративний сайт для компанії", "заказать корпоративный сайт", "корпоративный сайт под ключ"] },
+];

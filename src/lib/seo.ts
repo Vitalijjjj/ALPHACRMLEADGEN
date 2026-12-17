@@ -157,6 +157,29 @@ export type SeoReport = {
   countryOptions: string[];
   keys: KeyBlock[];
 };
+// ── export (CSV) ──
+export type ExportQueryRow = Totals & { query: string; page: string; country: string; device: string; positionChange: number | null; impressionsChange: number };
+export type ExportPageRow = Totals & { page: string; positionChange: number | null; impressionsChange: number };
+/** A query that looks like someone's contact (e-mail; a phone = 9+ digits) — never exported */
+export const isPersonalQuery = (q: string) => /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(q) || /(?:\d[\s()+-]*){9,}/.test(q);
+const csvCell = (v: unknown) => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const toCsv = (rows: unknown[][]) => "\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+const n1 = (v: number | null) => (v == null ? "" : (Math.round(v * 10) / 10).toFixed(1));
+const ctrPct = (v: number) => (Math.round(v * 10000) / 100).toFixed(2);
+export const POSITION_CHANGE_HEAD = "Зміна позиції (+ = вище)";
+export function queriesCsv(rows: ExportQueryRow[]): string {
+  return toCsv([
+    ["Запит", "Сторінка", "Країна", "Пристрій", "Кліки", "Покази", "CTR, %", "Позиція", POSITION_CHANGE_HEAD, "Зміна показів"],
+    ...rows.map((r) => [r.query, r.page, countryName(r.country), deviceName(r.device), r.clicks, r.impressions, ctrPct(r.ctr), n1(r.position), n1(r.positionChange), r.impressionsChange]),
+  ]);
+}
+export function pagesCsv(rows: ExportPageRow[]): string {
+  return toCsv([
+    ["Сторінка", "Кліки", "Покази", "CTR, %", "Позиція", POSITION_CHANGE_HEAD, "Зміна показів"],
+    ...rows.map((r) => [r.page, r.clicks, r.impressions, ctrPct(r.ctr), n1(r.position), n1(r.positionChange), r.impressionsChange]),
+  ]);
+}
+
 export type PositionRow = {
   id: string; query: string; page: string | null; note: string | null; active: boolean;
   current: number | null | undefined; currentDate: string | null; prev: number | null | undefined; best: number | null;
