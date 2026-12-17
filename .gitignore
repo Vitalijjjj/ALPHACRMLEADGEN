@@ -30,8 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files: secrets never go to git (Vercel Env / Hostinger / GitHub Secrets; .env.local only on this machine)
+.env
+.env.*
+!.env.example
 
 # vercel
 .vercel

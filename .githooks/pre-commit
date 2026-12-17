@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# pre-commit: блокує коміт .env-файлів і рядків, схожих на секрети.
+# Увімкнути (один раз у клоні): git config core.hooksPath .githooks
+# Перевіряє лише staged-зміни. Значення секретів НЕ друкує — лише файл, рядок і тип.
+# Хибне спрацювання: виправте рядок або (лише свідомо) git commit --no-verify
+# Сумісно з macOS bash 3.2 і BSD grep (лише grep -E).
+
+set -u
+fail=0
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/precommit.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# 1) Заборонені файли: .env, .env.* у будь-якій папці (крім .env.example)
+git diff --cached --name-only --diff-filter=ACMR > "$tmp/files"
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  base=${f##*/}
+  case "$base" in
+    .env.example) ;;
+    .env|.env.*)
+      echo "pre-commit: ЗАБЛОКОВАНО файл $f (тип: .env-файл; секрети не комітимо)" >&2
+      fail=1 ;;
+  esac
+done < "$tmp/files"
+
+# 2) Додані рядки: content і meta (файл:рядок) у паралельних файлах
+git diff --cached -U0 --no-color --no-ext-diff --diff-filter=ACMR | awk -v C="$tmp/content" -v M="$tmp/meta" '
+  /^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
+  /^@@ / {
+    s = $0; sub(/^@@ -[0-9,]+ \+/, "", s); sub(/[ ,].*$/, "", s); n = s + 0; next
+  }
+  /^\+/ { print substr($0, 2) > C; print f ":" n > M; n++; next }
+'
+[ -f "$tmp/content" ] || touch "$tmp/content" "$tmp/meta"
+
+check() { # $1 тип, $2 шаблон ERE
+  grep -nE -e "$2" "$tmp/content" 2>/dev/null | cut -d: -f1 | while IFS= read -r idx; do
+    loc=$(sed -n "${idx}p" "$tmp/meta")
+    echo "pre-commit: ЗАБЛОКОВАНО $loc (тип: $1)" >&2
+    echo x >> "$tmp/hits"
+  done
+}
+check "токен Telegram-бота"           '[0-9]{8,10}:[A-Za-z0-9_-]{35}'
+check "рядок підключення Postgres з паролем" 'postgres(ql)?://[^:/[:space:]]+:[^@[:space:]]+@'
+check "ключ Google API"               'AIza[0-9A-Za-z_-]{35}'
+check "токен Facebook/Meta"           'EAA[0-9A-Za-z]{20,}'
+check "приватний ключ"                '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+check "ключ sk/pk (Stripe-подібний)"  '(^|[^0-9A-Za-z_])(sk|pk)[-_](live|test)?[-_]?[0-9A-Za-z]{20,}'
+[ -s "$tmp/hits" ] && fail=1
+
+if [ "$fail" -ne 0 ]; then
+  cat >&2 <<'MSG'
+pre-commit: коміт зупинено. Приберіть секрет зі staged-змін (git restore --staged <файл>)
+і тримайте його в .env.local / lead-config.php на сервері / Vercel Env / GitHub Secrets.
+Якщо це хибне спрацювання і ви впевнені: git commit --no-verify (лише свідомо).
+MSG
+  exit 1
+fi
+exit 0

@@ -122,6 +122,20 @@ POLL_INTERVAL=20000
 
 ---
 
+## Секрети
+
+- Токени й паролі живуть лише у **Vercel Env** (CRM), на **Hostinger** у `lead-config.php` поза `public_html` (сайт) і в **GitHub Secrets** (CI).
+- `.env.local` — лише локально на цьому Mac, у git не потрапляє (`.gitignore`: `.env`, `.env.*`, виняток `!.env.example`).
+- Токени не писати в код, документи, звіти й Telegram; значення секретів не друкувати, навіть частково.
+- Pre-commit хук `.githooks/pre-commit` блокує коміт `.env*` (крім `.env.example`) і рядків, схожих на секрети (токен Telegram, `postgres://` з паролем, `AIza…`, `EAA…`, `BEGIN PRIVATE KEY`, `sk-`/`pk-` ключі). Увімкнути один раз у кожному клоні: `git config core.hooksPath .githooks`. Обхід `--no-verify` — лише свідомо, при хибному спрацюванні.
+
+## Робочі файли
+
+- Робочі файли, файли відкату й скріншоти класти лише в `~/Documents/AlphaDigital-AI/` (`crm/`, `rollback/`, `screens/`), **ніколи на Робочий стіл**.
+- Скриптам з `--apply` завжди передавати `--out ~/Documents/AlphaDigital-AI/rollback/<папка>/<файл>.csv` (деякі скрипти досі мають старий шлях за замовчуванням).
+
+---
+
 ## Key Patterns
 
 **Auth**: Single user — credentials validated against `ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH` env vars. JWT sessions. All routes protected by `src/middleware.ts` except `/login` and `/api/auth/*`.
