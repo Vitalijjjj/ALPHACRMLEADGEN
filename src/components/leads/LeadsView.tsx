@@ -191,7 +191,8 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   const [calendarLead, setCalendarLead] = useState<Lead | null>(null);
   const [openLead, setOpenLead] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState(false);
+  // «шукаю…» while the shown list is not yet the one for the current request (derived — no setState inside the effect)
+  const [doneFetch, setDoneFetch] = useState<unknown>(null);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const openTasks = useOpenTasksByLead();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -301,17 +302,20 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   }, [potential, search, filterParam, funnelParam]);
 
   useEffect(() => {
-    setSearching(true);
-    const t = setTimeout(() => fetchLeads().finally(() => setSearching(false)), 400);
+    const t = setTimeout(() => fetchLeads().finally(() => setDoneFetch(() => fetchLeads)), 400);
     return () => clearTimeout(t);
   }, [fetchLeads]);
+  const searching = doneFetch !== fetchLeads;
 
   const [focusTask, setFocusTask] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
 
   // Глобальний пошук з хедера: /leads?q=... підставляє пошук, /leads?open=<id> відкриває ліда.
   // Параметри одразу знімаються з URL, щоб повторний перехід спрацював знову.
-  useEffect(() => {
+  // State is taken from the URL during render when the params change (React's «adjust state on prop change»); the effect only cleans the URL.
+  const [seenParams, setSeenParams] = useState<typeof searchParams | null>(null);
+  if (searchParams !== seenParams) {
+    setSeenParams(searchParams);
     const q = searchParams.get("q");
     const open = searchParams.get("open");
     const v = searchParams.get("view");
@@ -320,10 +324,14 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
     const from = searchParams.get("from");
     if (q) setSearch(q);
     if (open) setOpenLead(open);
-    if (v === "kanban" || v === "list") setView(v);
+    if (v === "kanban" || v === "list") setViewState(v); // remembered in localStorage by the effect below
     if (task) setFocusTask(task);
     if (from === "tasks") setReturnTo("/tasks");
-    if (q || open || v || task || from) router.replace(pathname, { scroll: false });
+  }
+  useEffect(() => {
+    const v = searchParams.get("view");
+    if (v === "kanban" || v === "list") { try { localStorage.setItem(VIEW_STORAGE_KEY, v); } catch {} }
+    if (["q", "open", "view", "task", "from"].some((k) => searchParams.get(k))) router.replace(pathname, { scroll: false });
   }, [searchParams, router, pathname]);
 
   // /leads/5 → open lead #5 (or say it was deleted)
@@ -899,7 +907,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
       {/* Delete confirmation */}
       <Modal open={!!confirmDeleteId} onClose={() => setConfirmDeleteId(null)} title="Видалити ліда?">
         <p className="text-sm text-[var(--text-muted)] mb-5">
-          Цю дію не можна скасувати. Лід та всі пов'язані задачі й активності будуть видалені.
+          Цю дію не можна скасувати. Лід та всі пов’язані задачі й активності будуть видалені.
         </p>
         <div className="flex justify-end gap-2">
           <button

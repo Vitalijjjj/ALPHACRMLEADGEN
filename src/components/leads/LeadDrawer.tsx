@@ -1,6 +1,6 @@
 "use client";
 
-import { leadTimeLabel, fmtSubmitted, toKyivInput } from "@/lib/submittedAt";
+import { leadTimeLabel, toKyivInput } from "@/lib/submittedAt";
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
@@ -632,7 +632,8 @@ export default function LeadDrawer({
     }
   }, [leadId]);
 
-  useEffect(() => { fetchLead(); }, [fetchLead]);
+  // first load / another lead: fetched on the next tick (no setState inside the effect body)
+  useEffect(() => { const t = setTimeout(fetchLead, 0); return () => clearTimeout(t); }, [fetchLead]);
 
   const taskActions = useTaskActions(() => { fetchLead(); onUpdate(); });
   // a task ticked somewhere else (bell, «Задачі» page) → refresh this card's tasks and timeline
