@@ -1,5 +1,7 @@
 "use client";
 
+import { leadTime, leadTimeLabel } from "@/lib/submittedAt";
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -24,7 +26,7 @@ function markSeen(): number {
 
 interface BellLead {
   id: string; number: number; name: string; phone: string | null; projectName: string | null; source: string | null;
-  amount: number | null; currency: string | null; createdAt: string; stage: { label: string; color: string };
+  amount: number | null; currency: string | null; createdAt: string; submittedAt?: string | null; stage: { label: string; color: string };
 }
 interface BellPayment {
   id: string; title: string | null; amount: number; currency: string | null; payer: string | null; dueDate: string | null;
@@ -176,7 +178,10 @@ export default function NotificationsBell() {
           {project && l.amount ? ` · ${fmtMoney(l.amount, l.currency ?? "UAH")}` : ""}
         </span>
       </span>
-      <span className="text-[10px] text-[var(--text-dim)] whitespace-nowrap pt-0.5">{ago(l.createdAt)}</span>
+      {/* «Час заявки» (ago); unknown → since the lead was created, marked «ств.» */}
+      <span className="text-[10px] text-[var(--text-dim)] whitespace-nowrap pt-0.5" title={leadTimeLabel(l).title}>
+        {ago(leadTime(l).at.toISOString())}{leadTime(l).fromCreated ? " · ств." : ""}
+      </span>
     </button>
   );
   const payRow = (p: BellPayment) => {

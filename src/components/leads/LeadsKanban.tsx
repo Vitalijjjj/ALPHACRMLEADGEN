@@ -1,5 +1,7 @@
 "use client";
 
+import { leadTimeLabel } from "@/lib/submittedAt";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TaskFlag, useOpenTasksByLead } from "@/components/tasks/TaskFlag";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
@@ -35,6 +37,7 @@ export interface KanbanLead {
   calendarStatus: string | null;
   pushAt: string | null;
   createdAt: string;
+  submittedAt?: string | null; // «Час заявки» — the card shows it (createdAt, marked, when unknown)
   updatedAt: string;
   customFields?: unknown;
   _count: { tasks: number; deals: number };
@@ -102,9 +105,11 @@ function Card<T extends KanbanLead>({
 
         {/* Footer: date + amount */}
         <div className="mt-2.5 pt-1.5 border-t border-white/[0.05] flex items-center gap-2 text-[10px]">
-          <span className="text-[var(--text-dim)] truncate" title={`Створено ${new Date(lead.createdAt).toLocaleString("uk-UA")}`}>
-            {new Date(lead.createdAt).toLocaleDateString("uk-UA", { day: "numeric", month: "short" })}
-          </span>
+          {(() => { const t = leadTimeLabel(lead); return (
+            <span className="text-[var(--text-dim)] truncate tabular-nums" title={t.title}>
+              {t.text}{t.mark && <span className="opacity-70"> · {t.mark}</span>}
+            </span>
+          ); })()}
           {/* «Кроки» of the column's stage — the same dots as in the list; a click ticks / unticks (never opens the card) */}
           <span onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} className="shrink-0 -my-1">
             <LeadStepDots lead={lead} resolved={{ funnel, stage, reason: null }} canEdit={canEditSteps} onChanged={onStepsChanged} />

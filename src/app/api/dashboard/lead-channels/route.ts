@@ -6,6 +6,8 @@ import { statusMatchValues } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
 import { channelReport, CERTAINTY, type Certainty } from "@/lib/leadChannel";
 import { channelsFor, ensureChannelTables } from "@/lib/leadChannelServer";
+import { submittedAtFor } from "@/lib/submittedAtServer";
+import { fmtSubmitted } from "@/lib/submittedAt";
 
 const csvCell = (v: unknown) => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = (rows: unknown[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
@@ -35,9 +37,10 @@ export async function GET(req: NextRequest) {
   const items = leads.map((l) => ({ ...l, won: won.has(l.status), c: ch[l.id] }));
 
   if (sp.get("format") === "leads.csv") {
+    const sub = await submittedAtFor(leads.map((l) => l.id)); // the CSV shows «Час заявки»; the report below still groups by createdAt
     const body = csv([
-      ["Лід", "Створено", "Канал", "Тип кампанії", "Кампанія", "Ключове слово", "Лендинг", "Пристрій", "Місто", "Джерело / канал GA4", "Певність", "Мітки", "Вручну", "Виграш"],
-      ...items.map((i) => [i.number, i.createdAt.toISOString(), i.c.channel, i.c.campaignType, i.c.campaign, i.c.keyword, i.c.landing, i.c.device, i.c.city, i.c.sourceMedium, CERTAINTY[i.c.certainty as Certainty] ?? i.c.certainty, i.c.labels.join(" "), i.c.manual ? "так" : "", i.won ? "так" : ""]),
+      ["Лід", "Час заявки (Київ)", "Час заявки відомий", "Створено", "Канал", "Тип кампанії", "Кампанія", "Ключове слово", "Лендинг", "Пристрій", "Місто", "Джерело / канал GA4", "Певність", "Мітки", "Вручну", "Виграш"],
+      ...items.map((i) => [i.number, fmtSubmitted(sub[i.id] ?? i.createdAt), sub[i.id] ? "так" : "ні (час створення)", i.createdAt.toISOString(), i.c.channel, i.c.campaignType, i.c.campaign, i.c.keyword, i.c.landing, i.c.device, i.c.city, i.c.sourceMedium, CERTAINTY[i.c.certainty as Certainty] ?? i.c.certainty, i.c.labels.join(" "), i.c.manual ? "так" : "", i.won ? "так" : ""]),
     ]);
     return new NextResponse(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="lead-channels-leads.csv"` } });
   }

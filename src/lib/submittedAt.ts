@@ -76,3 +76,27 @@ export function parseBCsv(text: string): BRow[] {
   return lines.map((l) => l.split(",")).filter((c) => /^\d+$/.test(c[iId]?.trim() ?? ""))
     .map((c) => ({ number: Number(c[iId].trim()), date: c[iD].trim(), time: c[iT].trim() }));
 }
+
+// ── «Час заявки» as THE time of a lead (list, kanban, card, bell, export): submittedAt; without it — createdAt, marked ──
+const SHORT_FMT = new Intl.DateTimeFormat("uk-UA", { timeZone: KYIV_TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const YEAR_FMT = new Intl.DateTimeFormat("uk-UA", { timeZone: KYIV_TZ, year: "numeric" });
+export type LeadTime = { at: Date; fromCreated: boolean };
+/** the lead's request moment: submittedAt, else createdAt (fromCreated = true — shown with a mark) */
+export function leadTime(l: { submittedAt?: string | Date | null; createdAt: string | Date }): LeadTime {
+  const s = l.submittedAt ? new Date(l.submittedAt) : null;
+  return s && !Number.isNaN(s.getTime()) ? { at: s, fromCreated: false } : { at: new Date(l.createdAt), fromCreated: true };
+}
+/** «19.11 16:01» in Kyiv; the year is added when it is not the current one («19.11.2025 16:01») */
+export function fmtShort(d: Date, now = new Date()): string {
+  const base = SHORT_FMT.format(d).replace(",", "");
+  if (YEAR_FMT.format(d) === YEAR_FMT.format(now)) return base;
+  const [dm, hm] = base.split(" ");
+  return `${dm}.${YEAR_FMT.format(d)} ${hm}`;
+}
+/** what the leads list / kanban / bell show; `mark` — «створено» when the request time is unknown */
+export function leadTimeLabel(l: { submittedAt?: string | Date | null; createdAt: string | Date }, now = new Date()): { text: string; mark: string; title: string } {
+  const t = leadTime(l);
+  return t.fromCreated
+    ? { text: fmtShort(t.at, now), mark: "створено", title: `Час заявки невідомий — показано, коли лід створено в CRM (${fmtSubmitted(t.at)}, Київ)` }
+    : { text: fmtShort(t.at, now), mark: "", title: `Час заявки ${fmtSubmitted(t.at)} (Київ)` };
+}
