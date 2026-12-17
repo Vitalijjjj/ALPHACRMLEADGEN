@@ -20,6 +20,8 @@ import SyncAll from "@/components/settings/SyncAll";
 import DuplicatesToggle from "@/components/settings/DuplicatesToggle";
 import StageStepsEditor from "@/components/settings/StageStepsEditor";
 import BudgetToAmount from "@/components/settings/BudgetToAmount";
+import SettingsNav, { LinkCards } from "@/components/settings/SettingsNav";
+import { GROUP_TABS, TAB_LABEL, type GroupKey, type SettingsTab } from "@/lib/settingsIndex";
 import { Modal } from "@/components/ui/modal";
 import { LEGACY_MIGRATION } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
@@ -1376,7 +1378,8 @@ export default function SettingsPage() {
   const [funnelId, setFunnelId] = useState<string>("");
   const [deleting, setDeleting] = useState<{ stage: Stage; count: number; target: string } | null>(null);
   const [moving, setMoving] = useState(false);
-  const [tab, setTab] = useState<"stages" | "fields" | "close" | "processes" | "tasks" | "access">("stages");
+  const [tab, setTab] = useState<SettingsTab>("stages");
+  const [group, setGroup] = useState<GroupKey>("funnels"); // night 17.12: settings grouped by themes (the same editors inside)
   const { access: me } = useAccess();
   const [transfer, setTransfer] = useState<{ funnelId: string; status: string } | null>(null);
   const [stepsOpen, setStepsOpen] = useState<string | null>(null); // the stage whose «Кроки» are being edited
@@ -1488,6 +1491,10 @@ export default function SettingsPage() {
   }
 
   const funnelLeads = fStats?.total ?? 0;
+  const groupTabs = GROUP_TABS[group].filter((t) => t !== "access" || me?.owner);
+  const view: SettingsTab | null = groupTabs.includes(tab) ? tab : groupTabs[0] ?? null;
+  const showFunnels = group === "funnels" || group === "fields" || group === "service";
+  const go = (g: GroupKey, t?: SettingsTab) => { setGroup(g); if (t) setTab(t); };
   const isFirst = draft.funnels[0].id === funnel.id;
 
   return (
@@ -1495,13 +1502,14 @@ export default function SettingsPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-[var(--text)]">Налаштування CRM</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">Воронки, стадії, поля картки, виграш/програш, бізнес-процеси, задачі, доступи</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">Згруповано за темами · пошук знаходить будь-яке налаштування</p>
         </div>
-        {me?.owner && <SyncAll />}
       </div>
 
-      {/* Funnels */}
-      <section className={`${card} p-3 sm:p-4`}>
+      <SettingsNav group={group} owner={!!me?.owner} onGo={go} />
+
+      {/* Funnels (also picks the funnel for «Поля картки» and «Службове») */}
+      {showFunnels && <section className={`${card} p-3 sm:p-4`}>
         <div className="flex items-center gap-2 mb-3">
           <GitBranch size={15} className="text-[var(--accent)]" />
           <h2 className="text-sm font-semibold text-[var(--text)]">Воронки</h2>
@@ -1580,49 +1588,49 @@ export default function SettingsPage() {
             </button>
           )}
         </div>
-      </section>
+      </section>}
 
-      {me?.owner && <SourceRename />}
-      {me?.owner && <DuplicatesToggle />}
-      {me?.owner && <BudgetToAmount />}
+      {group === "sources" && me?.owner && <><SourceRename /><DuplicatesToggle /></>}
+      {group === "fields" && me?.owner && <BudgetToAmount />}
+      {group === "integrations" && me?.owner && <section className={`${card} p-3 sm:p-4 flex flex-wrap items-center gap-3`}>
+        <div className="mr-auto"><h2 className="text-sm font-semibold text-[var(--text)]">Оновити всі звіти</h2>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">Search Console, GA4, Clarity, Facebook — те саме, що роблять щоденні запуски</p></div>
+        <SyncAll />
+      </section>}
+      <LinkCards group={group} owner={!!me?.owner} />
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-[var(--border)] overflow-x-auto no-scrollbar">
-        {([
-          { key: "stages", label: "Стадії", icon: <Layers size={13} /> },
-          { key: "fields", label: "Поля картки", icon: <ListPlus size={13} /> },
-          { key: "close", label: "Виграш і програш", icon: <Flag size={13} /> },
-          { key: "processes", label: "Бізнес-процеси", icon: <Workflow size={13} /> },
-          { key: "tasks", label: "Задачі", icon: <ListChecks size={13} /> },
-          // users & roles — only the owner
-          ...(me?.owner ? [{ key: "access", label: "Доступи", icon: <KeyRound size={13} /> }] as const : []),
-        ] as const).map((t) => (
+      {/* Tabs of the group */}
+      {groupTabs.length > 1 && (
+      <div className="flex items-center gap-1 border-b border-[var(--border)] overflow-x-auto no-scrollbar" role="tablist">
+        {groupTabs.map((key) => ({ key, label: TAB_LABEL[key], icon: { stages: <Layers size={13} />, fields: <ListPlus size={13} />, close: <Flag size={13} />, processes: <Workflow size={13} />, tasks: <ListChecks size={13} />, access: <KeyRound size={13} /> }[key] })).map((t) => (
           <button
             key={t.key}
+            role="tab" aria-selected={view === t.key}
             onClick={() => setTab(t.key)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${tab === t.key ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+            className={`flex items-center gap-1.5 px-3 py-2 text-[13px] border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${view === t.key ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"}`}
           >
             {t.icon}{t.label}
           </button>
         ))}
       </div>
+      )}
 
-      {tab === "fields" && <FieldsEditor funnel={funnel} onChange={updateFunnel} />}
+      {view === "fields" && <FieldsEditor funnel={funnel} onChange={updateFunnel} />}
 
-      {tab === "access" && me?.owner && (
+      {view === "access" && me?.owner && (
         <div className="space-y-4">
           <HiddenPagesEditor hidden={draft.hiddenPages} onChange={(hiddenPages) => setDraft((d) => d && { ...d, hiddenPages })} />
           <AccessEditor draft={draft} saved={settings} onChange={(access) => setDraft((d) => d && { ...d, access })} />
         </div>
       )}
 
-      {tab === "tasks" && <TasksEditor draft={draft} funnel={funnel} onChange={(tasks) => setDraft((d) => d && { ...d, tasks })} />}
+      {view === "tasks" && <TasksEditor draft={draft} funnel={funnel} onChange={(tasks) => setDraft((d) => d && { ...d, tasks })} />}
 
-      {tab === "processes" && (
+      {view === "processes" && (
         <ProcessesEditor draft={draft} funnel={funnel} onChange={(processes) => setDraft((d) => d && { ...d, processes })} />
       )}
 
-      {tab === "stages" && (<>
+      {view === "stages" && (<>
 
       {/* Stages */}
       <section className={card}>
@@ -1722,7 +1730,7 @@ export default function SettingsPage() {
       </>)}
 
       {/* Win / Loss */}
-      {tab === "close" && (
+      {view === "close" && (
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <CloseBlock
           kind="win" stage={win} rules={funnel.win}
@@ -1735,14 +1743,24 @@ export default function SettingsPage() {
       </section>
       )}
 
-      {tab === "stages" && (<>
+      {view === "stages" && (
       <UnknownStagesSection
         funnelId={funnel.id}
         unknown={fStats?.unknown ?? {}}
         targets={active}
         onMoved={() => qc.invalidateQueries({ queryKey: ["crm-settings-stats"] })}
       />
+      )}
 
+      {/* «Службове»: rarely needed — collapsed under «Додатково» */}
+      {group === "service" && (
+      <details className={`${card} p-3 sm:p-4 group/adv`}>
+        <summary className="cursor-pointer text-sm font-semibold text-[var(--text)] list-none flex items-center gap-2">
+          <span className="transition-transform group-open/adv:rotate-90">›</span> Додатково
+          <span className="text-xs font-normal text-[var(--text-dim)]">старі стадії першої воронки, скидання до стандартних</span>
+        </summary>
+        <div className="mt-3 space-y-3">
+      {!isFirst && <p className="text-xs text-[var(--text-muted)]">Ці дії стосуються лише першої воронки — вибери її вгорі.</p>}
       {isFirst && (
         <LegacyStagesSection
           stageLabel={(id) => funnel.stages.find((s) => s.id === id)?.label ?? id}
@@ -1761,7 +1779,9 @@ export default function SettingsPage() {
           <RotateCcw size={12} /> Скинути до стандартних
         </button>
       )}
-      </>)}
+        </div>
+      </details>
+      )}
 
       {/* Save bar */}
       {(dirty || saving) && (
