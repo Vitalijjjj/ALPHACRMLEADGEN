@@ -166,6 +166,13 @@ export function PosSpark({ values, w = 96, h = 26 }: { values: (number | null)[]
   );
 }
 
+export const NO_IMPRESSIONS = "немає показів";
+/** A group / query with no impressions in either period: one «немає показів» instead of three «—» */
+function NoImpressions() {
+  return <span className="col-span-3 self-center text-right text-xs text-[var(--text-dim)]" title="Google не показував цей запит сайту за обидва періоди — це не помилка">{NO_IMPRESSIONS}</span>;
+}
+const hasImpressions = (b: { cur: Totals; prev: Totals }) => b.cur.impressions > 0 || b.prev.impressions > 0;
+
 function Metric({ label, cur, prev, k }: { label: string; cur: Totals; prev: Totals; k: "clicks" | "impressions" | "position" }) {
   const v = k === "position" ? cur.position : cur[k];
   const show = cur.impressions > 0 || prev.impressions > 0;
@@ -202,7 +209,9 @@ export function KeyQueries({ blocks, range, onAdd, onHide }: { blocks: KeyBlock[
             <div className="text-[10px] uppercase tracking-wider text-[var(--text-dim)]">Головний запит</div>
             <div className="flex items-center gap-2 mt-0.5">
               <span className="text-sm text-[var(--text)]">«{main.query}»</span>
-              <span className="text-lg font-bold tabular-nums text-[var(--accent)]">{fmtPos(main.cur.position)}</span>
+              {main.cur.position == null
+                ? <span className="text-xs text-[var(--text-dim)]">{NO_IMPRESSIONS}</span>
+                : <span className="text-lg font-bold tabular-nums text-[var(--accent)]">{fmtPos(main.cur.position)}</span>}
               <DeltaNum cur={main.cur.position} prev={main.prev.position} kind="position" />
             </div>
           </div>
@@ -244,10 +253,12 @@ function KeyGroup({ block, onAdd, onHide }: { block: KeyBlock; onAdd: (groupId: 
               <span className="block text-xs text-[var(--text-dim)]">{plural(block.keys.length, ["запит", "запити", "запитів"])}</span>
             </span>
           </span>
-          <Metric label="Кліки" cur={block.cur} prev={block.prev} k="clicks" />
-          <Metric label="Покази" cur={block.cur} prev={block.prev} k="impressions" />
-          <Metric label="Позиція" cur={block.cur} prev={block.prev} k="position" />
-          <span className="flex justify-end"><PosSpark values={block.series} w={88} /></span>
+          {hasImpressions(block) ? <>
+            <Metric label="Кліки" cur={block.cur} prev={block.prev} k="clicks" />
+            <Metric label="Покази" cur={block.cur} prev={block.prev} k="impressions" />
+            <Metric label="Позиція" cur={block.cur} prev={block.prev} k="position" />
+          </> : <NoImpressions />}
+          <span className="flex justify-end">{hasImpressions(block) && <PosSpark values={block.series} w={88} />}</span>
         </summary>
         <div className="border-t border-[var(--border)] px-3 py-1">
           <ul className="divide-y divide-white/[0.04]">
@@ -257,10 +268,12 @@ function KeyGroup({ block, onAdd, onHide }: { block: KeyBlock; onAdd: (groupId: 
                   <span className="break-words min-w-0">{k.query}</span>
                   <button onClick={() => onHide(k.id)} title="Прибрати запит" className="ml-auto shrink-0 p-1 text-[var(--text-dim)] hover:text-red-400 cursor-pointer md:opacity-0 md:group-hover/row:opacity-100"><X size={13} /></button>
                 </span>
-                <Metric label="Кліки" cur={k.cur} prev={k.prev} k="clicks" />
-                <Metric label="Покази" cur={k.cur} prev={k.prev} k="impressions" />
-                <Metric label="Позиція" cur={k.cur} prev={k.prev} k="position" />
-                <span className="flex justify-end"><PosSpark values={k.series} w={88} /></span>
+                {hasImpressions(k) ? <>
+                  <Metric label="Кліки" cur={k.cur} prev={k.prev} k="clicks" />
+                  <Metric label="Покази" cur={k.cur} prev={k.prev} k="impressions" />
+                  <Metric label="Позиція" cur={k.cur} prev={k.prev} k="position" />
+                </> : <NoImpressions />}
+                <span className="flex justify-end">{hasImpressions(k) && <PosSpark values={k.series} w={88} />}</span>
               </li>
             ))}
             {!block.keys.length && <li className="py-2 text-xs text-[var(--text-dim)]">Запитів немає — додай «＋ запит»</li>}
