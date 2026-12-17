@@ -39,8 +39,8 @@ export async function GET(req: NextRequest) {
   if (sp.get("format") === "leads.csv") {
     const sub = await submittedAtFor(leads.map((l) => l.id)); // the CSV shows «Час заявки»; the report below still groups by createdAt
     const body = csv([
-      ["Лід", "Час заявки (Київ)", "Час заявки відомий", "Створено", "Канал", "Тип кампанії", "Кампанія", "Ключове слово", "Лендинг", "Пристрій", "Місто", "Джерело / канал GA4", "Певність", "Мітки", "Вручну", "Виграш", "Джерело", "Деталі джерела", "Розбіжність з джерелом"],
-      ...items.map((i) => [i.number, fmtSubmitted(sub[i.id] ?? i.createdAt), sub[i.id] ? "так" : "ні (час створення)", i.createdAt.toISOString(), i.c.channel, i.c.campaignType, i.c.campaign, i.c.keyword, i.c.landing, i.c.device, i.c.city, i.c.sourceMedium, CERTAINTY[i.c.certainty as Certainty] ?? i.c.certainty, i.c.labels.join(" "), i.c.manual ? "так" : "", i.won ? "так" : "", i.source ?? "", i.sourceDetail ?? "", i.c.mismatch ? "так" : ""]),
+      ["Лід", "Час заявки (Київ)", "Час заявки відомий", "Створено", "Канал", "Тип кампанії", "Кампанія", "Ключове слово", "Лендинг", "Пристрій", "Місто", "Джерело / канал GA4", "Певність", "Мітки", "Вручну", "Виграш", "Джерело", "Деталі джерела", "Розбіжність з джерелом", "Повторно (канал звернення)"],
+      ...items.map((i) => [i.number, fmtSubmitted(sub[i.id] ?? i.createdAt), sub[i.id] ? "так" : "ні (час створення)", i.createdAt.toISOString(), i.c.channel, i.c.campaignType, i.c.campaign, i.c.keyword, i.c.landing, i.c.device, i.c.city, i.c.sourceMedium, CERTAINTY[i.c.certainty as Certainty] ?? i.c.certainty, i.c.labels.join(" "), i.c.manual ? "так" : "", i.won ? "так" : "", i.source ?? "", i.sourceDetail ?? "", i.c.mismatch ? "так" : "", i.c.repeat ?? ""]),
     ]);
     return new NextResponse(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="lead-channels-leads.csv"` } });
   }

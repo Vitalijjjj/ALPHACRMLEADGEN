@@ -83,7 +83,7 @@ interface Lead {
   /** «Час заявки» (UTC; shown in Kyiv time) — null for leads made before the field, until the backfill */
   submittedAt?: string | null;
   /** «Звідки лід» (channel + certainty; the card shows the rest) */
-  channel?: { channel: string; campaignType: string; campaign?: string; domain?: string; certainty: string; manual?: boolean; mismatch?: string | null } | null;
+  channel?: { channel: string; campaignType: string; campaign?: string; domain?: string; certainty: string; manual?: boolean; mismatch?: string | null; repeat?: string | null } | null;
   _count: { tasks: number; deals: number };
 }
 
@@ -477,6 +477,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     <span className="truncate">{channelTitle(lead.channel)}</span><CertaintyChip certainty={lead.channel.certainty} /><MismatchMark source={lead.channel.mismatch} />
                   </p>
                 )}
+                {lead.channel?.repeat && <p className="text-[11px] text-[var(--text-muted)] truncate">повторно: {lead.channel.repeat}</p>}
                 {channelDetail(lead) && <p data-private="source" title={channelDetail(lead)} className="text-[11px] text-[var(--text-dim)] truncate">{channelDetail(lead)}</p>}
                 {o.badge}{o.chip}
               </div>
@@ -594,6 +595,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                         <CertaintyChip certainty={lead.channel.certainty} />
                         <MismatchMark source={lead.channel.mismatch} />
                       </span>
+                      {lead.channel.repeat && <span title={`Повторне звернення прийшло з іншого каналу: ${lead.channel.repeat}`} className="text-[11px] text-[var(--text-muted)] truncate max-w-full leading-tight">повторно: {lead.channel.repeat}</span>}
                       {channelDetail(lead) && <span data-private="source" title={channelDetail(lead)} className="text-[11px] text-[var(--text-muted)] truncate max-w-full leading-tight">{channelDetail(lead)}</span>}
                     </div>
                   ) : <span className="text-xs text-[var(--text-dim)]">—</span>}

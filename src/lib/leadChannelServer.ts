@@ -6,7 +6,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { ensureContextSchema } from "@/lib/contextSchema";
 import { ensureLeadChannelSchema } from "@/lib/leadChannelSchema";
 import { isSiteLead } from "@/lib/leadAttribution";
-import { leadChannel, manualChannel, sourceMismatch, sourcesForChannel, withSource, UNKNOWN_TYPE, type ChannelInfo } from "@/lib/leadChannel";
+import { byMarks, leadChannel, manualChannel, sourceMismatch, sourcesForChannel, withInquiry, withSource, UNKNOWN_TYPE, type ChannelInfo } from "@/lib/leadChannel";
 
 export const RECOMPUTE_DAYS = 5;
 const MISSING_BATCH = 2000;
@@ -18,6 +18,31 @@ export async function ensureChannelTables() {
 }
 
 type Row = { id: string; createdAt: Date; source: string | null; customFields: unknown };
+
+/** LeadInquiry / InquiryAttribution are created lazily (only with the «leadDuplicates» switch) — they may not exist */
+async function inquiriesExist(): Promise<boolean> {
+  const r = await db.$queryRaw<{ t: string | null }[]>`SELECT to_regclass('"LeadInquiry"')::text AS t`;
+  return !!r[0]?.t;
+}
+
+/** the channel of each lead's LATEST inquiry that has technical marks / GA4 (by marks only — the inquiry's «Джерело» is ignored) */
+export async function inquiryChannels(ids: string[], now = new Date()): Promise<Map<string, ChannelInfo>> {
+  const out = new Map<string, ChannelInfo>();
+  if (!ids.length || !(await inquiriesExist())) return out;
+  const rows = await db.$queryRaw<{ leadId: string; at: Date; tech: unknown; level: number | null; sourceMedium: string | null; campaign: string | null; adsCampaignType: string | null; landingPage: string | null; device: string | null; city: string | null }[]>`
+    SELECT i."leadId", i."at", i."tech", a."level", a."sourceMedium", a."campaign", a."adsCampaignType", a."landingPage", a."device", a."city"
+    FROM "LeadInquiry" i LEFT JOIN "InquiryAttribution" a ON a."inquiryId" = i."id"
+    WHERE i."leadId" = ANY(${ids}::text[]) AND (i."tech" <> '{}'::jsonb OR a."level" IN (1, 3))
+    ORDER BY i."leadId", i."at" DESC`;
+  for (const r of rows) {
+    if (out.has(r.leadId)) continue; // already have a newer one with marks
+    const cf = (r.tech && typeof r.tech === "object" ? r.tech : {}) as Record<string, unknown>;
+    const attr = r.level == null ? null : { level: r.level, sourceMedium: r.sourceMedium ?? "", campaign: r.campaign ?? "", adsCampaignType: r.adsCampaignType ?? "", landingPage: r.landingPage ?? "", device: r.device ?? "", city: r.city ?? "" };
+    const c = leadChannel({ createdAt: r.at, source: null, cf, attr, now });
+    if (byMarks(c)) out.set(r.leadId, c);
+  }
+  return out;
+}
 
 /** computes the channel for `rows` (reads LeadAttribution + GAdsDaily in two queries) */
 export async function computeChannels(rows: Row[], now = new Date()): Promise<Map<string, ChannelInfo>> {
@@ -33,16 +58,18 @@ export async function computeChannels(rows: Row[], now = new Date()): Promise<Ma
   ]);
   const attrBy = new Map(attrs.map((a) => [a.leadId, a]));
   const gadsBy = new Map(gads.map((g) => [g.campaignId, g]));
+  const inq = await inquiryChannels(ids, now);
   const out = new Map<string, ChannelInfo>();
   for (const r of rows) {
     const cf = cfOf(r);
     const tech = Object.fromEntries(Object.entries(cf).map(([k, v]) => [k, typeof v === "string" ? v : v == null ? null : String(v)]));
-    out.set(r.id, leadChannel({
+    const own = leadChannel({
       createdAt: r.createdAt, source: r.source, cf, now,
       attr: attrBy.get(r.id) ?? null,
       gads: gadsBy.get(String(cf.campaignid ?? "").trim()) ?? null,
       siteLead: isSiteLead({ id: r.id, createdAt: r.createdAt, source: r.source, tech }),
-    }));
+    });
+    out.set(r.id, withInquiry(own, inq.get(r.id)).c); // no marks of its own → the latest repeat inquiry with marks
   }
   return out;
 }
@@ -68,6 +95,14 @@ export async function refreshLeadChannels(now = new Date(), opts: { days?: numbe
     UNION
     (SELECT l."id", l."createdAt", l."source", l."customFields", NULL::boolean FROM "Lead" l LEFT JOIN "LeadChannel" c ON c."leadId" = l."id"
       WHERE c."leadId" IS NULL ORDER BY l."createdAt" DESC LIMIT ${MISSING_BATCH})`;
+  // + leads with an inquiry that has marks (few): a repeat inquiry may give the channel — stored, so the filter «Канал» follows it
+  if (await inquiriesExist()) {
+    const seen = new Set(rows.map((r) => r.id));
+    const more = await db.$queryRaw<(Row & { manual: boolean | null })[]>`
+      SELECT l."id", l."createdAt", l."source", l."customFields", c."manual" FROM "Lead" l LEFT JOIN "LeadChannel" c ON c."leadId" = l."id"
+      WHERE l."id" IN (SELECT "leadId" FROM "LeadInquiry" WHERE "tech" <> '{}'::jsonb OR "id" IN (SELECT "inquiryId" FROM "InquiryAttribution" WHERE "level" IN (1, 3)))`;
+    for (const m of more) if (!seen.has(m.id)) rows.push(m);
+  }
   const todo = rows.filter((r) => !r.manual);
   const channels = await computeChannels(todo, now);
   for (const r of todo) await upsert(r.id, channels.get(r.id)!);
@@ -106,7 +141,7 @@ export async function refreshChannelsFor(ids: string[], now = new Date()): Promi
   return got.size;
 }
 
-export type StoredChannel = ChannelInfo & { manual: boolean; mismatch: string | null };
+export type StoredChannel = ChannelInfo & { manual: boolean; mismatch: string | null; repeat: string | null };
 /** stored rows; a lead without one is computed on the fly (not stored here — the next refresh stores it).
  *  A stored «Невідомо» of a lead that has a «Джерело» is read as the channel from it («З джерела»);
  *  `mismatch` = the source when marks and source disagree (the list shows a small mark). */
@@ -116,14 +151,15 @@ export async function channelsFor(rows: Row[], now = new Date()): Promise<Record
   const ids = rows.map((r) => r.id);
   const stored = await db.leadChannel.findMany({ where: { leadId: { in: ids } } });
   const out: Record<string, StoredChannel> = {};
-  for (const s of stored) out[s.leadId] = { ...s, certainty: s.certainty as ChannelInfo["certainty"], labels: Array.isArray(s.labels) ? (s.labels as string[]) : [], mismatch: null };
+  for (const s of stored) out[s.leadId] = { ...s, certainty: s.certainty as ChannelInfo["certainty"], labels: Array.isArray(s.labels) ? (s.labels as string[]) : [], mismatch: null, repeat: null };
   const missing = rows.filter((r) => !out[r.id]);
-  if (missing.length) for (const [id, c] of await computeChannels(missing, now)) out[id] = { ...c, manual: false, mismatch: null };
+  if (missing.length) for (const [id, c] of await computeChannels(missing, now)) out[id] = { ...c, manual: false, mismatch: null, repeat: null };
+  const inq = await inquiryChannels(ids, now).catch(() => new Map<string, ChannelInfo>());
   for (const r of rows) {
     const c = out[r.id];
     if (!c || c.manual) continue;
-    const s = withSource(c, r.source);
-    out[r.id] = { ...s, mismatch: sourceMismatch(s, r.source) };
+    const { c: s, repeat } = withInquiry(withSource(c, r.source), inq.get(r.id));
+    out[r.id] = { ...s, mismatch: sourceMismatch(s, r.source), repeat };
   }
   return out;
 }

@@ -33,6 +33,7 @@ export type ChannelInfo = {
   domain: string; // organic / referral: where from
   certainty: Certainty;
   labels: string[]; // which marks decided it (gclid, utm_source=…, GA4 рівень 3 …) — names only, never values of personal data
+  fromInquiry?: boolean; // taken from a repeat inquiry (LeadInquiry): never written back into «Джерело»
 };
 
 export type ChannelInput = {
@@ -95,6 +96,20 @@ export function withSource<T extends ChannelHead>(c: T, source: string | null | 
   const ch = channelFromSource(source);
   if (!ch) return c;
   return { ...c, channel: ch, campaignType: ch === "Google Ads" ? UNKNOWN_TYPE : "", certainty: "source", labels: ["Джерело"], domain: "" };
+}
+
+const MARKED = new Set<Certainty>(["exact", "labels", "estimate"]);
+/** decided by technical marks / GA4 (not by «Джерело», not by hand, not «Невідомо») */
+export const byMarks = (c: Pick<ChannelInfo, "certainty">) => MARKED.has(c.certainty);
+
+/** repeat inquiries: the lead's own channel + the channel of its LATEST inquiry that has marks (null = none).
+ *  The lead has no marks → the inquiry's channel and certainty («З джерела» / «Невідомо» give way to it);
+ *  both have marks and differ → the lead's channel, `repeat` = the inquiry's channel (the list shows «повторно: …»). A manual choice stays. */
+export function withInquiry<T extends ChannelInfo & { manual?: boolean }>(c: T, inq: ChannelInfo | null | undefined): { c: T; repeat: string | null } {
+  if (!inq || !byMarks(inq) || c.manual || c.certainty === "manual") return { c, repeat: null };
+  if (!byMarks(c)) return { c: { ...c, ...inq, labels: [...inq.labels, "повторне звернення"], fromInquiry: true, manual: c.manual } as T, repeat: null };
+  const title = (x: ChannelInfo) => [x.channel, x.campaignType].filter(Boolean).join(" · ");
+  return { c, repeat: c.channel !== inq.channel ? title(inq) : null };
 }
 
 const family = (ch: string) =>
