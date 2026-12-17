@@ -24,7 +24,7 @@ import { Modal } from "@/components/ui/modal";
 import { LEGACY_MIGRATION } from "@/lib/leadOptions";
 import { useCrmSettings } from "@/lib/useCrmSettings";
 import {
-  CLOSE_FIELDS, STAGE_COLORS, newFunnel, newId, defaultFunnel,
+  CLOSE_FIELDS, STAGE_COLORS, newFunnel, newId, defaultFunnel, missingStandardStages, withStandardStage,
   BUILTIN_FIELDS, CUSTOM_FIELD_TYPES, CONTACT_SECTION, SIMPLE_BUILTINS, fieldRule, newProcess,
   type CrmSettings, type Funnel, type Stage, type CloseRules, type CardField, type FieldRule, type TransferProcess,
 } from "@/lib/crmSettings";
@@ -1716,6 +1716,13 @@ export default function SettingsPage() {
           >
             <Plus size={13} /> Додати стадію
           </button>
+          {/* standard stages this (main) funnel does not have yet — one click inserts it in its place, with its steps; then «Зберегти» */}
+          {missingStandardStages(funnel).map((st) => (
+            <button key={st.id} type="button" onClick={() => updateFunnel(withStandardStage(funnel, st))}
+              className="ml-2 mb-1 flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer">
+              <Plus size={13} /> Додати стандартну стадію «{st.label}» (перед «Інвойс», з кроками)
+            </button>
+          ))}
         </div>
       </section>
 
