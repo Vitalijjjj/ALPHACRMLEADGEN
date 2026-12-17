@@ -33,18 +33,20 @@
 
 ## Бот власника і Bot API (блоки 11–12)
 1. Vercel → Settings → Environment Variables (Production) додати:
-   - `TELEGRAM_WEBHOOK_SECRET` — згенерувати `openssl rand -hex 32`;
+   - `OWNER_BOT_TOKEN` — токен **нового** бота від @BotFather (`/newbot`);
+   - `OWNER_BOT_WEBHOOK_SECRET` — згенерувати `openssl rand -hex 32`;
    - `CRM_BOT_API_TOKEN` — `openssl rand -hex 32`; той самий токен вписати в AI-бота;
    - `CRON_SECRET` — вже має бути, ним захищені наявні cron; якщо його немає: `openssl rand -hex 32`;
    - `APP_URL` — за бажанням, `https://<домен CRM>`, для посилань у кнопках.
 
-   Потім Redeploy. Токени `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` не змінювати.
-2. Написати боту в Telegram `/start` з акаунта власника. Без цього бот не може писати першим.
+   Потім Redeploy. Токени `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (старий бот) не змінювати.
+   GitHub → Settings → Secrets → Actions: додати `CRON_SECRET` (те саме значення, що у Vercel). Без нього нагадування `/api/reminders` з GitHub Actions отримають 401.
+2. Написати **новому** боту в Telegram `/start` з акаунта власника. Без цього бот не може писати першим.
 3. Вебхук, **один раз**. Токен підставити у себе, нікому не пересилати:
    ```bash
-   curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+   curl -s "https://api.telegram.org/bot<OWNER_BOT_TOKEN>/setWebhook" \
      -d "url=https://<домен CRM>/api/bot/telegram" \
-     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
+     -d "secret_token=<OWNER_BOT_WEBHOOK_SECRET>" \
      -d 'allowed_updates=["message","callback_query"]'
    ```
 4. Тік кожні 5 хвилин. На Hobby Vercel так не вміє, тому є два варіанти:

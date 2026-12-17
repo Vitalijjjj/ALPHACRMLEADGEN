@@ -4,11 +4,7 @@
 
 **Що зроблено:** кожен блок — окрема гілка від origin/main (7fc9d98) в окремій worktree.
 
-**Гілки НЕ запушені.** На цьому Mac немає облікових даних GitHub: `git push` → «could not read Username», `gh` не залогінений. Усе закомічено локально. Щоб запушити, увійдіть у GitHub (наприклад, `gh auth login`) і виконайте:
-
-```bash
-cd ~/projects && for w in ga4 gads sidebar leadsui subtime stage card cases taxes settings bot botapi docs; do git -C crm-n17-$w push -u origin HEAD; done
-```
+Усі гілки запушені 17.12 після входу в GitHub.
 
 **Чого не робилося:**
 - у main нічого не злито й нічого не задеплоєно;
@@ -97,8 +93,9 @@ cd ~/projects && for w in ga4 gads sidebar leadsui subtime stage card cases taxe
 ## Блоки 11–12: боти
 
 **11. Бот власника в Telegram.**
-- Гілка `feature/night-1217-owner-bot` @ 5512ca9.
-- Тести 193/193, tsc і build OK. Сценарій від початку до кінця прогнано на підробленому Telegram API.
+- Гілка `feature/night-1217-owner-bot` @ 1237a02.
+- **Після рішень власника 17.12:** окремий бот (`OWNER_BOT_TOKEN`, `OWNER_BOT_WEBHOOK_SECRET`), старий бот і `TELEGRAM_BOT_TOKEN` не зачеплені; черга дзвінків у порядку власника; `/api/reminders` закрито `CRON_SECRET` (+ заголовок у GitHub Actions, тест 401).
+- Тести 194/194, tsc і build OK. Сценарій від початку до кінця прогнано на підробленому Telegram API.
 - Що вміє:
   - зустрічі й кнопки до них;
   - задачі;
@@ -113,34 +110,37 @@ cd ~/projects && for w in ga4 gads sidebar leadsui subtime stage card cases taxe
 - Скріни: `11-OWNER-BOT/` (налаштування).
 
 **12. Bot API для AI-бота.**
-- Гілка `feature/night-1217-bot-api` @ 55d5367.
+- Гілка `feature/night-1217-bot-api` @ fa33cf3.
 - Тести 187/187, tsc і build OK.
 - Маршрути `/api/bot-api/v1/*`:
   - доступ за токеном Bearer;
   - ліміт 60 запитів на хвилину;
   - режим `?dry=1`.
 - Опис API: `docs/bot-api.md` у гілці.
-- Обидві гілки ботів мають однаковий спільний файл `leadOpsServer.ts`. Конфлікту при злитті не буде.
+- Обидві гілки ботів мають однакові спільні файли `leadOpsServer.ts` і `callQueue.ts`. Конфлікту при злитті не буде.
 
 ### Змінні оточення у Vercel (Production)
 
 | Змінна | Звідки взяти |
 |---|---|
-| `TELEGRAM_WEBHOOK_SECRET` | `openssl rand -hex 32` |
+| `OWNER_BOT_TOKEN` | Токен **нового** бота від @BotFather (`/newbot`) |
+| `OWNER_BOT_WEBHOOK_SECRET` | `openssl rand -hex 32` |
 | `CRM_BOT_API_TOKEN` | `openssl rand -hex 32`. Той самий токен вписати в AI-бота |
 | `CRON_SECRET` | Мабуть, уже є, бо ним захищені наявні cron. Якщо немає: `openssl rand -hex 32` |
 | `APP_URL` | Необовʼязкова: `https://<домен CRM>`, для посилань у кнопках |
 
-`TELEGRAM_BOT_TOKEN` і `TELEGRAM_CHAT_ID` не змінюються. Після додавання змінних — Redeploy.
+`TELEGRAM_BOT_TOKEN` і `TELEGRAM_CHAT_ID` (старий бот) не змінюються. Після додавання змінних — Redeploy.
+
+GitHub → Settings → Secrets → Actions: `CRON_SECRET` (те саме значення). Інакше нагадування з `.github/workflows/reminders.yml` отримають 401.
 
 ### Як увімкнути вебхук
 
-Робиться один раз, **після** злиття й деплою. Спершу треба відповісти на питання 1 нижче.
+Робиться один раз, **після** злиття й деплою, для **нового** бота.
 
 ```bash
-curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+curl -s "https://api.telegram.org/bot<OWNER_BOT_TOKEN>/setWebhook" \
   -d "url=https://<домен CRM>/api/bot/telegram" \
-  -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
+  -d "secret_token=<OWNER_BOT_WEBHOOK_SECRET>" \
   -d 'allowed_updates=["message","callback_query"]'
 ```
 
@@ -151,6 +151,7 @@ curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
 - Тому рядок у `vercel.json` для бота **не додано**.
 - Варіанти:
   - cron-job.org: адреса `https://<домен CRM>/api/bot/tick`, кожні 5 хвилин, заголовок `Authorization: Bearer <CRON_SECRET>`;
+  - GitHub Actions: `reminders.yml` уже йде кожні 5 хв, можна додати туди другий `curl` на `/api/bot/tick`;
   - або Vercel Pro, і тоді один рядок у `vercel.json`.
 - Блок 2 додає щоденний cron `/api/ads/google/sync` о 05:00. Він укладається в ліміти Hobby.
 
@@ -171,8 +172,16 @@ curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
 
 ## Питання
 
-1. Чи `/bot` (grammy, `BOT_TOKEN`) використовує той самий токен, що й `TELEGRAM_BOT_TOKEN`? Якщо так, `setWebhook` зламає його long polling. Тоді для бота власника потрібен окремий бот.
-2. Який план Vercel: Hobby чи Pro? Від цього залежить, як запускати тік кожні 5 хвилин.
-3. «Цільовий лід» я прирівняв до стадії QUALIFIED. Підтвердити?
-4. **Безпека:** `/api/reminders` відповідає без авторизації. Це було й раніше, у цій черзі я його не чіпав. Закрити його секретом?
-5. Прев’ю кейсів через mshots (зовнішній сервіс). Чи підходить, чи краще власний скріншотер?
+Відповіді власника 17.12: окремий бот — так; «Кваліфікація» і «Цільовий лід» — різні стадії; `/api/reminders` закрити — зроблено; mShots — так.
+
+1. Який план Vercel: Hobby чи Pro? Від цього залежить, як запускати тік кожні 5 хвилин (або додати його в GitHub Actions).
+
+## Release і прод (17.12, рішення власника «так»)
+
+- `release/crm-1217` від origin/main (7fc9d98). 12 гілок злито по черзі, після кожної — тести на Docker-базі, tsc, `next build`; фінал 240/240.
+- Конфлікти (усі механічні, розв'язані):
+  - блок 7 × блок 1 — `ChannelBlock`: залишено обидва набори пропсів;
+  - блок 10 × блок 2 — сторінка налаштувань: «Google Ads → кешфлоу» у групі «Джерела й реклама»;
+  - блок 11 × 2/7/10 — імпорти; «Бот власника» у групі «Інтеграції».
+- Нового cron немає: `vercel.json` = origin/main. Синк аркушів Google — останній крок щоденного `/api/site/sync`. Якщо лишилось < 15 с — пропуск із записом у журнал, відповідь 200. Кнопка «Оновити» лишилась.
+- main = 4c740bf (merge release). **Відкат:** `git revert -m 1 4c740bf` або повернути main на 7fc9d98.
