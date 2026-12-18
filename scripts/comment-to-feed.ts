@@ -1,7 +1,7 @@
 // «Коментар» → the comment feed (night 17.12, block 7). DRY RUN BY DEFAULT: prints the plan, writes nothing.
 //   npx tsx --tsconfig tsconfig.json scripts/comment-to-feed.ts                 # dry run
-//   npx tsx --tsconfig tsconfig.json scripts/comment-to-feed.ts --apply [--out ~/Desktop/crm-rollback/comment-to-feed.csv]
-//   npx tsx --tsconfig tsconfig.json scripts/comment-to-feed.ts --rollback ~/Desktop/crm-rollback/comment-to-feed.csv
+//   npx tsx --tsconfig tsconfig.json scripts/comment-to-feed.ts --apply [--out ~/Documents/AlphaDigital-AI/rollback/comment-to-feed.csv]
+//   npx tsx --tsconfig tsconfig.json scripts/comment-to-feed.ts --rollback ~/Documents/AlphaDigital-AI/rollback/comment-to-feed.csv
 // Each lead with a non-empty Lead.comment gets one NOTE «З поля «Коментар»: …» dated with the lead time (Час заявки, else createdAt).
 // Idempotent: a lead whose feed already holds that text is skipped. Lead.comment is NOT cleared or deleted.
 // The rollback file lists the created note ids (and lead numbers) — no texts, names or phones.
@@ -23,7 +23,7 @@ async function main() {
   }
   const apply = args.includes("--apply");
   const oi = args.indexOf("--out");
-  const out = home(oi >= 0 && args[oi + 1] ? args[oi + 1] : `~/Desktop/crm-rollback/comment-to-feed-${new Date().toISOString().slice(0, 10)}.csv`);
+  const out = home(oi >= 0 && args[oi + 1] ? args[oi + 1] : `~/Documents/AlphaDigital-AI/rollback/comment-to-feed-${new Date().toISOString().slice(0, 10)}.csv`);
   const r = await runCommentMove({ apply });
   console.log(`${apply ? "APPLY" : "DRY RUN (nothing written)"} · leads with a comment ${r.total} · to move ${r.moves.length} · already in the feed ${r.already} · blank ${r.empty}`);
   console.log(`lead numbers: ${r.moves.map((m) => `#${m.number}`).join(" ") || "—"}`);

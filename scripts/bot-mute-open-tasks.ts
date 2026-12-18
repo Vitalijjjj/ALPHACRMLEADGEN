@@ -28,7 +28,7 @@ async function main() {
   if (!apply) return;
   const added = await runMute(p.todo);
   const oi = args.indexOf("--out");
-  const out = home(oi >= 0 && args[oi + 1] ? args[oi + 1] : `~/Desktop/crm-rollback/bot-mute-${new Date().toISOString().slice(0, 10)}.csv`);
+  const out = home(oi >= 0 && args[oi + 1] ? args[oi + 1] : `~/Documents/AlphaDigital-AI/rollback/bot-mute-${new Date().toISOString().slice(0, 10)}.csv`);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, ["taskId", ...added].join("\n") + "\n");
   console.log(`muted ${added.length} · rollback file: ${out}`);
