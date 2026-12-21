@@ -4,6 +4,9 @@ import { forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { CURRENCIES, isTxKind } from "@/lib/finance";
 import { getFinance, rateOn, resolveProject, stageForLead, syncStagePaid, txCategory } from "@/lib/financeServer";
+import { writeAudit } from "@/lib/auditLogServer";
+import { txNames } from "@/lib/auditNamesServer";
+import { txChanges, txSummary, txUpdateAction } from "@/lib/auditLog";
 
 async function gatePage() {
   const gate = await requireAccess();
@@ -57,6 +60,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (relink) await db.transaction.updateMany({ where: { parentId: id }, data: { leadId: tx.leadId, projectId: tx.projectId } });
   await syncStagePaid(old.stageId);
   if (tx.stageId !== old.stageId) await syncStagePaid(tx.stageId);
+  const names = await txNames([old.leadId, tx.leadId], [old.projectId, tx.projectId]);
+  await writeAudit({ actor: g.name, entity: "tx", entityId: id, leadId: tx.leadId ?? old.leadId, action: txUpdateAction(old, tx), summary: txSummary(tx, names), changes: txChanges(old, tx, names) });
   return NextResponse.json(tx);
 }
 
@@ -68,5 +73,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!old) return NextResponse.json({ ok: true });
   await db.transaction.deleteMany({ where: { OR: [{ id }, { parentId: id }] } }); // with its 6% tax
   await syncStagePaid(old.stageId);
+  await writeAudit({ actor: g.name, entity: "tx", entityId: id, leadId: old.leadId, action: "delete", summary: txSummary(old, await txNames([old.leadId], [old.projectId])) });
   return NextResponse.json({ ok: true });
 }

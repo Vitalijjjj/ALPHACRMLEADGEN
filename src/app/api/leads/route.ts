@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { writeAudit } from "@/lib/auditLogServer";
+import { stageLabelIn } from "@/lib/auditLog";
+import { projectTitle } from "@/lib/finance";
 import { lastActionsFor } from "@/lib/leadActionsServer";
 import { submittedAtFor, writeSubmittedAt } from "@/lib/submittedAtServer";
 import { fromKyivInput } from "@/lib/submittedAt";
@@ -167,6 +170,9 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     console.error("auto tasks on create:", e);
   }
+  const funnel = settings.funnels.find((f) => f.id === lead.funnelId) ?? settings.funnels[0];
+  await writeAudit({ actor: access.name, entity: "lead", entityId: lead.id, leadId: lead.id, action: "create",
+    summary: `Угоду створено: ${lead.projectName || lead.name || projectTitle(lead)} · ${funnel?.name ?? "воронка"} · ${stageLabelIn(settings, lead.status)}` });
 
   return NextResponse.json(lead, { status: 201 });
 }

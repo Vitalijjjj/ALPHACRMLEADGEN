@@ -16,6 +16,8 @@ import { fromKyivInput } from "@/lib/submittedAt";
 import { channelsFor } from "@/lib/leadChannelServer";
 import { originFacts, recheckLead } from "@/lib/leadOriginServer";
 import { originView } from "@/lib/leadOrigin";
+import { writeAudit } from "@/lib/auditLogServer";
+import { leadChanges, stageLabelIn } from "@/lib/auditLog";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAccess();
@@ -158,6 +160,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body.createdAt        !== undefined) data.createdAt        = body.createdAt ? new Date(body.createdAt) : undefined;
 
     const lead = await db.lead.update({ where: { id }, data });
+    await writeAudit({ actor: access.name, entity: "lead", entityId: id, leadId: id, action: "update", summary: "Угоду змінено",
+      changes: leadChanges(existing as unknown as Record<string, unknown>, data, { stage: (s) => stageLabelIn(accessSettings, s), funnel: (f) => accessSettings.funnels.find((x) => x.id === f)?.name ?? accessSettings.funnels[0]?.name ?? "—" }) });
 
     if (body.funnelId !== undefined && (body.funnelId || null) !== (existing.funnelId || null)) {
       await db.activity.create({

@@ -7,8 +7,10 @@ import { format } from "date-fns";
 import {
   ArrowLeftRight, ArrowRight, Briefcase, Check, ListChecks, MessageSquareText, Building2, Copy, CreditCard, Crown, Landmark, Link2, Megaphone, Plus, Repeat, Search, SlidersHorizontal,
   Sparkles, Tag, Trash2, UserRound, Wallet, X, type LucideIcon,
+  History,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { FinanceLogModal } from "@/components/finance/AuditLog";
 import { ask } from "@/components/ui/dialogs";
 import { toast, toastError } from "@/components/ui/toast";
 import {
@@ -68,6 +70,7 @@ export default function CashflowTab({ onOpenLead, mode: initialMode = "cash" }: 
   const [panel, setPanel] = useState(false);
   const [q, setQ] = useState("");
   const [modal, setModal] = useState<{ edit?: TxRow; copy?: TxRow } | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const [taxFor, setTaxFor] = useState<TaxIncome | null>(null);
   const set = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }));
 
@@ -233,6 +236,10 @@ export default function CashflowTab({ onOpenLead, mode: initialMode = "cash" }: 
           className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${picking ? "border-[var(--accent)] text-[var(--accent)]" : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"}`}>
           <ListChecks size={12} /> {picking ? "Готово" : "Вибрати"}
         </button>
+        <button onClick={() => setLogOpen(true)} title="Хто й коли створив, змінив чи видалив операцію"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] text-xs text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors">
+          <History size={12} /> Журнал змін
+        </button>
         {picking && (
           <div className="flex items-center gap-1.5 pl-1">
             <span className="text-xs text-[var(--text-muted)] tabular-nums">Вибрано <b className="text-[var(--text)]">{picked.size}</b></span>
@@ -366,6 +373,7 @@ export default function CashflowTab({ onOpenLead, mode: initialMode = "cash" }: 
         )}
       </div>
 
+      <FinanceLogModal open={logOpen} onClose={() => setLogOpen(false)} />
       <TxModal open={!!modal} edit={modal?.edit ?? null} copy={modal?.copy ?? null} onClose={() => setModal(null)}
         onCopy={modal?.edit ? () => setModal({ copy: modal.edit }) : undefined}
         onRemove={modal?.edit ? async () => { if (await remove(modal.edit!)) setModal(null); } : undefined}
