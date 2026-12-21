@@ -3,7 +3,7 @@ import { canPage } from "@/lib/access";
 import { forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { CURRENCIES, isTxKind } from "@/lib/finance";
-import { getFinance, rateOn, resolveProject, syncStagePaid, txCategory } from "@/lib/financeServer";
+import { getFinance, rateOn, resolveProject, stageForLead, syncStagePaid, txCategory } from "@/lib/financeServer";
 
 async function gatePage() {
   const gate = await requireAccess();
@@ -34,6 +34,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const link = relink
     ? await resolveProject(kind, b.projectId !== undefined ? b.projectId : old.projectId, b.leadId !== undefined ? b.leadId : old.leadId)
     : { projectId: old.projectId, leadId: old.leadId };
+  // «Знайти внесену оплату»: an income linked to a deal may close one of its payment stages (only a stage of that deal)
+  const stage = kind === "income" && b.stageId !== undefined ? await stageForLead(b.stageId, link.leadId) : undefined;
 
   const tx = await db.transaction.update({
     where: { id },
@@ -48,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ...(b.category !== undefined || kind !== old.kind ? { category: txCategory(kind, b.category !== undefined ? b.category : old.category) } : {}),
       ...(kind !== "expense" ? { adCampaignId: null } : b.adCampaignId !== undefined ? { adCampaignId: typeof b.adCampaignId === "string" && b.adCampaignId ? b.adCampaignId : null } : {}),
       ...(b.period !== undefined ? { period: /^\d{4}-\d{2}$/.test(b.period ?? "") ? b.period : null } : {}),
-      ...(kind !== "income" || link.leadId !== old.leadId ? { stageId: null } : {}),
+      stageId: kind !== "income" ? null : stage !== undefined ? stage : link.leadId !== old.leadId ? null : old.stageId,
     },
   });
   // its 6% tax follows the income to the same project

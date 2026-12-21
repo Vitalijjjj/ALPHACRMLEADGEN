@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Briefcase, Building2, Check, ChevronDown, ChevronLeft, CreditCard, Crown,
-  Copy, Landmark, Link2, Megaphone, Repeat, Search, Trash2, UserRound, X, type LucideIcon,
+  Copy, Landmark, Link2, Megaphone, Plus, Repeat, Search, Trash2, UserRound, X, type LucideIcon,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { toast, toastError } from "@/components/ui/toast";
@@ -22,6 +22,8 @@ import {
 } from "@/components/finance/useFinance";
 import { useFx } from "@/lib/useFx";
 import { groupNum, numText } from "@/lib/numInput";
+import { useCrmSettings } from "@/lib/useCrmSettings";
+import { newProjectPlace } from "@/lib/paymentLink";
 
 export interface TxLead { id: string; number: number; name: string; projectName?: string | null; phone?: string | null; currency?: string | null }
 export interface TxStage { id: string; idx: number; amount: number; title?: string | null; paidAt: string | null }
@@ -738,6 +740,30 @@ function ProjectSheet({ open, journal, onClose, onPick }: { open: boolean; journ
     if (recentKeys.length >= 5) break;
   }
   const recent = needle ? [] : recentKeys.map((k) => all.find((i) => i.key === k)).filter((i): i is Item => !!i);
+  // «Створити проєкт «…»» — money came for a project that isn't in the CRM yet: a new deal in the funnel with payments
+  const qc = useQueryClient();
+  const crm = useCrmSettings();
+  const place = crm.loaded ? newProjectPlace(crm.settings) : null;
+  const typed = q.trim();
+  const exact = !!typed && all.some((i) => i.name.trim().toLowerCase() === typed.toLowerCase());
+  const [confirm, setConfirm] = useState(false);
+  const [creating, setCreating] = useState(false);
+  async function createProject() {
+    if (!place || !typed || creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ funnelId: place.funnelId, status: place.status, projectName: typed }) });
+      const lead = await res.json().catch(() => null);
+      if (!res.ok || !lead?.id) throw new Error(lead?.error || `Не вдалося створити проєкт (${res.status})`);
+      qc.invalidateQueries({ queryKey: DEALS_KEY });
+      toast({ kind: "success", title: `Проєкт «${typed}» створено`, text: `«${place.funnelName}» · #${lead.number}` });
+      onPick({ projectId: null, lead: { id: lead.id, number: lead.number, name: lead.name ?? "", projectName: lead.projectName, phone: lead.phone, currency: lead.currency }, name: projectTitle(lead) });
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Не вдалося створити проєкт");
+    } finally {
+      setCreating(false);
+    }
+  }
   const sections = [
     { title: "Нещодавні", items: recent },
     { title: "Угоди «Операційки»", items: dealItems.filter(hit) },
@@ -750,14 +776,33 @@ function ProjectSheet({ open, journal, onClose, onPick }: { open: boolean; journ
         <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.05] cursor-pointer" aria-label="Назад"><ChevronLeft size={16} /></button>
         <div className="relative flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-dim)]" />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
+          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setConfirm(false); }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
             placeholder={`Пошук серед ${all.length} проєктів — назва, номер`}
             className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]" />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-3">
+        {typed && !exact && place && !dealsQ.isLoading && (
+          confirm ? (
+            <div className="flex flex-wrap items-center gap-2 px-2.5 py-2 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/[0.08]">
+              <span className="min-w-0 flex-1 text-sm text-[var(--text)]">Створити проєкт «{typed}» в «{place.funnelName}»?</span>
+              <button type="button" disabled={creating} onClick={createProject}
+                className="px-2.5 py-1.5 rounded-md text-xs font-semibold text-black bg-[var(--accent)] hover:brightness-110 cursor-pointer disabled:opacity-60">{creating ? "Створюю…" : "Так, створити"}</button>
+              <button type="button" onClick={() => setConfirm(false)} className="px-2 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">Ні</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirm(true)}
+              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left border border-dashed border-white/[0.12] hover:bg-white/[0.05] cursor-pointer transition-colors">
+              <span className="w-7 h-7 rounded-full flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] shrink-0"><Plus size={14} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-[var(--text)] truncate">Створити проєкт «{typed}»</span>
+                <span className="block text-[11px] text-[var(--text-dim)] truncate">нова угода в «{place.funnelName}» — оплата одразу прив’яжеться до неї</span>
+              </span>
+            </button>
+          )
+        )}
         {dealsQ.isLoading && <div className="py-8 text-center text-sm text-[var(--text-muted)]">Завантаження…</div>}
-        {!dealsQ.isLoading && !sections.length && <div className="py-8 text-center text-sm text-[var(--text-muted)]">Нічого не знайдено</div>}
+        {!dealsQ.isLoading && !sections.length && !(typed && place) && <div className="py-8 text-center text-sm text-[var(--text-muted)]">Нічого не знайдено</div>}
         {sections.map((s) => (
           <div key={s.title}>
             <div className="px-2 pb-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)]">{s.title} <span className="opacity-60">{s.items.length}</span></div>

@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, addMonths } from "date-fns";
-import { AlertTriangle, ArrowRight, Check, FileText, Minus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, FileText, Link2, Minus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { toastError } from "@/components/ui/toast";
 import { STAGE_STATUS, TX_META, fmtMoney, paymentSummary, projectMoney, stageStatus, type StageLike, type TxKind } from "@/lib/finance";
 import { localDate } from "@/components/tasks/taskUtils";
 import { useFx } from "@/lib/useFx";
 import TxModal, { type TxLead } from "@/components/finance/TxModal";
+import LinkPayment from "@/components/finance/LinkPayment";
 import { StageInvoiceModal, type InvoicePrefill } from "@/components/finance/Requisites";
 import { PROJECTS_KEY, SCHEDULE_KEY, TX_KEY, useFinance, useTransactions } from "@/components/finance/useFinance";
 import { groupNum, numText } from "@/lib/numInput";
@@ -47,6 +48,7 @@ export default function DealPayments({
   const [pay, setPay] = useState<{ kind?: TxKind; stageId?: string; amount?: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [invoice, setInvoice] = useState<InvoicePrefill | null>(null);
+  const [linking, setLinking] = useState<{ stageId?: string } | null>(null);
 
   const s = paymentSummary(stages, lead.amount);
   // money actually received for this deal (any income operation), in the deal currency
@@ -162,6 +164,10 @@ export default function DealPayments({
               style={{ color: "#f87171", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.28)" }}>
               <Minus size={11} /> Витрата
             </button>
+            <button onClick={() => setLinking({})} title="Оплата вже є в кешфлоу (напр. з виписки) — прив’язати її до цього проєкту"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.05] cursor-pointer">
+              <Link2 size={11} /> Знайти оплату
+            </button>
             <button onClick={() => setPay({})} className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
               style={{ color: "#4ade80", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)" }}>
               <Plus size={11} /> Внести оплату
@@ -227,6 +233,12 @@ export default function DealPayments({
                           title="Запросити етап — створити інвойс" className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-black cursor-pointer hover:brightness-110" style={{ background: "#eab308" }}>
                           <FileText size={11} /> Invoice
                         </button>
+                        {canEdit && (
+                          <button onClick={() => setLinking({ stageId: x.id })} title="Оплата вже є в кешфлоу — знайти й прив’язати до цього етапу"
+                            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--text)] cursor-pointer">
+                            <Link2 size={11} /> Знайти
+                          </button>
+                        )}
                         {canEdit && (
                           <button onClick={() => setPay({ stageId: x.id, amount: x.amount })}
                             className="px-2 py-1 rounded-md text-[11px] font-semibold text-black cursor-pointer hover:brightness-110" style={{ background: "#22c55e" }}>
@@ -349,6 +361,10 @@ export default function DealPayments({
         onSaved={() => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: TX_KEY }); qc.invalidateQueries({ queryKey: PROJECTS_KEY }); onChanged?.(); }}
       />
       {invoice && <StageInvoiceModal prefill={invoice} onClose={() => setInvoice(null)} />}
+      {linking && (
+        <LinkPayment open onClose={() => setLinking(null)} leadId={lead.id} stages={stages} currency={cur} initialStageId={linking.stageId}
+          onLinked={() => { qc.invalidateQueries({ queryKey: key }); onChanged?.(); }} />
+      )}
     </section>
   );
 }
