@@ -46,6 +46,13 @@ export async function rateOn(currency: string, date: Date): Promise<number> {
   return currency === "EUR" ? fx.eurUah : fx.usdUah;
 }
 
+/** «Знайти внесену оплату»: the payment stage an income may close — only a stage of the deal it is linked to */
+export async function stageForLead(stageId: unknown, leadId: string | null): Promise<string | null> {
+  if (typeof stageId !== "string" || !stageId || !leadId) return null;
+  const s = await db.paymentStage.findUnique({ where: { id: stageId }, select: { id: true, leadId: true } });
+  return s && s.leadId === leadId ? s.id : null;
+}
+
 // A stage counts as paid while at least one income operation points at it.
 export async function syncStagePaid(stageId: string | null | undefined) {
   if (!stageId) return;
