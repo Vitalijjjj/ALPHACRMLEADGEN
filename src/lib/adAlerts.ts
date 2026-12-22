@@ -17,6 +17,7 @@ export const ALERT_RULES = [
   { id: "fb_camp", n: 7, label: "Meta: кампанія за 3 дні без лідів" },
   { id: "fb_cpl", n: 7, label: "Meta: ціна цільового за 7 днів вища за поріг" },
   { id: "fb_gap", n: 8, label: "Ліди: є в FB-аркуші, немає в CRM" },
+  { id: "fb_hook", n: 8, label: "Ліди: Meta-лід створено з аркуша — веб-хук не доставив ім'я й відповіді форми" },
   { id: "unproc", n: 9, label: "Ліди: «Новий» / «Кваліфікація» понад добу без контакту" },
   { id: "stale", n: 10, label: "Дані: аркуш не оновлювався" },
 ] as const;
@@ -95,6 +96,7 @@ export interface AlertData {
     daily: FbDay[];                 // last 7+ days
     leads: FbLeadRow[];             // created in the last 7 days
     orphans: { at: Date }[];        // rows of «FB ліди → CRM» that did not become CRM leads
+    sheetOnly?: { number: number; createdAt: Date }[]; // Meta leads the sheet created and the webhook never completed (last 14 days)
   };
   unprocessed: { number: number; createdAt: Date }[]; // already filtered: stage, age, no contact
   fresh: Fresh[];
@@ -305,6 +307,19 @@ function fbGap({ data, t }: Ctx): AlertItem | null {
     [{ text: `Найстарішому ${hoursText(Math.max(...old))}. Перевір «FB ліди → CRM» і веб-хук: у них немає телефона / пошти або імпорт не створив лід` }]);
 }
 
+/** 8 · a Meta lead was created from the «FB ліди → CRM» sheet (no name, no answers) and the webhook has not completed it for N hours */
+function fbHook({ data, t }: Ctx): AlertItem | null {
+  const list = (data.fb?.sheetOnly ?? []).filter((l) => (data.now.getTime() - l.createdAt.getTime()) / 3_600_000 > t.fbGapHours);
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const shown = sorted.slice(0, 15);
+  return item("fb_hook", "red", `Ліди Meta без імені й відповідей форми: ${list.length}`, [
+    { text: `Угоди: ${shown.map((l) => `#${l.number}`).join(", ")}${sorted.length > shown.length ? ` … ще ${sorted.length - shown.length}` : ""}` },
+    { text: `Лід створив аркуш «FB ліди → CRM», а веб-хук його не доповнив (найстарішому ${hoursText((data.now.getTime() - sorted[0].createdAt.getTime()) / 3_600_000)}). Перевір поллер лідів Meta на Mac (~/.crm-alpha-fb-leads/log.txt) і ключ веб-хука` },
+    ...shown.slice(0, 5).map((l) => ({ text: `#${l.number}`, href: data.leadHref(l.number) })),
+  ]);
+}
+
 /** 9 · leads on «Новий» / «Кваліфікація» for more than a day with no contact (the list is prepared on the server) */
 function unproc({ data }: Ctx): AlertItem | null {
   const list = data.unprocessed;
@@ -334,7 +349,7 @@ export function evaluateAlerts(data: AlertData, settings: AlertSettings): AlertI
   const run = (id: RuleId, f: (c: Ctx) => AlertItem | AlertItem[] | null): AlertItem[] => (off.has(id) ? [] : [f(ctx) ?? []].flat());
   const items = [
     ...run("g_camp", gCamp), ...run("g_track", gTrack), ...run("g_key", gKey), ...run("g_term", gTerm), ...run("g_page", gPage), ...run("g_ad", gAd),
-    ...run("g_change", gChange), ...run("fb_camp", fbCamp), ...run("fb_cpl", fbCpl), ...run("fb_gap", fbGap), ...run("unproc", unproc), ...run("stale", stale),
+    ...run("g_change", gChange), ...run("fb_camp", fbCamp), ...run("fb_cpl", fbCpl), ...run("fb_gap", fbGap), ...run("fb_hook", fbHook), ...run("unproc", unproc), ...run("stale", stale),
   ];
   return items.sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone) || a.n - b.n);
 }

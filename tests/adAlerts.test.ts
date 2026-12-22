@@ -418,3 +418,19 @@ test("no data at all (tables empty, nothing synced) → no items except the stal
   d.fresh = [{ name: "Google-таблиця з рекламою", ageDays: null, error: "ADS_SHEET_ID не підключено" }];
   assert.deepEqual(run(d).map((i) => i.rule), ["stale"]);
 });
+
+test("fb_hook: a Meta lead the sheet created and the webhook never completed → red after N hours, numbers only, off works", () => {
+  const d = base();
+  assert.equal(only(run(d), "fb_hook").length, 0); // no field at all (old data) → nothing
+  d.fb!.sheetOnly = [{ number: 879, createdAt: hrs(1) }];
+  assert.equal(only(run(d), "fb_hook").length, 0); // younger than fbGapHours (2)
+  d.fb!.sheetOnly = [{ number: 887, createdAt: hrs(9) }, { number: 879, createdAt: hrs(50) }, { number: 880, createdAt: hrs(1) }];
+  const i = only(run(d), "fb_hook")[0];
+  assert.equal(i.tone, "red");
+  assert.match(i.title, /: 2$/);
+  assert.match(i.lines[0].text, /^Угоди: #879, #887$/);
+  assert.match(i.lines[1].text, /2 дн/);
+  assert.equal(i.lines[2].href, "/leads/879");
+  assert.ok(!/\+?380\d/.test(telegramText([i], "2026-12-13")), "no phones in Telegram");
+  assert.equal(only(run(d, settings({}, ["fb_hook"])), "fb_hook").length, 0);
+});

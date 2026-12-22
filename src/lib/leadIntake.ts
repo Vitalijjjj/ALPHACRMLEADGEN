@@ -68,3 +68,6 @@ export function leadMoment(lead: { createdAt: string | Date; customFields?: unkn
   const time = typeof cf[LEAD_TIME] === "string" && /^\d{2}:\d{2}$/.test(cf[LEAD_TIME] as string) ? (cf[LEAD_TIME] as string) : base.time;
   return { date, time };
 }
+
+/** customFields key: the webhook has completed a Meta lead the «FB ліди → CRM» sheet created (ISO time) — see completeMetaLead */
+export const FORM_FILLED = "form_filled";

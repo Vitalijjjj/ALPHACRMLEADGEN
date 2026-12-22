@@ -1,5 +1,6 @@
 // «Що горить»: collects the data for the rules (CRM tables + the synced Google Sheets), thresholds, the daily Telegram message.
 // Rules themselves: src/lib/adAlerts.ts (pure). Nothing here writes to the sheets or the cashflow.
+import { FORM_FILLED } from "@/lib/leadIntake";
 import { db, ensureSchema } from "@/lib/db";
 import { ensureAdsSchema } from "@/lib/adsSchema";
 import { ensureContextSchema } from "@/lib/contextSchema";
@@ -129,7 +130,12 @@ async function fbData(today: string, crm: CrmSettings): Promise<NonNullable<Aler
     return { number: l.number, day: kyivToday(l.createdAt), campaignId, targeted: f.targeted, active: !f.won && !f.notTarget && resolveStage(crm, l).stage.kind === "active" };
   });
   const orphans = (state?.fbLeads && !state.fbLeads.error ? state.fbLeads.orphans ?? [] : []).map((x) => ({ at: new Date(x) })).filter((o) => !isNaN(o.at.getTime()));
-  return { daily, leads: fbLeads, orphans };
+  // created by the sheet, never completed by the webhook (see completeMetaLead in leadIntakeServer.ts)
+  const sheetOnly = await db.$queryRaw<{ number: number; createdAt: Date }[]>`
+    SELECT "number", "createdAt" FROM "Lead"
+    WHERE "customFields"->>'intake' = 'sheet' AND "customFields" ? 'meta_lead_id' AND NOT "customFields" ? ${FORM_FILLED}
+      AND "createdAt" >= ${dayDate(addDays(today, -14))}`;
+  return { daily, leads: fbLeads, orphans, sheetOnly };
 }
 
 /** leads on «Новий лід» / «Кваліфікація» of the main funnel, older than N hours and never touched by a manager */
