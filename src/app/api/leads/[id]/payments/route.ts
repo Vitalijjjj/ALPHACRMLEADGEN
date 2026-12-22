@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
+import { writeAudit } from "@/lib/auditLogServer";
+import { stagesChanges } from "@/lib/auditLog";
 
 // Payment schedule of a deal («Оплати» in the card): GET the stages, PUT the whole list.
 async function load(id: string, action: "view" | "edit") {
   const gate = await requireAccess();
   if ("error" in gate) return { error: gate.error };
   await ensureSchema();
-  const lead = await db.lead.findUnique({ where: { id }, select: { id: true, funnelId: true } });
+  const lead = await db.lead.findUnique({ where: { id }, select: { id: true, funnelId: true, currency: true } });
   if (!lead) return { error: NextResponse.json({ error: "Not found" }, { status: 404 }) };
   if (!canLead(gate.access, gate.settings, lead.funnelId, action)) return { error: forbidden() };
-  return { lead };
+  return { lead, actor: gate.access.name };
 }
 
 const list = (leadId: string) => db.paymentStage.findMany({ where: { leadId }, orderBy: [{ idx: "asc" }, { createdAt: "asc" }] });
@@ -52,5 +54,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         : db.paymentStage.create({ data: { ...data, leadId: id } });
     }),
   ]);
-  return NextResponse.json(await list(id));
+  const after = await list(id);
+  await writeAudit({ actor: g.actor, entity: "stages", entityId: id, leadId: id, action: "update", summary: `Графік оплат: ${after.length} ${after.length === 1 ? "етап" : "етапи"}`, changes: stagesChanges(existing, after, g.lead?.currency ?? "EUR") });
+  return NextResponse.json(after);
 }

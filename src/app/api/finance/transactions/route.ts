@@ -4,6 +4,9 @@ import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { db, ensureSchema } from "@/lib/db";
 import { CURRENCIES, TX_META, fmtMoney, isTxKind, withFxDiff } from "@/lib/finance";
 import { getFinance, rateOn, resolveProject, runRecurring, syncStagePaid, txCategory } from "@/lib/financeServer";
+import { writeAudit } from "@/lib/auditLogServer";
+import { txNames } from "@/lib/auditNamesServer";
+import { txSummary } from "@/lib/auditLog";
 
 const leadSelect = { id: true, number: true, name: true, projectName: true, phone: true, funnelId: true, amount: true, currency: true } as const;
 const projectSelect = { id: true, name: true, leadId: true } as const;
@@ -91,6 +94,7 @@ export async function POST(req: NextRequest) {
     },
     include: { lead: { select: leadSelect }, project: { select: projectSelect } },
   });
+  await writeAudit({ actor: access.name, entity: "tx", entityId: tx.id, leadId: tx.leadId, action: "create", summary: txSummary(tx, await txNames([tx.leadId], [tx.projectId])) });
   await syncStagePaid(tx.stageId);
   if (lead) {
     await db.activity.create({

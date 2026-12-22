@@ -24,6 +24,7 @@ import { useFx } from "@/lib/useFx";
 import { groupNum, numText } from "@/lib/numInput";
 import { useCrmSettings } from "@/lib/useCrmSettings";
 import { newProjectPlace } from "@/lib/paymentLink";
+import { TxOrigin } from "@/components/finance/AuditLog";
 
 export interface TxLead { id: string; number: number; name: string; projectName?: string | null; phone?: string | null; currency?: string | null }
 export interface TxStage { id: string; idx: number; amount: number; title?: string | null; paidAt: string | null }
@@ -594,6 +595,8 @@ export default function TxModal({
               </div>
             </div>
           )}
+
+          {edit && <TxOrigin tx={edit} />}
 
           {/* phone: the save button stays above the keyboard / at the bottom of the sheet */}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-[var(--surface)] border-t border-[var(--border)] flex gap-2 sm:static sm:mx-0 sm:mb-0 sm:p-0 sm:pt-1 sm:bg-transparent sm:border-0">

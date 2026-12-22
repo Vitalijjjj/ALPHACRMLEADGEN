@@ -2,6 +2,7 @@
 // routes use: stage history (logStatusChange), stage auto tasks (syncStageTasks), LeadAction, TASK_* activities, touches.
 // `by` = who did it: "owner" (the owner in Telegram) or "bot" («AI-бот» via the Bot API). Every change writes a LeadAction.
 // Shared by feature/night-1217-owner-bot and feature/night-1217-bot-api (identical file in both branches).
+import { writeAudit } from "@/lib/auditLogServer";
 import type { Prisma } from "@prisma/client";
 import { db, ensureSchema } from "@/lib/db";
 import { getCrmSettings } from "@/lib/crmSettingsServer";
@@ -41,6 +42,8 @@ export async function changeStage(leadId: string, status: string, by: By, opts: 
   await logStatusChange(db, settings, { id: leadId, status: lead.status, funnelId: updated.funnelId }, status);
   await syncStageTasks(db, settings, updated);
   await recordAction(leadId, "stage", by);
+  await writeAudit({ actor: by === "bot" ? "AI-бот" : "Власник (Telegram)", entity: "lead", entityId: leadId, leadId, action: "update", summary: "Угоду змінено",
+    changes: [{ label: "Стадія", from: stageOf(settings, lead.funnelId, lead.status)?.label ?? lead.status, to: st.label }] });
   await afterStageChange(settings, updated, lead.status, opts.at);
   return { ok: true, changed: true, would, result: { from: lead.status, to: status } };
 }

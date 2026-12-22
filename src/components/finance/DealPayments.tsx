@@ -10,6 +10,7 @@ import { localDate } from "@/components/tasks/taskUtils";
 import { useFx } from "@/lib/useFx";
 import TxModal, { type TxLead } from "@/components/finance/TxModal";
 import LinkPayment from "@/components/finance/LinkPayment";
+import { ProjectLog } from "@/components/finance/AuditLog";
 import { StageInvoiceModal, type InvoicePrefill } from "@/components/finance/Requisites";
 import { PROJECTS_KEY, SCHEDULE_KEY, TX_KEY, useFinance, useTransactions } from "@/components/finance/useFinance";
 import { groupNum, numText } from "@/lib/numInput";
@@ -351,6 +352,8 @@ export default function DealPayments({
     
             </div>
       </div>
+
+      <ProjectLog leadId={lead.id} />
 
       <TxModal
         open={!!pay}
