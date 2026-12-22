@@ -9,7 +9,7 @@
 
 Налаштування (секрети тільки з файлів, у коді їх немає):
   APP_DM_TOKEN         — ~/gural-leads/txt.txt (той самий токен, що й для ліди -> Telegram)
-  LEAD_WEBHOOK_SECRET  — .env.local цього репозиторію (такий самий у Vercel)
+  LEAD_WEBHOOK_SECRET_META — .env.local цього репозиторію (окремий ключ поллера; такий самий у Vercel). Ключ сайту LEAD_WEBHOOK_SECRET не використовується
   CRM_URL              — за замовчуванням https://alphacrmleadgen.vercel.app (можна змінити в .env.local: FB_LEADS_CRM_URL)
 
   python3 -I scripts/fb_leads_to_crm.py          # звичайний запуск
@@ -78,10 +78,10 @@ def main():
     dry = "--dry" in sys.argv
     tok = kv(TOKEN_FILE).get("APP_DM_TOKEN")
     env = kv(REPO / ".env.local")
-    secret = env.get("LEAD_WEBHOOK_SECRET")
+    secret = env.get("LEAD_WEBHOOK_SECRET_META")
     crm = env.get("FB_LEADS_CRM_URL", "https://alphacrmleadgen.vercel.app").rstrip("/")
     if not tok or not secret:
-        log("немає APP_DM_TOKEN або LEAD_WEBHOOK_SECRET")
+        log("немає APP_DM_TOKEN або LEAD_WEBHOOK_SECRET_META")
         return
     DIR.mkdir(exist_ok=True)
     sent = set(json.loads(STATE.read_text()).get("sent", [])) if STATE.exists() else set()

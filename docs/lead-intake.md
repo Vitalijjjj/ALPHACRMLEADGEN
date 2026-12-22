@@ -22,7 +22,7 @@ Header: x-webhook-secret: <LEAD_WEBHOOK_SECRET>
 
 Якщо сервіс не вміє додавати заголовки, секрет можна передати параметром: `…/api/leads/intake?key=<LEAD_WEBHOOK_SECRET>`.
 
-Секрет зберігається у Vercel (`LEAD_WEBHOOK_SECRET`) і локально в `.env.local`. Нікому не пересилай його.
+Ключів два, підходить будь-який: `LEAD_WEBHOOK_SECRET` — для сайту, `LEAD_WEBHOOK_SECRET_META` — для локального поллера лідів Meta (`scripts/fb_leads_to_crm.py`, бере його з `.env.local`). Обидва зберігаються у Vercel → Production; ключ поллера ще й локально в `.env.local`. Нікому не пересилай їх. Якщо витече один, міняється лише він.
 
 Тіло — JSON або форма (`x-www-form-urlencoded`). Назви полів можна писати англійською або українською, регістр не важливий.
 
