@@ -82,3 +82,16 @@ test("source guess: gbraid / wbraid → «Контекст» (old rules unchange
   assert.equal(g({ fbclid: "x" }), "Таргет");
   assert.equal(g({}), "Таргет");
 });
+
+test("formNote: one note with the Meta form answers, no phone; empty when nothing to say", async () => {
+  const { formNote } = await import("@/lib/leadIntakeServer");
+  const x = parseIntake({ full_name: "Тест Тестович", PHONE: "+380990000001", "який_у_вас_бюджет?": "200€", "який_у_вас_бізнес": "барбершоп", "коли_потрібен_сайт": "за_місяць", meta_lead_id: "1234567890" });
+  const n = formNote(x);
+  assert.match(n, /^Відповіді з форми Meta/);
+  assert.match(n, /Ім'я: Тест Тестович/);
+  assert.match(n, /Бюджет: 200€/);
+  assert.match(n, /Бізнес: барбершоп/);
+  assert.match(n, /Коли потрібен сайт: /);
+  assert.ok(!n.includes("0990000001"));
+  assert.equal(formNote(parseIntake({ phone: "+380990000001" })), "");
+});

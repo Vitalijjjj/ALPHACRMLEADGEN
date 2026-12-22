@@ -14,7 +14,7 @@ import { cleanPhone } from "@/lib/leadFilter";
 import { normPhone } from "@/lib/adsExport";
 import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
-import { LEAD_DATE, LEAD_TIME, SITE_ANSWER_KEYS, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
+import { FORM_FILLED, LEAD_DATE, LEAD_TIME, SITE_ANSWER_KEYS, TECH_FIELDS, kyivDateTime } from "@/lib/leadIntake";
 import { normSiteWhen } from "@/lib/leadOptions";
 import { KYIV_TZ, parseZoned } from "@/lib/tz";
 import { budgetNote, parseBudget } from "@/lib/budgetAmount";
@@ -170,7 +170,7 @@ async function campaignName(campaignId: string | undefined): Promise<string | un
 
 const answersText = (a: [string, string][]) => a.map(([k, v]) => `${k}: ${v}`).join("\n");
 
-type Existing = { id: string; amount: number | null; budget: string | null; siteWhen: string | null; niche: string | null; customFields: unknown };
+type Existing = { id: string; name: string; amount: number | null; budget: string | null; siteWhen: string | null; niche: string | null; customFields: unknown };
 /** «Сума» from the form's «Бюджет»: only when the lead has no amount and the budget is ONE number WITH a currency («200€»). */
 function amountFromBudget(budget: string | undefined, amount: number | null): { amount: number; currency: string } | Record<string, never> {
   if (amount != null || !budget) return {};
@@ -189,13 +189,43 @@ function fillEmpty(l: Existing, x: IntakeInput, tech: Record<string, string>) {
   }
   return {
     customFields: next as object,
+    ...(x.name?.trim() && !l.name.trim() ? { name: x.name.trim() } : {}),
     ...(x.budget && !l.budget ? { budget: x.budget } : {}),
     ...amountFromBudget(x.budget, l.amount),
     ...(x.siteWhen && !l.siteWhen ? { siteWhen: x.siteWhen } : {}),
     ...(x.niche && !l.niche ? { niche: x.niche } : {}),
   };
 }
-const EXISTING = { id: true, number: true, phone: true, amount: true, budget: true, siteWhen: true, niche: true, customFields: true, createdAt: true } as const;
+/**
+ * The same Facebook lead again. A lead the «FB ліди → CRM» sheet created (no name, no answers — the sheet has only ids and the phone)
+ * gets, once, from the webhook: the empty name / budget / «Сума» / «коли» / niche and ONE comment-feed note with the form answers.
+ * Never overwrites; the marker FORM_FILLED keeps the note from being added twice.
+ */
+async function completeMetaLead(l: Existing, x: IntakeInput, tech: Record<string, string>, via: "webhook" | "sheet") {
+  const cf = (l.customFields && typeof l.customFields === "object" ? l.customFields : {}) as Record<string, unknown>;
+  const data = fillEmpty(l, x, tech);
+  if (!(via === "webhook" && cf.intake === "sheet" && !cf[FORM_FILLED])) {
+    await db.lead.update({ where: { id: l.id }, data });
+    return;
+  }
+  const note = formNote(x);
+  await db.$transaction([
+    db.lead.update({ where: { id: l.id }, data: { ...data, customFields: { ...(data.customFields as Record<string, unknown>), [FORM_FILLED]: new Date().toISOString() } } }),
+    ...(note ? [db.activity.create({ data: { leadId: l.id, type: "NOTE", content: note, createdAt: x.at ?? new Date() } })] : []),
+  ]);
+}
+/** «Відповіді форми» for a lead the sheet created: name, budget, when, business, the other answers («Сума» itself comes from fillEmpty) */
+export function formNote(x: IntakeInput): string {
+  const lines = [
+    x.name?.trim() && `Ім'я: ${x.name.trim()}`,
+    x.budget?.trim() && `Бюджет: ${x.budget.trim()}`,
+    x.siteWhen && `Коли потрібен сайт: ${x.siteWhen}`,
+    x.niche && `Бізнес: ${x.niche}`,
+    answersText(x.answers),
+  ].filter(Boolean);
+  return lines.length ? ["Відповіді з форми Meta (дописано з веб-хука):", ...lines].join("\n") : "";
+}
+const EXISTING = { id: true, name: true, number: true, phone: true, amount: true, budget: true, siteWhen: true, niche: true, customFields: true, createdAt: true } as const;
 const SAME_REQUEST_MS = 2 * 86_400_000; // a lead typed in by hand around the same time = this request, not a repeat
 
 export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Promise<IntakeResult> {
@@ -226,7 +256,7 @@ export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Prom
       SELECT id, number FROM "Lead" WHERE "customFields"->>'meta_lead_id' = ${tech.meta_lead_id} LIMIT 1`;
     if (hit[0]) {
       const l = await db.lead.findUnique({ where: { id: hit[0].id }, select: EXISTING });
-      if (l) await db.lead.update({ where: { id: l.id }, data: fillEmpty(l, x, tech) });
+      if (l) await completeMetaLead(l, x, tech, via);
       return { ok: true, created: false, id: hit[0].id, number: hit[0].number, reason: "meta" };
     }
   }
