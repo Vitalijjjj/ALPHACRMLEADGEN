@@ -12,6 +12,9 @@ import { BotError, bad, conflict, notFound, openapi, maskPhone, timePair, type E
 import { getPeople, resolveActor, systemActor, verifyToken, type Actor } from "@/lib/botAuthServer";
 import { ack, claim } from "@/lib/botOutboxServer";
 import { nextWorkdayStart, tomorrowSameTime } from "@/lib/ownerBot";
+import { saveAnalysis } from "@/lib/callAnalysisServer";
+import { getCall } from "@/lib/voiceServer";
+import { ANALYSIS_EXAMPLE } from "@/lib/callAnalysis";
 import {
   appUrl, buildPlan, crmUrl, dayBounds, getOwnerBot, leadObj, nextContact, produceDue, queueNow, queueObj, skipInQueue, taskObj,
 } from "@/lib/ownerBotServer";
@@ -225,6 +228,32 @@ export const REGISTRY: Endpoint[] = [
     handler: async (c) => { const l = await leadFor(c, "edit"); return op(await changeStage(l.id, stageId(c.actor.settings, l.funnelId, str(c.body.stage)), "bot", { dryRun: c.dryRun, at: c.now }), c.dryRun); } },
   { method: "POST", path: "/api/bot/leads/[ref]/tasks", summary: "Створити задачу ліда", acting: "required", body: obj({ title: S.str, dueAt: S.iso, ...DRY }, ["title"]), errors: { 400: "Немає назви / невірний час", 404: "Немає ліда" },
     handler: async (c) => { const l = await leadFor(c, "edit"); return op(await createTask(l.id, { title: str(c.body.title), deadline: c.body.dueAt ? iso(c.body.dueAt, "dueAt") : null }, "bot", { dryRun: c.dryRun }), c.dryRun); } },
+  // conversations (call transcripts) → the AI analysis
+  { method: "GET", path: "/api/bot/conversations/[id]", summary: "Транскрипт розмови (те саме, що в події transcript.ready)", acting: "optional", errors: { 404: "Немає розмови" },
+    handler: async (c) => {
+      const call = await getCall(str(c.params.id));
+      if (!call) throw notFound("Розмову не знайдено");
+      const l = await db.lead.findUnique({ where: { id: call.leadId } });
+      if (!l || !canLead(c.actor.access, c.actor.settings, l.funnelId, "view")) throw scopeDenied();
+      return { call: { id: call.id, status: call.status, durationSec: call.durationSec, language: call.language, segments: call.segments ?? [], text: call.text ?? "" }, lead: leadObj(l, await getOwnerBot()) };
+    } },
+  { method: "POST", path: "/api/bot/conversations/[id]/analysis", summary: "Відповідь на transcript.ready: AI-розбір розмови (у лід НЕ пишеться — власник підтверджує в картці)", acting: "optional",
+    description: `Поля (усі необовʼязкові, хоча б одне): summary (5–7 речень), needs[], niche, siteType, pages[{ name, blocks[] }], languages[] (uk/en/pl/ru), budget, deadline, objections[], competitors[] (назви або посилання), nextStep, kpDraft{ problem, solution, structure, timeline, price («від …» з цін сайту), paymentStages (як в оферті) }. Нічого не вигадувати: лише те, що є в транскрипті. Повтор замінює пропозиції; рішення власника по полях зберігаються. Приклад: ${JSON.stringify(ANALYSIS_EXAMPLE)}`,
+    body: obj({ summary: S.str, needs: { type: "array", items: S.str }, niche: S.str, siteType: S.str,
+      pages: { type: "array", items: obj({ name: S.str, blocks: { type: "array", items: S.str } }, ["name"]) }, languages: { type: "array", items: S.str },
+      budget: S.str, deadline: S.str, objections: { type: "array", items: S.str }, competitors: { type: "array", items: S.str }, nextStep: S.str,
+      kpDraft: obj({ problem: S.str, solution: S.str, structure: S.str, timeline: S.str, price: S.str, paymentStages: S.str }) }),
+    errors: { 400: "Жодного поля / невірний формат", 404: "Немає розмови", 409: "Транскрипт ще не готовий" },
+    handler: async (c) => {
+      const call = await getCall(str(c.params.id));
+      if (!call) throw notFound("Розмову не знайдено");
+      const l = await db.lead.findUnique({ where: { id: call.leadId }, select: { funnelId: true } });
+      if (!l || !canLead(c.actor.access, c.actor.settings, l.funnelId, "edit")) throw scopeDenied();
+      if (c.dryRun) return { dryRun: true, changed: false };
+      const r = await saveAnalysis(call.id, c.body, c.now);
+      if (r.status !== 200) { const m = String(r.error); throw r.status === 404 ? notFound(m) : r.status === 409 ? conflict(m) : bad(m); }
+      return { analysis: { id: r.id, fields: r.fields, warnings: r.warnings, replaced: r.replaced }, next: "Власник підтверджує поля в картці ліда → «Розмови» → «Пропозиції AI»" };
+    } },
   { method: "PUT", path: "/api/bot/leads/[ref]/meeting", summary: "Призначити або перенести зустріч (без скасування)", acting: "required", body: obj({ at: S.iso, ...DRY }, ["at"]), errors: { 400: "Невірний час", 404: "Немає ліда" },
     handler: async (c) => { const l = await leadFor(c, "edit"); return op(await setMeeting(l.id, iso(c.body.at, "at"), "bot", { dryRun: c.dryRun }), c.dryRun); } },
 ];

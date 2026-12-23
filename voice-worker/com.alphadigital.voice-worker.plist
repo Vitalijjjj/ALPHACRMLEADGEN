@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: starts at login, restarts if it dies (KeepAlive), one instance (Label + the pid lock in data/).
+     Install: see README.md («Автозапуск»). __DIR__ and __NODE__ are replaced by install-launchd.sh. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.alphadigital.voice-worker</string>
+  <key>ProgramArguments</key>
+  <array><string>__NODE__</string><string>--env-file-if-exists=__DIR__/.env</string><string>__DIR__/worker.mjs</string></array>
+  <key>WorkingDirectory</key><string>__DIR__</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>__DIR__/data/worker.log</string>
+  <key>StandardErrorPath</key><string>__DIR__/data/worker.log</string>
+</dict>
+</plist>

@@ -101,6 +101,7 @@
 | `task.auto_push` | Створено «Запушити» після КП, «Попередньо погоджено», «Інвойс», «Зустріч проведена» | власнику | `stage{ id, label }`, `task`, `lead` | `done`, `postpone_tomorrow`, `open` |
 | `morning.plan` | Пн–пт, за 30 хв до `workdayStart` (12:00) | власнику | `day`, `meetings[]`, `tasks[]`, `queue[]`, `prepayment[]`, `prepaymentDays` | `calls_next`, `open` |
 | `calls.next` | Пн–пт о `workdayStart`: перший контакт | власнику | `contact{ lead{…, phone}, stage, idleDays, agreedAt, template }`, `left` | `called`, `no_answer`, `skip`, `later`, `open` |
+| `transcript.ready` | Mac-воркер розпізнав розмову з картки ліда («Розмови») | власнику | `lead`, `fields{ name, projectName, niche, service, budget, amount, currency, siteStructure, languages, projectDeadline, siteWhen, geo, comment }`, `call{ id, source, durationSec, language, createdAt, segments[{ start, end, text }], text }`, `answer{ method, path, url }` | `open` |
 | `digest.batch` | Понад 5 подій одній людині за claim | тому ж | `count`, `counts{ leads, tasks, meetings, other }`, `links[]`, `items[]` (перші 10) | `open` |
 
 **Порядок черги дзвінків** (`queue`, `calls.next`):
@@ -157,6 +158,41 @@
 | Люди | `GET /api/bot/users` |
 
 `dryRun=true` (у тілі або в query) повертає `would: [...]`, тобто що зміниться, і **нічого не пише**. Спершу показуйте людині `would`, потім робіть виклик без `dryRun`.
+
+## AI-розбір розмови (`transcript.ready` → відповідь)
+
+1. Бот забирає `transcript.ready` (claim/ack як зазвичай). Якщо транскрипт треба перечитати — `GET /api/bot/conversations/{call.id}`.
+2. Бот (AI) складає JSON і надсилає `POST /api/bot/conversations/{call.id}/analysis` (Bearer-токен; `X-Acting-Telegram-Id` необовʼязковий).
+3. **У лід нічого не пишеться.** Власник у картці → «Розмови» → «Пропозиції AI» по кожному полю тисне «Застосувати / Відхилити / Редагувати». Задача «наступний крок» теж створюється лише після «Застосувати».
+4. Повторний POST замінює пропозиції; поля, по яких власник уже вирішив, лишаються з його рішенням. `dryRun=true` — нічого не зберігає.
+
+Схема (усі поля необовʼязкові, хоча б одне; нічого не вигадувати — лише те, що є в транскрипті):
+
+| Поле | Тип | Куди йде після «Застосувати» |
+|---|---|---|
+| `summary` | рядок, 5–7 речень | коментар «Підсумок розмови (AI, підтверджено)» |
+| `needs` | рядки[] | лише в КП («Ваша задача», «Мета») |
+| `niche` | рядок | `niche` |
+| `siteType` | рядок (бажано з послуг CRM: «АІ лендос», «АІ корпоративний», «АІ каталог», «ШБ лендинг», …) | `service` |
+| `pages` | `[{ name, blocks[] }]` | `siteStructure` |
+| `languages` | рядки[] (`uk`, `en`, `pl`, `ru`) | `languages` (+ «Додаткова мова») |
+| `budget` | рядок | `budget` |
+| `deadline` | рядок | `projectDeadline` |
+| `objections` | рядки[] | лише в розборі |
+| `competitors` | рядки[] (назви або посилання) | лише в розборі |
+| `nextStep` | рядок | задача (дедлайн — завтра) |
+| `kpDraft` | `{ problem, solution, structure, timeline, price, paymentStages }` | лише в КП; `price` — «від …» з цін сайту, `paymentStages` — як в оферті: 50 € на старті → 50% після перших 2 блоків (мінус 50 €) → 50% після готового сайту |
+
+Приклад відповіді:
+
+```json
+{ "summary": "Олена має магазин квітів у Львові …", "needs": ["заявки з Google", "каталог з цінами"], "niche": "квіти", "siteType": "АІ каталог",
+  "pages": [{ "name": "Головна", "blocks": ["Перший екран", "Хіти", "Відгуки"] }, { "name": "Каталог", "blocks": ["Фільтри", "Картки товарів"] }],
+  "languages": ["uk", "en"], "budget": "до 600 €", "deadline": "до 15.02", "objections": ["дорожче за Tilda"], "competitors": ["https://example-flowers.com"],
+  "nextStep": "Надіслати КП до пʼятниці", "kpDraft": { "price": "від 550 €", "timeline": "3–4 тижні" } }
+```
+
+Відповідь CRM: `{ ok:true, analysis:{ id, fields[], warnings[], replaced }, next }`. Помилки: 400 — жодного поля / невірний формат; 404 — немає розмови; 409 — транскрипт ще не готовий.
 
 ## Відмінності від marketing-crm-spec
 
