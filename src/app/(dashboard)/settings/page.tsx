@@ -20,6 +20,7 @@ import SyncAll from "@/components/settings/SyncAll";
 import DuplicatesToggle from "@/components/settings/DuplicatesToggle";
 import GadsCashSetting from "@/components/settings/GadsCashSetting";
 import OwnerBotSetting from "@/components/settings/OwnerBotSetting";
+import ContactTemplatesSetting from "@/components/settings/ContactTemplatesSetting";
 import StageStepsEditor from "@/components/settings/StageStepsEditor";
 import BudgetToAmount from "@/components/settings/BudgetToAmount";
 import SettingsNav, { LinkCards } from "@/components/settings/SettingsNav";
@@ -1595,6 +1596,7 @@ export default function SettingsPage() {
       {group === "sources" && me?.owner && <><SourceRename /><DuplicatesToggle /><GadsCashSetting /></>}
       {group === "fields" && me?.owner && <BudgetToAmount />}
       {group === "integrations" && me?.owner && <OwnerBotSetting />}
+      {group === "comms" && me?.owner && <ContactTemplatesSetting />}
       {group === "integrations" && me?.owner && <section className={`${card} p-3 sm:p-4 flex flex-wrap items-center gap-3`}>
         <div className="mr-auto"><h2 className="text-sm font-semibold text-[var(--text)]">Оновити всі звіти</h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Search Console, GA4, Clarity, Facebook — те саме, що роблять щоденні запуски</p></div>

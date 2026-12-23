@@ -1,13 +1,14 @@
 // «Налаштування» grouped by themes (night 17.12, block 10). Pure: the groups, what lives in each (the same editors and
 // the same Setting keys as before — nothing is removed or renamed), hints and a search over them.
 export type SettingsTab = "stages" | "fields" | "close" | "processes" | "tasks" | "access";
-export type GroupKey = "funnels" | "fields" | "sources" | "integrations" | "money" | "team" | "service";
+export type GroupKey = "funnels" | "fields" | "sources" | "integrations" | "comms" | "money" | "team" | "service";
 
 export const GROUPS: { key: GroupKey; label: string; hint: string; ownerOnly?: boolean }[] = [
   { key: "funnels", label: "Воронки й стадії", hint: "Воронки, стадії та кроки, виграш і програш, бізнес-процеси, автозадачі" },
   { key: "fields", label: "Поля картки", hint: "Які поля й блоки видно в картці ліда, бюджет → сума" },
   { key: "sources", label: "Джерела й реклама", hint: "Назви джерел, повторні звернення, витрати реклами", ownerOnly: true },
   { key: "integrations", label: "Інтеграції", hint: "GA4, Search Console, Clarity, Facebook — оновити все зараз", ownerOnly: true },
+  { key: "comms", label: "Зв'язок і КП", hint: "Шаблони першого повідомлення, КП-презентація, месенджери, розмови", ownerOnly: true },
   { key: "money", label: "Податки й гроші", hint: "ФОП, рахунки, податки — живуть в «Обліку»" },
   { key: "team", label: "Команда і доступ", hint: "Користувачі, ролі, сховані сторінки", ownerOnly: true },
   { key: "service", label: "Службове", hint: "Невідомі й старі стадії, скидання до стандартних", ownerOnly: false },
@@ -15,7 +16,7 @@ export const GROUPS: { key: GroupKey; label: string; hint: string; ownerOnly?: b
 
 /** the tabs of a group (a group without tabs shows its blocks directly) */
 export const GROUP_TABS: Record<GroupKey, SettingsTab[]> = {
-  funnels: ["stages", "close", "processes", "tasks"], fields: ["fields"], sources: [], integrations: [], money: [], team: ["access"], service: [],
+  funnels: ["stages", "close", "processes", "tasks"], fields: ["fields"], sources: [], integrations: [], comms: [], money: [], team: ["access"], service: [],
 };
 
 export type SettingsItem = { id: string; group: GroupKey; tab?: SettingsTab; title: string; hint: string; words: string; href?: string; advanced?: boolean; ownerOnly?: boolean };
@@ -36,6 +37,9 @@ export const ITEMS: SettingsItem[] = [
   { id: "sync", group: "integrations", title: "Оновити всі звіти", hint: "Search Console, GA4, Clarity, Facebook — те саме, що роблять щоденні запуски", words: "ga4 seo clarity facebook синхронізація оновити", ownerOnly: true },
   { id: "site", group: "integrations", title: "Сайт (GA4)", hint: "Звіт сайту і відповідність заявок GA4", words: "ga4 сайт аналітика gtm", href: "/site" },
   { id: "seo", group: "integrations", title: "SEO (Search Console)", hint: "Пошукові запити й сторінки", words: "seo search console", href: "/seo" },
+  { id: "contactTemplates", group: "comms", title: "Шаблони першого повідомлення", hint: "Telegram і WhatsApp з картки ліда, {ім'я} підставляється", words: "шаблон повідомлення whatsapp telegram viber написати", ownerOnly: true },
+  { id: "kp", group: "comms", title: "КП-презентація", hint: "Стадія «КП», термін дії, ціни «від …», обов'язкові дані", words: "кп комерційна пропозиція презентація pin термін", ownerOnly: true },
+  { id: "messengers", group: "comms", title: "Месенджери", hint: "Акаунти Telegram і WhatsApp, хто бачить переписку", words: "месенджер telegram whatsapp акаунт worker чат", href: "/settings/messengers", ownerOnly: true },
   { id: "taxes", group: "money", title: "Податки ФОП", hint: "Податки за місяць, суми бухгалтера, «Сплачено»", words: "податок фоп єсв бухгалтер", href: "/pnl/taxes" },
   { id: "accounts", group: "money", title: "Рахунки й ФОП", hint: "Рахунки, ФОП, групи, початок місяця", words: "рахунок фоп банк валюта", href: "/pnl/accounts" },
   { id: "team", group: "money", title: "Команда й ставки", hint: "Люди, ролі, оплата", words: "команда ставка зарплата", href: "/pnl/team" },

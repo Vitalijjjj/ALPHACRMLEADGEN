@@ -2,7 +2,7 @@
 // Stored in LeadAction (leadActionsServer.ts). The leads list: sort «За останньою дією» and the filter «Дії за 1 / 7 / 30 днів».
 // The table starts empty on the day it ships — older leads simply have no actions yet.
 
-export const ACTION_KINDS = ["stage", "comment", "step", "touch", "task", "amount"] as const;
+export const ACTION_KINDS = ["stage", "comment", "step", "touch", "task", "amount", "wrote_telegram", "wrote_whatsapp", "wrote_viber", "called"] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 
 export type ListSort = "inquiry" | "action";

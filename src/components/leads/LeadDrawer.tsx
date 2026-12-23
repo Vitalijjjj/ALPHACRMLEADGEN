@@ -13,6 +13,7 @@ import {
   leadDisplayName, hasRealName,
 } from "@/lib/leadOptions";
 import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/ui/MessengerIcon";
+import ContactButtons from "@/components/leads/ContactButtons";
 import { timeAgo } from "@/lib/timeAgo";
 import { cleanPhone } from "@/lib/leadFilter";
 import { resolveStage, getFunnel, activeStages, CONTACT_SECTION, type Funnel, type CardField } from "@/lib/crmSettings";
@@ -857,7 +858,6 @@ export default function LeadDrawer({
   );
   const stageName = (id: string) => resolveStage(settings, { status: id, funnelId: lead.funnelId }).stage;
 
-  const phoneDigits = (lead.phone ?? "").replace(/\D/g, "");
   const { sections: cardSections, items: cardItems } = funnel.fields;
   // Win / loss reason sits in the block that holds «Сума» (or the first non-empty block).
   const reasonSection =
@@ -1318,19 +1318,7 @@ export default function LeadDrawer({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="sm:hidden mr-auto min-w-0 px-2 py-1 rounded-md border border-white/[0.08] text-xs text-[var(--text-muted)] truncate">{funnel.name}</span>
-                {lead.phone && (
-                  <a href={`tel:${lead.phone}`} title="Зателефонувати" className={headBtn}><Phone size={14} /></a>
-                )}
-                {lead.telegram && (
-                  <a href={`https://t.me/${lead.telegram}`} target="_blank" rel="noopener noreferrer" title="Telegram" className={headBtn}>
-                    <MessengerIcon channel="Telegram" size={11} />
-                  </a>
-                )}
-                {phoneDigits && (
-                  <a href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className={headBtn}>
-                    <MessengerIcon channel="WhatsApp" size={11} />
-                  </a>
-                )}
+                <ContactButtons lead={lead} btn={headBtn} onLogged={fetchLead} />
                 <button
                   onClick={openMeeting}
                   title={lead.calendarAt ? `Зустріч ${fmtDateTime(lead.calendarAt)} — перепланувати` : "Запланувати зустріч у Google Календарі"}
