@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: сервіс месенджерів CRM на Mac власника. Старт при вході в систему, перезапуск, якщо впав або завис
+     (worker сам завершується, коли обмін із CRM висить 5 хв), один екземпляр (Label + data/worker.pid).
+     Після сну Mac процес той самий: сеанси Telegram / WhatsApp лежать у data/, повторний вхід не потрібен.
+     Встановлення: ./install-launchd.sh (підставляє __DIR__ і __NODE__). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.alphadigital.crm-messenger</string>
+  <key>ProgramArguments</key>
+  <array><string>__NODE__</string><string>--max-old-space-size=1536</string><string>__DIR__/worker.mjs</string></array>
+  <key>WorkingDirectory</key><string>__DIR__</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>Nice</key><integer>5</integer>
+  <key>StandardOutPath</key><string>__DIR__/data/worker.log</string>
+  <key>StandardErrorPath</key><string>__DIR__/data/worker.log</string>
+</dict>
+</plist>

@@ -1,5 +1,6 @@
 // Сервіс месенджерів для CRM.
-// Тримає вхід в акаунти Telegram, WhatsApp та Instagram і кожні кілька секунд обмінюється з CRM:
+// Тримає вхід в акаунти Telegram і WhatsApp (код Instagram лишився, але в CRM канал вимкнено; третій канал із каркаса прибрано)
+// і кожні 5 секунд обмінюється з CRM:
 // надсилає нові повідомлення та стан акаунтів, отримує команди підключення й чергу на відправку.
 // Вхідних портів не відкриває: усі з'єднання йдуть від сервісу назовні.
 import fs from 'node:fs'
@@ -17,7 +18,6 @@ import { CustomFile } from 'telegram/client/uploads.js'
 import * as baileys from '@whiskeysockets/baileys'
 import { spawn } from 'node:child_process'
 import readline from 'node:readline'
-import { initViber, startViber, stopViber, sendViber, wipeViber, viberHistory } from './viber.mjs'
 
 const makeWASocket = baileys.default?.default ?? baileys.default ?? baileys.makeWASocket
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage } = baileys
@@ -49,10 +49,20 @@ if (!CRM_URL || SECRET.length < 16) {
   process.exit(1)
 }
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 })
+// Тека з ключами входу — лише для власника процесу, навіть якщо її колись створили з іншими правами
+try { fs.chmodSync(DATA, 0o700) } catch {}
+// Один екземпляр: два сервіси з тими самими сеансами Telegram / WhatsApp викидали б один одного й дублювали відправку
+const PIDFILE = path.join(DATA, 'worker.pid')
+try {
+  const old = Number(fs.readFileSync(PIDFILE, 'utf8'))
+  if (old && old !== process.pid) { try { process.kill(old, 0); console.error(`Сервіс месенджерів уже працює (pid ${old}) — другий екземпляр не запускаю`); process.exit(1) } catch {} }
+} catch {}
+fs.writeFileSync(PIDFILE, String(process.pid), { mode: 0o600 })
+process.on('exit', () => { try { if (Number(fs.readFileSync(PIDFILE, 'utf8')) === process.pid) fs.rmSync(PIDFILE) } catch {} })
 
+// Журнал: ніколи не пишемо сюди секрети, рядки сеансів, коди / паролі входу, заголовки Authorization чи тексти повідомлень
 const log = (...a) => console.log(new Date().toISOString().slice(0, 19).replace('T', ' '), ...a)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-initViber({ DATA, log, pushEvent, uploadToCrm, uploadBigToCrm })  // функції оголошено нижче (function — доступні одразу)
 
 /** @type {Map<string, any>} */
 const runners = new Map()
@@ -190,17 +200,11 @@ try { fs.rmSync(TMP, { recursive: true, force: true }) } catch {}
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' }
 
 // ───────── Вкладення з Telegram: і для нових повідомлень, і на вимогу з CRM ─────────
-const MEDIA_MAX = 300 * 1024 * 1024
-// Великий файл сервіс кладе прямо у файлове сховище CRM за разовим дозволом
-async function uploadBigToCrm(accountId, file, name, mime, size) {
-  const t = await fetch(`${CRM_URL}/api/chat/worker/upload-token`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, size }), signal: AbortSignal.timeout(30_000) })
-  if (!t.ok) throw new Error(`CRM не дала дозвіл на файл: ${t.status}`)
-  const { pathname, token } = await t.json()
-  const { put } = await import('@vercel/blob/client')
-  await put(pathname, fs.createReadStream(file), { access: 'private', token, multipart: true, contentType: mime || 'application/octet-stream' })
-  const res = await fetch(`${CRM_URL}/api/chat/worker/file`, { method: 'POST', signal: AbortSignal.timeout(60_000), headers: { ...auth, 'x-blob-path': encodeURIComponent(pathname), 'x-file-name': encodeURIComponent(name), 'x-file-mime': mime || 'application/octet-stream', 'x-account-id': accountId } })
-  if (!res.ok) throw new Error(`CRM не прийняла файл: ${res.status}`)
-  return res.json()
+// Довантаження на вимогу — теж лише до 4 МБ: великі файли з месенджера не завантажуємо взагалі
+const MEDIA_MAX = MAX_FILE
+// Файли понад 4 МБ у CRM не потрапляють (сховища великих файлів немає — лише база): чесна помилка замість спроби завантажити
+async function uploadBigToCrm() {
+  throw new Error('Файл понад 4 МБ — CRM приймає лише файли до 4 МБ. Подивіться його в самому месенджері')
 }
 
 // Файл повідомлення Telegram → у CRM. Анімований стікер (.tgs) браузер не покаже, тому беремо його картинку-прев'ю
@@ -219,22 +223,15 @@ async function tgMediaToCrm(r, m, maxBytes) {
     const webp = buf.subarray(0, 4).toString('latin1') === 'RIFF'
     return uploadToCrm(r.id, Buffer.from(buf), `sticker-${m.id}.${webp ? 'webp' : 'jpg'}`, webp ? 'image/webp' : 'image/jpeg')
   }
-  if (size > maxBytes) throw new Error(`Файл ${sizeMb(size)} — завеликий для CRM, дивіться в Telegram`)
+  if (size > maxBytes || size > MAX_FILE) throw new Error(`Файл ${sizeMb(size)} — завеликий для CRM (до 4 МБ), дивіться в Telegram`)
   const name = named ?? `${kind}-${m.id}.${EXT[mime] ?? (mime.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8)}`
   if (size <= MAX_FILE) {
     const buf = await r.client.downloadMedia(m, {})
     if (!buf?.length) throw new Error('Файл не завантажився з Telegram')
     if (buf.length <= MAX_FILE) return uploadToCrm(r.id, Buffer.from(buf), name, mime)
   }
-  fs.mkdirSync(TMP, { recursive: true, mode: 0o700 })
-  const dir = fs.mkdtempSync(path.join(TMP, 'm-'))
-  const file = path.join(dir, 'file')
-  try {
-    await r.client.downloadMedia(m, { outputFile: file })
-    const got = fs.existsSync(file) ? fs.statSync(file).size : 0
-    if (!got) throw new Error('Файл не завантажився з Telegram')
-    return await uploadBigToCrm(r.id, file, name, mime, got)
-  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  // Розмір невідомий заздалегідь і файл виявився понад 4 МБ — не вантажимо
+  return uploadBigToCrm()
 }
 
 // Черга «довантажити файл»: по одному, з паузою — щоб Telegram не бачив сплеску запитів
@@ -288,13 +285,20 @@ function newRunner(acc) {
     id: acc.id, channel: acc.channel, phone: acc.phone ?? null,
     status: 'pairing', pairingData: null, error: null,
     consumedInput: false, loggedOut: false, stopped: false,
-    inputResolve: null, sentIds: new Set(), lastSendAt: 0,
+    inputResolve: null, pendingInput: null, pendingInputAt: 0, sentIds: new Set(), lastSendAt: 0,
   }
 }
 
 // Очікування коду / пароля, які адміністратор вводить у CRM
+// Код / пароль, які прийшли раніше, ніж сервіс почав їх чекати, тримаємо лише в пам'яті й не довше 2 хвилин (CRM уже стерла їх у себе)
 function waitInput(r, status) {
   r.status = status
+  if (r.pendingInput && Date.now() - r.pendingInputAt < 120_000) {
+    const v = r.pendingInput
+    r.pendingInput = null; r.pendingInputAt = 0
+    return Promise.resolve(v)
+  }
+  r.pendingInput = null; r.pendingInputAt = 0
   return new Promise(resolve => { r.inputResolve = resolve })
 }
 
@@ -312,6 +316,8 @@ function tgError(e) {
   for (const k of Object.keys(TG_ERRORS)) if (msg.includes(k)) return TG_ERRORS[k]
   return `Помилка Telegram: ${msg}`
 }
+
+const TG_SERVICE_PEERS = new Set(['777000', '42777', '93372553'])
 
 function mediaLabel(kind) {
   return { photo: '[фото]', video: '[відео]', voice: '[голосове повідомлення]', audio: '[аудіо]', document: '[файл]', sticker: '[стікер]', location: '[геолокація]', contact: '[контакт]' }[kind] ?? '[вкладення]'
@@ -414,10 +420,12 @@ async function tgLoginCode(r, client) {
   r.error = null
   for (;;) {
     r.pairingData = 'На акаунті ввімкнено двоетапну перевірку — введіть її пароль (той, що ви самі задавали в Telegram).'
-    const pwd = await waitInput(r, 'password')
-    if (r.stopped) throw new Error('зупинено')
+    let pwd = await waitInput(r, 'password')
+    if (r.stopped) { pwd = null; throw new Error('зупинено') }
     let bad = false
-    await client.signInWithPassword(creds, { password: async () => pwd, onError: async e => { bad = /PASSWORD_HASH_INVALID/.test(String(e?.errorMessage ?? e?.message ?? '')); if (!bad) throw e; return true } }).catch(e => { if (!bad) throw e })
+    try {
+      await client.signInWithPassword(creds, { password: async () => pwd, onError: async e => { bad = /PASSWORD_HASH_INVALID/.test(String(e?.errorMessage ?? e?.message ?? '')); if (!bad) throw e; return true } }).catch(e => { if (!bad) throw e })
+    } finally { pwd = null }  // пароль більше ніде не лежить — ні в пам'яті сервісу, ні в CRM
     if (!bad && await client.checkAuthorization()) return
     r.error = TG_ERRORS.PASSWORD_HASH_INVALID
   }
@@ -465,6 +473,8 @@ async function startTelegram(r) {
       if (!chat) return
       if (!group && (chat.className !== 'User' || chat.bot || chat.self)) return
       const peer = group ? String(m.chatId) : String(chat.id)
+      // Службові чати Telegram (коди входу й сповіщення) у CRM не передаємо взагалі
+      if (!group && TG_SERVICE_PEERS.has(peer)) return
       const extId = group ? `${peer}_${m.id}` : String(m.id)
       if (m.out) {
         // Власну відправку з CRM не дублюємо: чекаємо, поки вона потрапить у sentIds
@@ -705,8 +715,6 @@ function queueDealBackfill(r, h) {
   })()
 }
 async function dealBackfill(r, h) {
-  // Viber: розмову читаємо з екрана програми за номером клієнта (див. viber.mjs)
-  if (r.channel === 'viber') return h.bulk ? false : viberHistory(r, h)
   if (r.channel !== 'telegram') return
   const nicks = [...new Set([h.username, ...(h.usernames ?? [])].map(u => String(u ?? '').replace(/^@/, '').toLowerCase()).filter(Boolean))]
   const phones = [...new Set([h.phone, ...(h.phones ?? [])].map(p => String(p ?? '').replace(/\D/g, '')).filter(p => p.length >= 9))]
@@ -1090,8 +1098,9 @@ function startRunner(acc) {
   const r = newRunner(acc)
   runners.set(acc.id, r)
   log(`${acc.channel} ${acc.id}: запуск`)
-  const start = acc.channel === 'telegram' ? startTelegram : acc.channel === 'instagram' ? startInstagram : acc.channel === 'viber' ? startViber : startWhatsApp
-  start(r).catch(e => { r.status = 'error'; r.pairingData = null; r.error = `${acc.channel === 'telegram' ? tgError(e) : acc.channel === 'instagram' ? 'Instagram: ' + (e?.message ?? e) : acc.channel === 'viber' ? 'Viber: ' + (e?.message ?? e) : 'Помилка WhatsApp: ' + (e?.message ?? e)}`; log(`${acc.channel} ${acc.id}:`, r.error) })
+  if (!['telegram', 'whatsapp', 'instagram'].includes(acc.channel)) { r.status = 'error'; r.error = `Канал ${acc.channel} цим сервісом не підтримується`; return r }
+  const start = acc.channel === 'telegram' ? startTelegram : acc.channel === 'instagram' ? startInstagram : startWhatsApp
+  start(r).catch(e => { r.status = 'error'; r.pairingData = null; r.error = `${acc.channel === 'telegram' ? tgError(e) : acc.channel === 'instagram' ? 'Instagram: ' + (e?.message ?? e) : 'Помилка WhatsApp: ' + (e?.message ?? e)}`; log(`${acc.channel} ${acc.id}:`, r.error) })
   return r
 }
 
@@ -1107,7 +1116,6 @@ async function stopRunner(r, { logout = false, wipe = false } = {}) {
       if (logout && r.status === 'ready') await r.sock.logout().catch(() => {})
       else r.sock.end?.(undefined)
     }
-    if (r.channel === 'viber') stopViber(r)
     if (r.channel === 'instagram' && r.igProc) {
       const proc = r.igProc
       igWrite(r, { cmd: logout && r.status === 'ready' ? 'logout' : 'stop' })
@@ -1120,8 +1128,6 @@ async function stopRunner(r, { logout = false, wipe = false } = {}) {
     fs.rmSync(path.join(DATA, `tg-${r.id}.session`), { force: true })
     fs.rmSync(waDir(r.id), { recursive: true, force: true })
     fs.rmSync(igFile(r.id), { force: true }); fs.rmSync(igCursorFile(r.id), { force: true })
-    // Viber: вхід стираємо лише при виході з акаунта; «Підключити знову» пробує зі збереженим
-    if (r.channel === 'viber' && logout) wipeViber(r.id)
   }
 }
 
@@ -1245,7 +1251,7 @@ async function sendOne(m) {
   const wait = r.lastSendAt + 1500 - Date.now()
   if (wait > 0) await sleep(wait)
   try {
-    const res = r.channel === 'telegram' ? await sendTelegram(r, m) : r.channel === 'instagram' ? await sendInstagram(r, m) : r.channel === 'viber' ? await sendViber(r, m) : await sendWhatsApp(r, m)
+    const res = r.channel === 'telegram' ? await sendTelegram(r, m) : r.channel === 'instagram' ? await sendInstagram(r, m) : await sendWhatsApp(r, m)
     r.lastSendAt = Date.now()
     pushEvent({ type: 'status', accountId: m.accountId, messageId: m.id, status: 'sent', externalId: res.externalId, peer: res.peer })
   } catch (e) {
@@ -1258,8 +1264,6 @@ async function sendOne(m) {
 }
 
 let online = null
-const SLOW_SEND = new Set(['viber'])
-const slowChain = new Map()
 let slowBusy = 0
 
 // Планове перезавантаження. Пам'ять сервісу поступово росте, і раніше він раз на ~15 годин падав посеред дня.
@@ -1337,7 +1341,6 @@ async function sync() {
       // Акаунт видалено з CRM — прибираємо і його проксі, «телефон» та довідник співрозмовників
       for (const ext of ['proxy', 'device.json', 'users.json', 'history']) fs.rmSync(path.join(DATA, `ig-${r.id}.${ext}`), { force: true })
       dropParked(r.id)
-      if (r.channel === 'viber') wipeViber(r.id)
       log(`${r.channel} ${r.id}: видалено`)
     }
   }
@@ -1346,7 +1349,6 @@ async function sync() {
     if (a.wantLogout) {
       if (r) await stopRunner(r, { logout: true })
       else { fs.rmSync(path.join(DATA, `tg-${a.id}.session`), { force: true }); fs.rmSync(waDir(a.id), { recursive: true, force: true }); fs.rmSync(igFile(a.id), { force: true }); fs.rmSync(igCursorFile(a.id), { force: true }) }
-      if (a.channel === 'viber') wipeViber(a.id)
       r = r ?? newRunner(a)
       r.stopped = true; r.status = 'disabled'; r.error = null; r.pairingData = null; r.loggedOut = true
       runners.set(a.id, r)
@@ -1367,10 +1369,16 @@ async function sync() {
       startRunner(a)
       continue
     }
-    if (a.pairingInput && r.inputResolve) {
-      const resolve = r.inputResolve
-      r.inputResolve = null; r.consumedInput = true; r.error = null; r.status = 'pairing'
-      resolve(a.pairingInput)
+    // Код / пароль CRM віддає один раз і одразу стирає у себе: якщо сервіс його ще не чекає — тримаємо в пам'яті до 2 хв
+    if (a.pairingInput) {
+      let input = a.pairingInput
+      a.pairingInput = null
+      if (r.inputResolve) {
+        const resolve = r.inputResolve
+        r.inputResolve = null; r.consumedInput = true; r.error = null; r.status = 'pairing'
+        resolve(input)
+      } else { r.pendingInput = input; r.pendingInputAt = Date.now() }
+      input = null
     }
   }
   // Які групові чати слухати (точка розширення: за замовчуванням CRM повертає порожній перелік)
@@ -1390,11 +1398,6 @@ async function sync() {
   for (const m of data.outbox ?? []) {
     // Великий файл вантажиться в месенджер хвилинами — у фоні, щоб решта повідомлень і зв'язок із CRM не чекали
     if (isBig(m)) sendOne(m).catch(e => log('великий файл: ', e?.message ?? e))
-    // Viber (екран) надсилає по хвилині й довше — у власній черзі акаунта, щоб решта месенджерів і зв'язок із CRM не чекали
-    else if (SLOW_SEND.has(runners.get(m.accountId)?.channel)) {
-      slowBusy++
-      slowChain.set(m.accountId, (slowChain.get(m.accountId) ?? Promise.resolve()).then(() => sendOne(m)).catch(e => log('повільна відправка: ', e?.message ?? e)).finally(() => { slowBusy-- }))
-    }
     else { loopStep = `відправка (${runners.get(m.accountId)?.channel ?? '?'})`; await sendOne(m) }
   }
   for (const ed of data.edits ?? []) { loopStep = 'редагування'; await editOne(ed) }
@@ -1430,7 +1433,8 @@ function memReport() {
 
 async function main() {
   loadParked()
-  log(`Сервіс месенджерів ${APP_NAME} → ${CRM_URL}`)
+  // Лише адреса без логіна / пароля в URL, якщо їх туди колись впишуть
+  log(`Сервіс месенджерів ${APP_NAME} → ${(() => { try { return new URL(CRM_URL).origin } catch { return 'CRM' } })()}`)
   for (;;) {
     memReport()
     loopAt = Date.now()
