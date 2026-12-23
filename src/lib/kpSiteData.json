@@ -1,0 +1,883 @@
+{
+ "generatedFrom": "website_alpha: src/data/pages/cases.js, src/data/reviews.json, src/data/stats.json",
+ "stats": {
+  "sitesTotal": "63+",
+  "sitesPeriod": {
+   "uk": "за останні 2 місяці",
+   "pl": "w ostatnich 2 miesiącach",
+   "ru": "за последние 2 месяца",
+   "en": "in the last 2 months"
+  },
+  "since": 2020
+ },
+ "cases": [
+  {
+   "name": "Navaé Global",
+   "href": "https://www.navaeglobal.com/",
+   "label": "Маркетинг · Велика Британія",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Маркетингова агенція: SMM, SEO і просування брендів.",
+   "img": "/images/cases/navae-global.webp",
+   "img480": "/images/cases/navae-global-480.webp"
+  },
+  {
+   "name": "Status House",
+   "href": "https://status-house.webflow.io/",
+   "label": "Будівництво · Київська область",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Будівництво приватних будинків під ключ із фіксованим кошторисом.",
+   "img": "/images/cases/status-house.webp",
+   "img480": "/images/cases/status-house-480.webp"
+  },
+  {
+   "name": "Unique Orthodontics",
+   "href": "https://unique-orthodontics.webflow.io/",
+   "label": "Стоматологія · Україна",
+   "type": "Лендинг",
+   "niche": "Медицина",
+   "desc": "Естетична стоматологія: брекети, елайнери, вініри.",
+   "img": "/images/cases/unique-orthodontics.webp",
+   "img480": "/images/cases/unique-orthodontics-480.webp"
+  },
+  {
+   "name": "STAS AUTO IMPORT",
+   "href": "https://stasautoimport.com/ua",
+   "label": "Авто · Польща",
+   "type": "Корпоративний сайт",
+   "niche": "Авто",
+   "desc": "Пригін авто зі США в Польщу та Європу під ключ.",
+   "img": "/images/cases/stas-auto-import.webp",
+   "img480": "/images/cases/stas-auto-import-480.webp"
+  },
+  {
+   "name": "Львівміськбуд",
+   "href": "https://mediumslateblue-seal-213831.hostingersite.com/",
+   "label": "Будівництво · Львів",
+   "type": "Корпоративний сайт",
+   "niche": "Будівництво й ремонт",
+   "desc": "Будівельна корпорація: житлові квартали та комерційні об’єкти з 1963 року.",
+   "img": "/images/cases/lvivmiskbud.webp",
+   "img480": "/images/cases/lvivmiskbud-480.webp"
+  },
+  {
+   "name": "Bollard",
+   "href": "http://bollard.com.ua/",
+   "label": "Виробництво · Україна",
+   "type": "Лендинг",
+   "niche": "Магазини та виробництво",
+   "desc": "Архітектурні боларди з натурального українського каменю.",
+   "img": "/images/cases/bollard.webp",
+   "img480": "/images/cases/bollard-480.webp"
+  },
+  {
+   "name": "TELIZHENKO",
+   "href": "https://shop.telizhenko.com.ua/",
+   "label": "Одяг · Україна",
+   "type": "Інтернет-магазин",
+   "niche": "Магазини та виробництво",
+   "desc": "Авторські чоловічі вишиванки з натурального льону.",
+   "img": "/images/cases/telizhenko.webp",
+   "img480": "/images/cases/telizhenko-480.webp"
+  },
+  {
+   "name": "Sherstiuk",
+   "href": "https://sssherstiuk.com/",
+   "label": "Послуги для бізнесу · Україна",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Портфоліо арт-директора, фотографа й оператора.",
+   "img": "/images/case-sherstiuk.webp",
+   "img480": "/images/case-sherstiuk-480.webp"
+  },
+  {
+   "name": "BASE Creative Studio",
+   "href": "https://base-creativestudio.com/",
+   "label": "Послуги для бізнесу · Україна",
+   "type": "Лендинг",
+   "niche": "Послуги для бізнесу",
+   "desc": "Продюсування фото- та відеозйомок і арт-дирекшн для брендів.",
+   "img": "/images/case-base-creative.webp",
+   "img480": "/images/case-base-creative-480.webp"
+  },
+  {
+   "name": "OGlab",
+   "href": "https://oglab.store/",
+   "label": "Магазини та виробництво · Україна",
+   "type": "Інтернет-магазин",
+   "niche": "Магазини та виробництво",
+   "desc": "Магазин рушників для безконтактного сушіння авто.",
+   "img": "/images/case-oglab.webp",
+   "img480": "/images/case-oglab-480.webp"
+  },
+  {
+   "name": "Bazar",
+   "href": "https://bazarzz.com/",
+   "label": "Магазини та виробництво · Україна",
+   "type": "Інтернет-магазин",
+   "niche": "Магазини та виробництво",
+   "desc": "Доставка добірних овочів, фруктів і зелені.",
+   "img": "/images/cases/bazar.webp",
+   "img480": "/images/cases/bazar-480.webp"
+  },
+  {
+   "name": "Олександр Моісєєв",
+   "href": "https://moiseev.eu/uk/",
+   "label": "Послуги для бізнесу · Європа",
+   "type": "Лендинг",
+   "niche": "Послуги для бізнесу",
+   "desc": "Executive-коучинг і психологічна практика для керівників.",
+   "img": "/images/cases/oleksandr-moisieiev.webp",
+   "img480": "/images/cases/oleksandr-moisieiev-480.webp"
+  },
+  {
+   "name": "Novalux Home Services",
+   "href": "https://novaluxhomeservices.com/",
+   "label": "Будівництво й ремонт · Барселона",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Обслуговування будинків, ремонти та догляд за басейнами.",
+   "img": "/images/cases/novalux-home-services.webp",
+   "img480": "/images/cases/novalux-home-services-480.webp"
+  },
+  {
+   "name": "SPEEDY Flooring",
+   "href": "https://speedyflooringinstallation.com/",
+   "label": "Будівництво й ремонт · США",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Укладання підлоги, плитки й ремонт ванних кімнат.",
+   "img": "/images/cases/speedy-flooring.webp",
+   "img480": "/images/cases/speedy-flooring-480.webp"
+  },
+  {
+   "name": "Sexy Ceramic",
+   "href": "https://antonenko.pro/",
+   "label": "Б’юті · Київ",
+   "type": "Лендинг",
+   "niche": "Б’юті",
+   "desc": "Домашнє відбілювання зубів під контролем лікаря.",
+   "img": "/images/cases/sexy-ceramic.webp",
+   "img480": "/images/cases/sexy-ceramic-480.webp"
+  },
+  {
+   "name": "L’Aura Skin Studio",
+   "href": "https://lauraskinstudio.com/",
+   "label": "Б’юті · Нью-Йорк",
+   "type": "Лендинг",
+   "niche": "Б’юті",
+   "desc": "Індивідуальний догляд за шкірою: чистки, пілінги, мікронідлінг.",
+   "img": "/images/cases/laura-skin-studio.webp",
+   "img480": "/images/cases/laura-skin-studio-480.webp"
+  },
+  {
+   "name": "ShoSho Trip",
+   "href": "https://purple-pigeon-371059.hostingersite.com/ua/",
+   "label": "Туризм та івенти · Україна",
+   "type": "Корпоративний сайт",
+   "niche": "Туризм та івенти",
+   "desc": "Авторські групові тури Карпатами й Грузією.",
+   "img": "/images/cases/shosho-trip.webp",
+   "img480": "/images/cases/shosho-trip-480.webp"
+  },
+  {
+   "name": "DICTATOR",
+   "href": "https://dictatorbarbershop.com/",
+   "label": "Б’юті · Дніпро",
+   "type": "Корпоративний сайт",
+   "niche": "Б’юті",
+   "desc": "Преміальна мережа барбершопів, школа та франшиза.",
+   "img": "/images/cases/dictator.webp",
+   "img480": "/images/cases/dictator-480.webp"
+  },
+  {
+   "name": "Common Hospitality Group",
+   "href": "https://commongroup.es/en/",
+   "label": "Послуги для бізнесу · Іспанія",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Консалтинг і управління ресторанними проєктами.",
+   "img": "/images/cases/common-hospitality-group.webp",
+   "img480": "/images/cases/common-hospitality-group-480.webp"
+  },
+  {
+   "name": "Andreis Service",
+   "href": "https://andreis-service.de/",
+   "label": "Будівництво й ремонт · Берлін",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Монтаж кухонь, меблів і побутовий сервіс.",
+   "img": "/images/cases/andreis-service.webp",
+   "img480": "/images/cases/andreis-service-480.webp"
+  },
+  {
+   "name": "Totem Consulting",
+   "href": "https://totemconsulting.org/",
+   "label": "Послуги для бізнесу · Україна",
+   "type": "Редизайн",
+   "niche": "Послуги для бізнесу",
+   "desc": "Бізнес-консалтинг для власників компаній.",
+   "img": "/images/cases/totem-consulting.webp",
+   "img480": "/images/cases/totem-consulting-480.webp"
+  },
+  {
+   "name": "Tarik Invest",
+   "href": "https://tarikinvest.cz/",
+   "label": "Будівництво й ремонт · Чехія",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Електромонтажні роботи та інсталяції.",
+   "img": "/images/cases/tarik-invest.webp",
+   "img480": "/images/cases/tarik-invest-480.webp"
+  },
+  {
+   "name": "EpoxMax",
+   "href": "https://www.epoxmax.pl/",
+   "label": "Будівництво й ремонт · Польща",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Ремонтно-будівельні послуги.",
+   "img": "/images/cases/epoxmax.webp",
+   "img480": "/images/cases/epoxmax-480.webp"
+  },
+  {
+   "name": "Bellissimo Home",
+   "href": "https://homebellissimowroclaw.com/",
+   "label": "Магазини та виробництво · Вроцлав",
+   "type": "Корпоративний сайт",
+   "niche": "Магазини та виробництво",
+   "desc": "Італійські меблі та комплексні інтер’єри.",
+   "img": "/images/cases/bellissimo-home.webp",
+   "img480": "/images/cases/bellissimo-home-480.webp"
+  },
+  {
+   "name": "AburWork",
+   "href": "https://aburwork.com/",
+   "label": "Послуги для бізнесу · Україна",
+   "type": "Лендинг",
+   "niche": "Послуги для бізнесу",
+   "desc": "Працевлаштування в Польщі, Німеччині, Нідерландах.",
+   "img": "/images/cases/aburwork.webp",
+   "img480": "/images/cases/aburwork-480.webp"
+  },
+  {
+   "name": "Big Supply Chain",
+   "href": "https://big-supplychain.com/",
+   "label": "Послуги для бізнесу · Україна",
+   "type": "Редизайн",
+   "niche": "Послуги для бізнесу",
+   "desc": "Міжнародна логістика всіма видами транспорту.",
+   "img": "/images/cases/big-supply-chain.webp",
+   "img480": "/images/cases/big-supply-chain-480.webp"
+  },
+  {
+   "name": "REMICO",
+   "href": "https://remico.com.ua/",
+   "label": "Магазини та виробництво · Україна",
+   "type": "Редизайн",
+   "niche": "Магазини та виробництво",
+   "desc": "Виробник побутової хімії для магазинів.",
+   "img": "/images/cases/remico.webp",
+   "img480": "/images/cases/remico-480.webp"
+  },
+  {
+   "name": "AxiomEU",
+   "href": "https://axiomeu.com/",
+   "label": "Б’юті · Європа",
+   "type": "Корпоративний сайт",
+   "niche": "Б’юті",
+   "desc": "Професійне косметологічне обладнання та лазери.",
+   "img": "/images/cases/axiomeu.webp",
+   "img480": "/images/cases/axiomeu-480.webp"
+  },
+  {
+   "name": "Turbo Eagle Auto",
+   "href": "https://turboeagleauto.com/",
+   "label": "Авто · Португалія",
+   "type": "Корпоративний сайт",
+   "niche": "Авто",
+   "desc": "Продаж авто, імпорт і фінансування.",
+   "img": "/images/cases/turbo-eagle-auto.webp",
+   "img480": "/images/cases/turbo-eagle-auto-480.webp"
+  },
+  {
+   "name": "IvanCars",
+   "href": "https://ivancars.cz/",
+   "label": "Авто · Пльзень",
+   "type": "Лендинг",
+   "niche": "Авто",
+   "desc": "Автосервіс, продаж авто і детейлінг.",
+   "img": "/images/cases/ivancars.webp",
+   "img480": "/images/cases/ivancars-480.webp"
+  },
+  {
+   "name": "TD Solar Energy",
+   "href": "https://tdsolarenergy.com/",
+   "label": "Будівництво й ремонт · Німеччина",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Монтаж сонячних електростанцій у Німеччині.",
+   "img": "/images/cases/td-solar-energy.webp",
+   "img480": "/images/cases/td-solar-energy-480.webp"
+  },
+  {
+   "name": "Big-Mark",
+   "href": "https://bigmarkremonty.com",
+   "label": "Будівництво й ремонт · Люблін",
+   "type": "Лендинг",
+   "niche": "Будівництво й ремонт",
+   "desc": "Ремонти та будівництво без недоробок.",
+   "img": "/images/cases/big-mark.webp",
+   "img480": "/images/cases/big-mark-480.webp"
+  },
+  {
+   "name": "Herstel & Bouw",
+   "href": "https://herstelenbouw.nl/",
+   "label": "Будівництво й ремонт · Амстердам",
+   "type": "Корпоративний сайт",
+   "niche": "Будівництво й ремонт",
+   "desc": "Реставрація та реконструкція будинків.",
+   "img": "/images/cases/herstel-bouw.webp",
+   "img480": "/images/cases/herstel-bouw-480.webp"
+  },
+  {
+   "name": "TheOnlyMajed",
+   "href": "https://majed-case.webflow.io/",
+   "label": "Музика · США",
+   "type": "Корпоративний сайт",
+   "niche": "Особистий бренд",
+   "desc": "Промосайт діджея: тури, плейлисти й релізи.",
+   "img": "/images/cases/the-only-majed.webp",
+   "img480": "/images/cases/the-only-majed-480.webp"
+  },
+  {
+   "name": "Innova Medical",
+   "href": "https://innovamedical.ua/",
+   "label": "Гінекологія · Одеса",
+   "type": "Корпоративний сайт",
+   "niche": "Медицина",
+   "desc": "Клініка акушерства й гінекології з послугами, цінами та онлайн-записом.",
+   "img": "/images/cases/innova-medical.webp",
+   "img480": "/images/cases/innova-medical-480.webp"
+  },
+  {
+   "name": "Voltaris",
+   "href": "https://voltarisua.com/",
+   "label": "Сонячні електростанції · Україна",
+   "type": "Корпоративний сайт",
+   "niche": "Будівництво й ремонт",
+   "desc": "Проєктування й монтаж сонячних електростанцій для бізнесу.",
+   "img": "/images/cases/voltaris.webp",
+   "img480": "/images/cases/voltaris-480.webp"
+  },
+  {
+   "name": "Vision Business Club",
+   "href": "https://vision-club.webflow.io/",
+   "label": "Бізнес-клуб · Дубай",
+   "type": "Лендинг",
+   "niche": "Послуги для бізнесу",
+   "desc": "Клуб підприємців у Дубаї: атмосфера й можливості для учасників.",
+   "img": "/images/cases/vision-business-club.webp",
+   "img480": "/images/cases/vision-business-club-480.webp"
+  },
+  {
+   "name": "Beknown",
+   "href": "https://www.beknownbrand.com/",
+   "label": "Відеопродакшн · США",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Продакшн-студія: відео для бізнесу, подкасти й бренд-фільми.",
+   "img": "/images/cases/beknown.webp",
+   "img480": "/images/cases/beknown-480.webp"
+  },
+  {
+   "name": "Focus Agency",
+   "href": "https://focus-devs.webflow.io/",
+   "label": "Маркетинг · Київ",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Маркетингова агенція: кейси клієнтів і заявки на просування.",
+   "img": "/images/cases/focus-agency.webp",
+   "img480": "/images/cases/focus-agency-480.webp"
+  },
+  {
+   "name": "Kohayu Art",
+   "href": "https://kohayu-art.webflow.io/",
+   "label": "Мистецтво",
+   "type": "Корпоративний сайт",
+   "niche": "Особистий бренд",
+   "desc": "Сайт художниці: каталог картин і продаж робіт.",
+   "img": "/images/cases/kohayu-art.webp",
+   "img480": "/images/cases/kohayu-art-480.webp"
+  },
+  {
+   "name": "G.agency",
+   "href": "https://www.g.agency/",
+   "label": "Брендинг · Київ",
+   "type": "Корпоративний сайт",
+   "niche": "Послуги для бізнесу",
+   "desc": "Агенція брендингу: айдентика, неймінг і кейси.",
+   "img": "/images/cases/g-agency.webp",
+   "img480": "/images/cases/g-agency-480.webp"
+  },
+  {
+   "name": "Twoj Pobyt",
+   "href": "https://twoj-pobyt.webflow.io/",
+   "label": "Легалізація · Вроцлав",
+   "type": "Лендинг",
+   "niche": "Послуги для бізнесу",
+   "desc": "Легалізація перебування в Польщі та оформлення документів.",
+   "img": "/images/cases/twoj-pobyt.webp",
+   "img480": "/images/cases/twoj-pobyt-480.webp"
+  },
+  {
+   "name": "Memory Craft",
+   "href": "https://memory-craft.webflow.io/",
+   "label": "Пам’ятники · Дніпро",
+   "type": "Корпоративний сайт",
+   "niche": "Магазини та виробництво",
+   "desc": "Виготовлення й продаж пам’ятників.",
+   "img": "/images/cases/memory-craft.webp",
+   "img480": "/images/cases/memory-craft-480.webp"
+  },
+  {
+   "name": "Oak Yard Residences",
+   "href": "https://www.oak-yard.ae/en/invest",
+   "label": "Нерухомість · Дубай",
+   "type": "Лендинг",
+   "niche": "Нерухомість",
+   "desc": "Інвестиційна сторінка готелю в Дубаї для інвесторів.",
+   "img": "/images/cases/oak-yard.webp",
+   "img480": "/images/cases/oak-yard-480.webp"
+  },
+  {
+   "name": "Khitar Retreat",
+   "href": "https://khitar-retreat-site.webflow.io/",
+   "label": "Котеджний комплекс · Карпати",
+   "type": "Лендинг",
+   "niche": "Нерухомість",
+   "desc": "Котеджний комплекс у Карпатах для відпочинку та інвестицій.",
+   "img": "/images/cases/khitar-retreat.webp",
+   "img480": "/images/cases/khitar-retreat-480.webp"
+  },
+  {
+   "name": "Автошкола «Еліта»",
+   "href": "https://avtoshkola-elita.lviv.ua/",
+   "label": "Автошкола · Львів",
+   "type": "Лендинг",
+   "niche": "Автошкола",
+   "desc": "Курси водіння у Львові: теорія, практика з інструктором і навчальний автопарк, філії в районах міста.",
+   "img": "/images/cases/avtoshkola-elita.webp",
+   "img480": "/images/cases/avtoshkola-elita-480.webp"
+  },
+  {
+   "name": "Автошкола «Driver»",
+   "href": "https://driver-autoshkola.kyiv.ua/",
+   "label": "Автошкола · Київ",
+   "type": "Лендинг",
+   "niche": "Автошкола",
+   "desc": "Курси водіння в Києві та Борщагівці, навчання в розстрочку.",
+   "img": "/images/cases/driver-autoshkola.webp",
+   "img480": "/images/cases/driver-autoshkola-480.webp"
+  }
+ ],
+ "reviews": [
+  {
+   "name": "Bogdan J.",
+   "date": "09.11.2024",
+   "rating": 5,
+   "text": "Відповідальні і креативні виконавці, рекомендую",
+   "source": "google"
+  },
+  {
+   "name": "Інка Г.",
+   "date": "18.09.2024",
+   "rating": 5,
+   "text": "Хотіла б висловити свою вдячність Артуру, та його команді за пророблену роботу над моїм сайтом.\nМені сподобалась їх оперативність, те як вони підходять до своєї роботи та в цілому сайти, які роблять.\nОднозначно рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Gobika T.",
+   "date": "18.09.2024",
+   "rating": 5,
+   "text": "Розробляли для мене сайт, дуже задоволена співпрацею, сайт працює швидко, заявки приносить\n\nТакож хотіла б виокремити той момент, який мені найбільше сподобався - мого часу взагалі було затрачено небагато, від сили 50 годин на весь проєкт в 2 місяці\n\nХлопці знають свою роботу, буду і надалі звертатись до них",
+   "source": "google"
+  },
+  {
+   "name": "Дмитрий П.",
+   "date": "17.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital виконали розробку сайту під ключ для нашого проекту. Створили унікальний дизайн, який відмінно працює з нашими вимогами. Дякуємо за професіоналізм!",
+   "source": "google"
+  },
+  {
+   "name": "Matvii B.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Ми звернулися до AlphaDigital для розробки сайту, і результат перевершив усі наші очікування! Сайт вийшов стильним, сучасним, з чудовим дизайном і ідеально продуманим функціоналом. Він працює швидко, а оптимізація на найвищому рівні — нічого не гальмує, і користувацький досвід просто бездоганний. Команда AlphaDigital врахувала всі наші побажання, оперативно вирішувала питання, що виникали, і пропонувала свої ідеї, які зробили сайт ще кращим. Ми дуже задоволені їхньою роботою і можемо з упевненістю рекомендувати це агентство всім, хто шукає професіоналів у розробці сайтів. Велике дякую за чудовий результат!",
+   "source": "google"
+  },
+  {
+   "name": "Вася П.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Якщо вам потрібна якісна розробка сайту під ключ, я рекомендую Alpha Digital. Вони створили для нас сайт з сучасним дизайном і чудовим користувацьким інтерфейсом.",
+   "source": "google"
+  },
+  {
+   "name": "Адель Р.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Дуже вдячний Alpha Digital за якісну розробку сайту. Усе зробили під ключ, і навіть більше, ніж ми очікували. Дизайн дуже сподобався!",
+   "source": "google"
+  },
+  {
+   "name": "Євгенія Б.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Робили для нас сайт під ключ. Дизайн просто фантастичний, а технічна реалізація виконана на найвищому рівні. Співпрацею дуже задоволена!\n\nРозробляли на базі шаблонного рішення, всього мені все обійшлось в 500 дол. але для старту мого невеличкого бізнесу це саме те, що потрібно\n\nЯк тільки трошки виростимо в плані бізнесу, то обовʼязково звернемось щераз до хлопців. Всім рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Крістіна П.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital допомогли нам з розробкою сайту під ключ, і я не можу бути більш задоволенa. Усе зроблено на високому рівні – від дизайну до технічної підтримки!",
+   "source": "google"
+  },
+  {
+   "name": "Джонатан К.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Команда Alpha Digital – це справжні майстри своєї справи. Замовив у них створення сайту під ключ, і все було виконано на високому рівні. Особливо сподобався дизайн.",
+   "source": "google"
+  },
+  {
+   "name": "таня М.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Звернулася до Alpha Digital за створенням сайту під ключ, і результатом дуже задоволена. Дизайн вийшов неймовірний, а робота виконана бездоганно",
+   "source": "google"
+  },
+  {
+   "name": "Діма П.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Замовив сайт під ключ в Alpha Digital, і вони зробили чудову роботу. Дизайн дуже стильний, а робота над сайтом була швидкою і професійною. Дякую!",
+   "source": "google"
+  },
+  {
+   "name": "Volodymyr Y.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Дуже задоволений, що звернувся до Alpha Digital за створенням сайту під ключ. Все було зроблено швидко, якісно, а дизайн перевершив усі мої очікування!",
+   "source": "google"
+  },
+  {
+   "name": "Vitalii L.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Замовляли в Alpha Digital створення корпоративного сайту під ключ. Робота була виконана швидко і професійно, а дизайн перевершив наші очікування. Найкращі в розробці сайтів!",
+   "source": "google"
+  },
+  {
+   "name": "Oleksandra Z.",
+   "date": "16.09.2024",
+   "rating": 5,
+   "text": "Потрібен був сайт для бізнесу, і я звернулась до Alpha Digital. Команда виконала все під ключ, дизайн просто чудовий, а сайт працює бездоганно.",
+   "source": "google"
+  },
+  {
+   "name": "Софія Г.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовила розробку сайту під ключ у Alpha Digital, і вони перевершили всі мої очікування. Дуже сподобався дизайн і те, як вони врахували всі наші побажання.",
+   "source": "google"
+  },
+  {
+   "name": "Евеліна М.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Дуже рада,що звернулася до Alpha Digital за створенням сайту під ключ. Дизайн вийшов стильним і сучасним, а сайт працює без жодних проблем.",
+   "source": "google"
+  },
+  {
+   "name": "Крістіна М.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовляли сайт під ключ в Alpha Digital для нашої компанії. Результат чудовий: дизайн стильний, сайт працює бездоганно. Рекомендуємо!",
+   "source": "google"
+  },
+  {
+   "name": "Валерія С.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Якщо вам потрібен якісний сайт під ключ, рекомендую звернутися до Alpha Digital. Вони виконали всю роботу швидко і на найвищому рівні.",
+   "source": "google"
+  },
+  {
+   "name": "Дарья Г.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Моя компанія замовила створення сайту в Alpha Digital, і я не можу бути більш задоволеним. Дизайн вийшов чудовий, функціонал на високому рівні. Співпрацею дуже задоволені.",
+   "source": "google"
+  },
+  {
+   "name": "Kateryna F.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Дуже вдячний Alpha Digital за сайт під ключ! Дизайн сучасний, все працює відмінно, а команда оперативно реагувала на наші побажання.",
+   "source": "google"
+  },
+  {
+   "name": "oksana P.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовила сайт під ключ у Alpha Digital, і вони перевершили всі мої очікування. Дизайн дуже сподобався, а функціонал зроблений на вищому рівні. Дякую!",
+   "source": "google"
+  },
+  {
+   "name": "Ivanka K.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Команда Alpha Digital зробила чудову роботу! Сайт під ключ вийшов саме таким, як ми хотіли – сучасний дизайн і простий у користуванні.",
+   "source": "google"
+  },
+  {
+   "name": "Vania Z.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital – найкращі в розробці сайтів. Замовляли створення під ключ, і результат був чудовим. Дизайн сучасний і стильний, робота виконана швидко.",
+   "source": "google"
+  },
+  {
+   "name": "Олександра В.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Професійний підхід і якісна розробка сайту від Alpha Digital. Замовила сайт під ключ, і отримала саме те, що хотіла: чудовий дизайн і відмінний функціонал.",
+   "source": "google"
+  },
+  {
+   "name": "Марія П.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "",
+   "source": "google"
+  },
+  {
+   "name": "Od1ntsov C.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовив сайт у Alpha Digital під ключ. Вони не тільки зробили чудовий дизайн, але й забезпечили відмінну технічну підтримку. Роботою дуже задоволений!",
+   "source": "google"
+  },
+  {
+   "name": "Violetta G.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Потрібен був сайт під ключ, і Alpha Digital впорались із цим завданням на відмінно. Дизайн просто неймовірний, а сайт працює без проблем.",
+   "source": "google"
+  },
+  {
+   "name": "Анюта П.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Дуже задоволена співпрацею з Alpha Digital. Вони створили сайт під ключ для нашого магазину, і ми одразу отримали позитивні відгуки від клієнтів. Рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Yuliia K.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital – це професіонали в розробці сайтів. Ми замовили сайт під ключ, і вони зробили все дуже якісно. Дизайн сучасний і зручний для користувачів.",
+   "source": "google"
+  },
+  {
+   "name": "Анастасія Л.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Співпраця з Alpha Digital залишила лише позитивні враження. Вони створили сайт під ключ для нашої компанії, дизайн стильний і дуже зручний.",
+   "source": "google"
+  },
+  {
+   "name": "julia G.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Потрібен був сайт для нашого бізнесу, і я звернувся до Alpha Digital. Вони створили його під ключ, і результат перевершив усі наші очікування. Рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Рома П.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Якщо вам потрібна якісна розробка сайту, звертайтеся до Alpha Digital. Замовили у них сайт під ключ, дизайн дуже сподобався, все працює ідеально.",
+   "source": "google"
+  },
+  {
+   "name": "Oleska M.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital допомогли мені створити сучасний і зручний сайт. Розробка під ключ, дизайн просто супер! Дуже задоволений їхньою роботою.",
+   "source": "google"
+  },
+  {
+   "name": "Саша П.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital створили сайт під ключ для нашої компанії. Дизайн стильний і сучасний, усе працює відмінно. Ми дуже задоволені результатом!",
+   "source": "google"
+  },
+  {
+   "name": "Аніта К.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовили у Alpha Digital створення сайту під ключ, і результат був фантастичний! Сучасний дизайн, відмінна функціональність – все, що потрібно для успішного сайту.",
+   "source": "google"
+  },
+  {
+   "name": "Саша",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Команда Alpha Digital – це справжні професіонали. Розробили сайт під ключ з урахуванням усіх наших вимог. Дизайн і функціонал на висоті!",
+   "source": "google"
+  },
+  {
+   "name": "Анастасія Л.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Дуже задоволена співпрацею з Alpha Digital! Замовляла сайт під ключ для нашої компанії, і результат був вражаючим. Дизайн стильний, а функціонал дуже зручний.",
+   "source": "google"
+  },
+  {
+   "name": "Тьома",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Мій досвід співпраці з Alpha Digital був дуже позитивним. Замовляв створення сайту під ключ, і все було зроблено чітко і професійно. Дизайн перевершив очікування.",
+   "source": "google"
+  },
+  {
+   "name": "Вікторія В.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Працювати з Alpha Digital було дуже комфортно. Замовляв сайт під ключ, і вони допомогли на кожному етапі. Дизайн і функціонал – просто супер!",
+   "source": "google"
+  },
+  {
+   "name": "Артур Ш.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Якщо вам потрібна якісна розробка сайту, Alpha Digital – це правильний вибір. Вони створили сайт під ключ з фантастичним дизайном і зручним інтерфейсом. Рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Stanislav T.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовив створення сайту під ключ в Alpha Digital, і отримав саме те, що хотів. Команда підійшла до розробки відповідально, і результат відмінний. Сайт працює бездоганно, а дизайн просто на вищому рівні!",
+   "source": "google"
+  },
+  {
+   "name": "Vlad G.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital – це топ у створенні сайтів! Розробили сайт під ключ, і дизайн справді викликає захоплення. Роботою дуже задоволений!",
+   "source": "google"
+  },
+  {
+   "name": "Анна",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовляли в Alpha Digital розробку сайту під ключ для бізнесу. Команда створила стильний дизайн і забезпечила функціональність на високому рівні. Рекомендуємо!",
+   "source": "google"
+  },
+  {
+   "name": "ShTeCvV S.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовив створення сайту під ключ в Alpha Digital, і це було найкраще рішення! Дизайн – просто вражаючий, а сам сайт працює бездоганно.",
+   "source": "google"
+  },
+  {
+   "name": "Алина Б.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Замовила у Alpha Digital сайт під ключ для мого бізнесу. Дуже сподобалось, як вони підходять до роботи – з увагою до деталей і гарним дизайном.\nВийшло краще, ніж очікувала! 👏🏼",
+   "source": "google"
+  },
+  {
+   "name": "nemesh_di",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Дуже радий, що звернувся до Alpha Digital за розробкою сайту. Вони зробили все під ключ, врахували всі мої побажання, а результат вийшов чудовим. Дякую!",
+   "source": "google"
+  },
+  {
+   "name": "Макc В.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Розробка сайту в Alpha Digital – це завжди гарантія якості. Замовив сайт під ключ, і результатом дуже задоволений. Сайт працює ідеально, дизайн теж на висоті.",
+   "source": "google"
+  },
+  {
+   "name": "Axio P.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Компанія Alpha Digital дійсно знається на створенні сайтів під ключ. Я замовив розробку, і вони підійшли до процесу з повною відповідальністю. Дизайн сайту чудовий!",
+   "source": "google"
+  },
+  {
+   "name": "Robert P.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Якщо вам потрібна розробка сайту під ключ, Alpha Digital – це саме те, що ви шукаєте. Їхній дизайн – просто чудо, а команда – справжні професіонали в створенні сайтів.",
+   "source": "google"
+  },
+  {
+   "name": "Даніела",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Професійна розробка сайту під ключ від Alpha Digital! Дизайн і функціонал перевершили всі наші очікування. Якщо вам потрібен якісний сайт, звертайтеся до них!",
+   "source": "google"
+  },
+  {
+   "name": "Анастасія Т.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Швидка і якісна розробка сайту від Alpha Digital. Сайт під ключ був виконаний у встановлені терміни, а дизайн – на найвищому рівні. Рекомендую!",
+   "source": "google"
+  },
+  {
+   "name": "Roma B.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital знаються на створенні сайтів під ключ. Їхній професійний підхід до розробки і дизайну допоміг втілити всі наші ідеї в життя. Рекомендую як надійного партнера!",
+   "source": "google"
+  },
+  {
+   "name": "Валерія А.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital – це професіонали в розробці сайтів під ключ. Їхній дизайн і технічне рішення відповідають найвищим стандартам. Дуже задоволений співпрацею!",
+   "source": "google"
+  },
+  {
+   "name": "Михаил Г.",
+   "date": "15.09.2024",
+   "rating": 5,
+   "text": "Alpha Digital – це справжні професіонали в розробці сайтів під ключ! Замовили у них створення сайту, і результат перевершив усі очікування. Чудовий дизайн і функціонал! Рекомендую всім!",
+   "source": "google"
+  }
+ ],
+ "prices": [
+  {
+   "type": "Сайт-візитка",
+   "from": 200
+  },
+  {
+   "type": "Багатомовний сайт",
+   "from": 220
+  }
+ ],
+ "phone": "+380995626453"
+}

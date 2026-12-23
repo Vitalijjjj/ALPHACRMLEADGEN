@@ -32,9 +32,7 @@ test("Розмови: upload → queue → fake whisper → transcript in the CR
   const { NextRequest } = await import("next/server");
   const V = await import("@/lib/voiceServer");
   const route = await import("@/app/api/voice/worker/sync/route");
-  // @ts-expect-error — plain JS module of the worker
   const W = await import("../voice-worker/worker.mjs");
-  // @ts-expect-error — plain JS module of the worker
   const { Queue } = await import("../voice-worker/lib/queue.mjs");
   const dir = mkdtempSync(join(tmpdir(), "voice-test-"));
   const cfg = { ...W.cfg, secret: SECRET, data: dir, fake: true, origins: ["http://localhost:3002"], crm: "http://crm.test" };
@@ -46,9 +44,8 @@ test("Розмови: upload → queue → fake whisper → transcript in the CR
   const port = (server.address() as { port: number }).port;
   try {
     const lead = await db.lead.create({ data: { name: "Олена Квіти", phone: "380991112233", status: "QUALIFIED", tags: [], usedServices: [], customFields: {} } });
-    const c = await V.createCall(lead.id, { source: "record", fileName: "запис.webm", durationSec: 62, userId: "owner" });
-    assert.ok("id" in c && c.upload.url.endsWith("/upload"));
-    if (!("id" in c)) return;
+    const c = (await V.createCall(lead.id, { source: "record", fileName: "запис.webm", durationSec: 62, userId: "owner" })) as { id: string; upload: { url: string; token: string } };
+    assert.ok(c.id && c.upload.url.endsWith("/upload"));
     const up = (token: string, origin = "http://localhost:3002") => fetch(`http://127.0.0.1:${port}/upload`, { method: "POST", headers: { origin, "x-upload-token": token, "x-file-name": "zapis.webm", "content-type": "audio/webm" }, body: new Uint8Array(2048).fill(7) });
     assert.equal((await up("call_000000000000000000000000.9999999999.bad")).status, 401, "bad token");
     assert.equal((await up(c.upload.token, "https://evil.example")).status, 403, "foreign origin");
@@ -90,8 +87,7 @@ test("Розмови: upload → queue → fake whisper → transcript in the CR
     assert.ok("niche" in ev[0].payload.fields);
 
     // a failed job → «Повторити» → the worker gets it back (it still has the audio) → done
-    const c2 = await V.createCall(lead.id, { source: "upload", fileName: "a.mp3" });
-    if (!("id" in c2)) throw new Error("no call");
+    const c2 = (await V.createCall(lead.id, { source: "upload", fileName: "a.mp3" })) as { id: string; upload: { url: string; token: string } };
     assert.equal((await up(c2.upload.token)).status, 202);
     await W.workOnce(queue, { ...cfg, fake: false, maxLoad: 10_000, whisper: "/nonexistent/whisper-cli" });
     await W.syncOnce(queue, cfg, toCrm);

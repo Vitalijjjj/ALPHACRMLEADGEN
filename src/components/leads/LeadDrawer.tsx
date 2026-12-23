@@ -6,7 +6,7 @@ import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
   Bell, CalendarPlus, ArrowRight, Flag, History, RotateCcw, ListChecks, LayoutGrid, Copy, ArrowRightLeft, ExternalLink, Workflow, Settings2, CornerDownRight,
   Wallet, Info, MessageSquareText, Shuffle, ListTodo, CircleCheck, Sparkles, Pin, PinOff,
-  Mic,
+  Mic, Presentation,
 } from "lucide-react";
 import CalendarModal from "@/components/leads/CalendarModal";
 import {
@@ -16,6 +16,7 @@ import {
 import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/ui/MessengerIcon";
 import ContactButtons from "@/components/leads/ContactButtons";
 import CallsTab from "@/components/leads/CallsTab";
+import KpTab from "@/components/leads/KpTab";
 import { timeAgo } from "@/lib/timeAgo";
 import { cleanPhone } from "@/lib/leadFilter";
 import { resolveStage, getFunnel, activeStages, CONTACT_SECTION, type Funnel, type CardField } from "@/lib/crmSettings";
@@ -125,7 +126,7 @@ interface LeadDetail {
   deals: Deal[];
 }
 
-type Tab = "main" | "tasks" | "payments" | "calls" | "history";
+type Tab = "main" | "tasks" | "payments" | "calls" | "kp" | "history";
 
 // UTC ISO → "YYYY-MM-DDTHH:mm" in Europe/Warsaw (UTC+2) — what the API expects for pushAt / calendarAt.
 function toWarsawInput(utc: string): string {
@@ -1231,6 +1232,7 @@ export default function LeadDrawer({
     { key: "tasks", label: "Справи", icon: <ListChecks size={13} />, count: openTasks.length },
     ...(funnel.payments ? [{ key: "payments" as Tab, label: "Оплати", icon: <Wallet size={13} /> }] : []),
     { key: "calls", label: "Розмови", icon: <Mic size={13} /> },
+    { key: "kp", label: "КП", icon: <Presentation size={13} /> },
     { key: "history", label: "Історія стадій", icon: <History size={13} /> },
   ];
 
@@ -1836,6 +1838,7 @@ export default function LeadDrawer({
               </div>
             )}
 
+            {tab === "kp" && <KpTab leadId={lead.id} canEdit={can(access, funnel.id, "edit")} onChanged={fetchLead} />}
             {tab === "calls" && <CallsTab leadId={lead.id} canEdit={can(access, funnel.id, "edit")} onChanged={fetchLead} />}
 
             {tab === "history" && (

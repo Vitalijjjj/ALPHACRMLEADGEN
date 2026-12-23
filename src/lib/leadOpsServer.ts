@@ -53,6 +53,8 @@ let stageHook: ((settings: CrmSettings, lead: { id: string; status: string; funn
 export function onStageChange(fn: typeof stageHook) { stageHook = fn; }
 async function afterStageChange(settings: CrmSettings, lead: { id: string; status: string; funnelId: string | null }, from: string, at?: Date) {
   if (stageHook) await stageHook(settings, lead, from, at).catch((e) => console.error("stage hook:", e instanceof Error ? e.message : e));
+  // the КП stage (bot / Telegram changes too) → the КП presentation; a dynamic import keeps the bot module free of the КП code
+  await import("@/lib/kpServer").then((m) => m.afterKpStage(lead)).catch((e) => console.error("kp hook:", e instanceof Error ? e.message : e));
 }
 
 export async function addComment(leadId: string, text: string, by: By, opts: { dryRun?: boolean } = {}): Promise<OpResult<{ id: string }>> {

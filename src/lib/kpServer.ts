@@ -1,0 +1,202 @@
+// КП-презентація — server: «push» model. Moving a lead to the КП stage builds the static page ONCE and uploads it to the site's
+// hosting (/kp/<slug>/index.html + meta.json). The site serves it through kp/gate.php (PIN, 410 after expiry, noindex headers) and
+// tracks views via api/kp-track.php → POST /api/kp/track here (server to server). Lazy tables KpPage, KpEvent.
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { db, ensureSchema } from "@/lib/db";
+import { readSetting } from "@/lib/settingJsonServer";
+import { leadFacts, ensureAnalysisSchema } from "@/lib/callAnalysisServer";
+import { enqueue } from "@/lib/botOutboxServer";
+import { getPeople, ownerOf } from "@/lib/botAuthServer";
+import { getOwnerBot, leadObj } from "@/lib/ownerBotServer";
+import { kpPublisher } from "@/lib/kpPublisher";
+import { KP_SETTING_KEY, buildSlides, kpMissing, kpStats, normalizeKp, renderKpHtml, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+
+let ready: Promise<void> | null = null;
+export function ensureKpSchema(): Promise<void> {
+  ready ??= (async () => {
+    await ensureSchema();
+    await ensureAnalysisSchema();
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "KpPage" (
+      "leadId" TEXT PRIMARY KEY REFERENCES "Lead"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      "slug" TEXT NOT NULL UNIQUE, "status" TEXT NOT NULL,            -- published | blocked | unpublished
+      "missing" JSONB NOT NULL DEFAULT '[]', "pinHash" TEXT, "ttlDays" INTEGER NOT NULL DEFAULT 30,
+      "expiresAt" TIMESTAMPTZ(3), "publishedAt" TIMESTAMPTZ(3), "slides" JSONB NOT NULL DEFAULT '[]', "lang" TEXT NOT NULL DEFAULT 'uk',
+      "error" TEXT, "version" INTEGER NOT NULL DEFAULT 0, "updatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "KpEvent" (
+      "id" TEXT PRIMARY KEY, "slug" TEXT NOT NULL, "leadId" TEXT NOT NULL REFERENCES "Lead"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      "kind" TEXT NOT NULL, "slide" INTEGER, "key" TEXT, "sec" INTEGER, "target" TEXT, "device" TEXT, "sid" TEXT,
+      "at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "KpEvent_lead_idx" ON "KpEvent" ("leadId", "at")`);
+  })().catch((e) => { ready = null; throw e; });
+  return ready;
+}
+
+export const getKpSettings = () => readSetting(KP_SETTING_KEY, normalizeKp);
+
+const B62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+/** 40 crypto-random [A-Za-z0-9] characters (≈ 238 bits) */
+export function newSlug(): string {
+  const out: string[] = [];
+  while (out.length < 40) for (const b of randomBytes(48)) { if (b < 248 && out.length < 40) out.push(B62[b % 62]); }
+  return out.join("");
+}
+
+export type KpRow = { leadId: string; slug: string; status: "published" | "blocked" | "unpublished"; missing: string[]; pinHash: string | null; ttlDays: number; expiresAt: Date | null; publishedAt: Date | null; slides: string[]; lang: string; error: string | null; version: number; updatedAt: Date };
+export async function getKp(leadId: string): Promise<KpRow | null> {
+  await ensureKpSchema();
+  return (await db.$queryRaw<KpRow[]>`SELECT * FROM "KpPage" WHERE "leadId" = ${leadId}`)[0] ?? null;
+}
+
+/** the language of the client: the latest transcript's, else Ukrainian */
+async function leadLang(leadId: string): Promise<KpLang> {
+  const r = await db.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "LeadCall" WHERE "leadId" = ${leadId} AND "status" = 'done' ORDER BY "createdAt" DESC LIMIT 1`;
+  const l = r[0]?.language;
+  return l === "ru" || l === "pl" || l === "en" ? l : "uk";
+}
+
+export async function kpInput(leadId: string, slug: string, now = new Date(), settings?: KpSettings): Promise<{ input: KpInput; confirmed: number } | null> {
+  const lead = await db.lead.findUnique({ where: { id: leadId } });
+  if (!lead) return null;
+  const facts = (await leadFacts(leadId)) as KpFacts;
+  return {
+    input: { slug, lead, facts, lang: await leadLang(leadId), date: now, settings: settings ?? (await getKpSettings()) },
+    confirmed: Object.keys(facts).length,
+  };
+}
+
+async function notifyOwner(type: string, leadId: string, extra: Record<string, unknown>, key: string, now: Date) {
+  try {
+    const s = await getOwnerBot();
+    if (!s.enabled) return;
+    const lead = await db.lead.findUnique({ where: { id: leadId }, select: { id: true, number: true, name: true, phone: true } });
+    if (!lead) return;
+    await enqueue(type, { recipients: [ownerOf(await getPeople())], chatId: null, buttons: ["open"], lead: leadObj(lead, s), ...extra }, { dueAt: now, key });
+  } catch (e) { console.error(`kp ${type}:`, e instanceof Error ? e.message : e); }
+}
+
+/**
+ * Build and upload (or refresh) the КП of a lead. The same lead keeps the same address. Missing required data → nothing is
+ * published, the card says «КП не створено: бракує …» and the owner gets a push (kp.blocked).
+ */
+export async function publishKp(leadId: string, o: { now?: Date; reason?: "stage" | "manual" } = {}) {
+  await ensureKpSchema();
+  const now = o.now ?? new Date();
+  const settings = await getKpSettings();
+  const cur = await getKp(leadId);
+  const slug = cur?.slug ?? newSlug();
+  const built = await kpInput(leadId, slug, now, settings);
+  if (!built) return { ok: false, error: "Лід не знайдено" } as const;
+  const missing = kpMissing(built.input, built.confirmed);
+  if (missing.length) {
+    await db.$executeRaw`INSERT INTO "KpPage" ("leadId","slug","status","missing","ttlDays","updatedAt") VALUES (${leadId}, ${slug}, 'blocked', ${JSON.stringify(missing)}::jsonb, ${settings.ttlDays}, ${now})
+      ON CONFLICT ("leadId") DO UPDATE SET "missing" = EXCLUDED."missing", "updatedAt" = EXCLUDED."updatedAt",
+        "status" = CASE WHEN "KpPage"."status" = 'published' THEN 'published' ELSE 'blocked' END`;
+    await db.activity.create({ data: { leadId, type: "NOTE", content: `КП не створено: бракує ${missing.join(", ")}` } });
+    await notifyOwner("kp.blocked", leadId, { missing }, `kp-blocked:${leadId}:${now.toISOString().slice(0, 13)}`, now);
+    return { ok: false, missing } as const;
+  }
+  const ttl = cur?.ttlDays ?? settings.ttlDays;
+  const expiresAt = new Date(now.getTime() + ttl * 86_400_000);
+  const html = renderKpHtml(built.input);
+  const slides = buildSlides(built.input).map((s) => s.key);
+  const meta = { v: 1, expiresAt: expiresAt.toISOString(), pin: cur?.pinHash ?? null, ck: randomBytes(24).toString("hex") };
+  try {
+    await kpPublisher().put(slug, { "index.html": html, "meta.json": JSON.stringify(meta) });
+  } catch (e) {
+    const err = e instanceof Error ? e.message.slice(0, 300) : "Не вдалося завантажити на хостинг";
+    await db.$executeRaw`INSERT INTO "KpPage" ("leadId","slug","status","ttlDays","error","updatedAt") VALUES (${leadId}, ${slug}, 'blocked', ${ttl}, ${err}, ${now})
+      ON CONFLICT ("leadId") DO UPDATE SET "error" = EXCLUDED."error", "updatedAt" = EXCLUDED."updatedAt"`;
+    return { ok: false, error: err } as const;
+  }
+  await db.$executeRaw`INSERT INTO "KpPage" ("leadId","slug","status","missing","ttlDays","expiresAt","publishedAt","slides","lang","error","version","updatedAt")
+    VALUES (${leadId}, ${slug}, 'published', '[]'::jsonb, ${ttl}, ${expiresAt}, ${now}, ${JSON.stringify(slides)}::jsonb, ${built.input.lang}, NULL, 1, ${now})
+    ON CONFLICT ("leadId") DO UPDATE SET "status" = 'published', "missing" = '[]'::jsonb, "expiresAt" = EXCLUDED."expiresAt", "publishedAt" = EXCLUDED."publishedAt",
+      "slides" = EXCLUDED."slides", "lang" = EXCLUDED."lang", "error" = NULL, "version" = "KpPage"."version" + 1, "updatedAt" = EXCLUDED."updatedAt"`;
+  await db.activity.create({ data: { leadId, type: "NOTE", content: cur?.status === "published" ? "КП оновлено (та сама адреса)" : `КП опубліковано, діє до ${expiresAt.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" })}` } });
+  return { ok: true, slug, expiresAt } as const;
+}
+
+export async function unpublishKp(leadId: string, now = new Date()) {
+  const cur = await getKp(leadId);
+  if (!cur) return false;
+  await kpPublisher().remove(cur.slug);
+  await db.$executeRaw`UPDATE "KpPage" SET "status" = 'unpublished', "updatedAt" = ${now} WHERE "leadId" = ${leadId}`;
+  await db.activity.create({ data: { leadId, type: "NOTE", content: "КП знято з публікації (файли видалено з хостингу)" } });
+  return true;
+}
+
+/** PIN (4–6 digits, or null to remove) and the lifetime; a published КП is re-uploaded so the hosting has the new rules */
+export async function setKpOptions(leadId: string, o: { pin?: string | null; ttlDays?: number }, now = new Date()) {
+  await ensureKpSchema();
+  if (o.pin != null && !/^\d{4,6}$/.test(o.pin)) return { ok: false, error: "PIN — 4–6 цифр" } as const;
+  if (o.ttlDays != null && !(Number.isInteger(o.ttlDays) && o.ttlDays >= 1 && o.ttlDays <= 365)) return { ok: false, error: "Термін дії — 1–365 днів" } as const;
+  const cur = await getKp(leadId);
+  const settings = await getKpSettings();
+  // PHP's password_verify reads bcrypt as $2y$
+  const pinHash = o.pin === undefined ? cur?.pinHash ?? null : o.pin === null ? null : (await bcrypt.hash(o.pin, 10)).replace(/^\$2[ab]\$/, "$2y$");
+  const ttl = o.ttlDays ?? cur?.ttlDays ?? settings.ttlDays;
+  await db.$executeRaw`INSERT INTO "KpPage" ("leadId","slug","status","pinHash","ttlDays","updatedAt") VALUES (${leadId}, ${cur?.slug ?? newSlug()}, 'unpublished', ${pinHash}, ${ttl}, ${now})
+    ON CONFLICT ("leadId") DO UPDATE SET "pinHash" = EXCLUDED."pinHash", "ttlDays" = EXCLUDED."ttlDays", "updatedAt" = EXCLUDED."updatedAt"`;
+  if (cur?.status === "published") return publishKp(leadId, { now, reason: "manual" });
+  return { ok: true } as const;
+}
+
+/** the stage hook: the lead reached the КП stage → publish / refresh (never throws) */
+export async function afterKpStage(lead: { id: string; status: string }) {
+  try {
+    const s = await getKpSettings();
+    if (lead.status !== s.stageId) return null;
+    return await publishKp(lead.id, { reason: "stage" });
+  } catch (e) { console.error("kp stage:", e instanceof Error ? e.message : e); return null; }
+}
+
+// ── tracking (from the site's api/kp-track.php, server to server) ──
+export function checkTrackAuth(header: string | null): boolean {
+  const secret = process.env.KP_TRACK_SECRET ?? "";
+  const got = (header ?? "").trim();
+  if (!secret || !got) return false;
+  const a = Buffer.from(secret), b = Buffer.from(got);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+const KINDS = ["open", "slide", "click"];
+const TARGETS = ["more_projects", "discuss", "phone", "telegram", "whatsapp", "case"];
+
+export async function trackKp(body: Record<string, unknown>, now = new Date()) {
+  await ensureKpSchema();
+  const slug = String(body.k ?? "");
+  if (!/^[A-Za-z0-9]{32,64}$/.test(slug)) return { status: 400 } as const;
+  const kp = (await db.$queryRaw<KpRow[]>`SELECT * FROM "KpPage" WHERE "slug" = ${slug}`)[0];
+  if (!kp || kp.status !== "published" || (kp.expiresAt && kp.expiresAt < now)) return { status: 404 } as const;
+  const kind = String(body.ev ?? "");
+  if (!KINDS.includes(kind)) return { status: 400 } as const;
+  const slide = Number.isInteger(Number(body.i)) && Number(body.i) > 0 && Number(body.i) <= 20 ? Number(body.i) : null;
+  const sec = Number.isFinite(Number(body.sec)) ? Math.max(0, Math.min(3600, Math.round(Number(body.sec)))) : null;
+  const target = TARGETS.includes(String(body.target)) ? String(body.target) : null;
+  const key = typeof body.key === "string" && /^[a-z]{2,12}$/.test(body.key) ? body.key : null;
+  const device = body.dev === "mobile" ? "mobile" : "desktop";
+  const sid = typeof body.sid === "string" ? body.sid.replace(/[^a-z0-9]/gi, "").slice(0, 16) : null;
+  if (kind === "click" && !target) return { status: 400 } as const;
+  const prevOpen = kind === "open" ? (await db.$queryRaw<{ at: Date }[]>`SELECT "at" FROM "KpEvent" WHERE "leadId" = ${kp.leadId} AND "kind" = 'open' ORDER BY "at" DESC LIMIT 1`)[0] : undefined;
+  const priceBefore = (await db.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM "KpEvent" WHERE "leadId" = ${kp.leadId} AND "kind" = 'slide' AND "key" = 'price'`)[0].n;
+  await db.$executeRaw`INSERT INTO "KpEvent" ("id","slug","leadId","kind","slide","key","sec","target","device","sid","at")
+    VALUES (${randomBytes(12).toString("hex")}, ${slug}, ${kp.leadId}, ${kind}, ${slide}, ${key}, ${sec}, ${target}, ${device}, ${sid}, ${now})`;
+  // pushes to the owner
+  if (kind === "open" && !prevOpen) await notifyOwner("kp.opened", kp.leadId, { first: true }, `kp-open1:${kp.leadId}`, now);
+  else if (kind === "open" && prevOpen && now.getTime() - prevOpen.at.getTime() >= 24 * 3600_000) await notifyOwner("kp.returned", kp.leadId, { lastOpenAt: prevOpen.at.toISOString() }, `kp-ret:${kp.leadId}:${now.toISOString().slice(0, 10)}`, now);
+  if (kind === "slide" && key === "price" && Number(priceBefore) === 0) await notifyOwner("kp.price_viewed", kp.leadId, { sec }, `kp-price:${kp.leadId}`, now);
+  if (kind === "click" && target === "discuss") await notifyOwner("kp.discuss", kp.leadId, {}, `kp-discuss:${kp.leadId}:${now.toISOString().slice(0, 13)}`, now);
+  return { status: 204 } as const;
+}
+
+export async function kpCard(leadId: string) {
+  const kp = await getKp(leadId);
+  if (!kp) return null;
+  const ev = await db.$queryRaw<KpEventRow[]>`SELECT "kind","slide","key","sec","target","sid","at" FROM "KpEvent" WHERE "leadId" = ${leadId} ORDER BY "at"`;
+  const settings = await getKpSettings();
+  return {
+    status: kp.status, missing: kp.missing, error: kp.error, url: kp.status === "published" ? `${settings.siteUrl}/kp/${kp.slug}` : null,
+    pin: !!kp.pinHash, ttlDays: kp.ttlDays, expiresAt: kp.expiresAt, publishedAt: kp.publishedAt, expired: !!kp.expiresAt && kp.expiresAt < new Date(),
+    slides: kp.slides, stats: kpStats(ev, kp.slides),
+  };
+}

@@ -15,7 +15,6 @@ test("call statuses only move forward; done / error are final for the worker", (
 });
 
 test("upload token: the CRM's (TS) and the worker's (mjs) checks agree; expiry, other secret, tampering", async () => {
-  // @ts-expect-error — plain JS module of the worker
   const W = await import("../voice-worker/lib/token.mjs");
   const id = "call_0123456789abcdef01234567";
   const t = uploadToken("s3cret", id, 1_000_000);
@@ -37,7 +36,6 @@ test("segments: cleaned, sorted, searchable; formats", () => {
 });
 
 test("worker queue on disk: recover after restart, outbox keeps a final update, 24 h sweep of failed audio", async () => {
-  // @ts-expect-error — plain JS module of the worker
   const { Queue } = await import("../voice-worker/lib/queue.mjs");
   const dir = mkdtempSync(join(tmpdir(), "vq-"));
   try {
