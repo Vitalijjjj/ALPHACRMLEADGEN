@@ -21,6 +21,12 @@ while IFS= read -r f; do
       echo "pre-commit: ЗАБЛОКОВАНО файл $f (тип: .env-файл; секрети не комітимо)" >&2
       fail=1 ;;
   esac
+  # ключі входу месенджерів і черга розмов: worker/data, voice-worker/data, сесії Telegram, ключі WhatsApp (Baileys)
+  case "$f" in
+    */worker/data/*|worker/data/*|voice-worker/data/*|*/voice-worker/data/*|*.session|*/auth_info*/*|*creds.json|*/ig-venv/*)
+      echo "pre-commit: ЗАБЛОКОВАНО файл $f (тип: дані входу месенджерів / черга розмов — не в git)" >&2
+      fail=1 ;;
+  esac
 done < "$tmp/files"
 
 # 2) Додані рядки: content і meta (файл:рядок) у паралельних файлах
