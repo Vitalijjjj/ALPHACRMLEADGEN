@@ -10,7 +10,7 @@
 export type PageKey =
   | "dashboard" | "pnl"
   | "dash_overview" | "dash_leads" | "dash_sales" | "ads" | "dash_projects" | "dash_finance" | "dash_pnl" | "dash_story" | "dash_partners" | "dash_seo" | "dash_site"
-  | "crm" | "projects" | "cases" | "tasks"
+  | "crm" | "projects" | "cases" | "tasks" | "messages"
   | "fin_cashflow" | "fin_schedule" | "fin_accounts" | "fin_team" | "fin_subs" | "fin_taxes"
   | "pushes" | "settings";
 
@@ -35,6 +35,7 @@ export const PAGE_GROUPS: { label: string; pages: PageDef[] }[] = [
     { key: "projects", label: "Проєкти", href: "/projects" },
     { key: "cases", label: "Кейси", href: "/cases" },
     { key: "tasks", label: "Задачі", href: "/tasks" },
+    { key: "messages", label: "Повідомлення", href: "/messages" },
     { key: "pushes", label: "Пуші", href: "/pushes" },
   ] },
   { label: "Облік", pages: [

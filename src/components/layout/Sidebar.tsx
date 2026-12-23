@@ -8,7 +8,7 @@ import { signOut } from "next-auth/react";
 import {
   LayoutDashboard, Users, CheckSquare,
   Bell, LogOut, X, Settings, Wallet, ChevronDown, Briefcase, Gem,
-  PanelLeftClose, PanelLeftOpen, ArrowLeftToLine, Pin,
+  PanelLeftClose, PanelLeftOpen, ArrowLeftToLine, Pin, MessageCircle,
 } from "lucide-react";
 import { useSidebarMode, type SidebarMode } from "@/lib/sidebarMode";
 import { useMobileMenu } from "@/lib/useMobileMenu";
@@ -27,6 +27,7 @@ const nav: { key: PageKey; href: string; icon: typeof LayoutDashboard; label: st
   { key: "projects",  href: "/projects", icon: Briefcase,     label: "Проєкти" },
   { key: "cases",     href: "/cases",    icon: Gem,           label: "Кейси" },
   { key: "tasks",     href: "/tasks",  icon: CheckSquare,     label: "Задачі" },
+  { key: "messages",  href: "/messages", icon: MessageCircle, label: "Повідомлення" },
   { key: "pushes",    href: "/pushes", icon: Bell,            label: "Пуші" },
 ];
 // at the bottom, above «Вийти»
