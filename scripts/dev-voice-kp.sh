@@ -19,7 +19,9 @@ for i in 1 2 3 4 5 6 7 8 9 10; do docker exec crm-postgres pg_isready -q && brea
 DB=$(printf '%s' "$DATABASE_URL" | sed -E 's#^[^/]*//[^/]*/([^?]+).*#\1#')
 docker exec crm-postgres sh -c "psql -U \"\$POSTGRES_USER\" -tAc \"select 1 from pg_database where datname='$DB'\"" | grep -q 1 \
   || docker exec crm-postgres sh -c "psql -U \"\$POSTGRES_USER\" -c 'CREATE DATABASE \"$DB\"'" >/dev/null
-npx prisma db push --skip-generate >/dev/null
+# schema only into an EMPTY database: on an existing one `db push` would drop the lazy tables (not in schema.prisma)
+HAS_LEAD=$(docker exec crm-postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"$DB\" -tAc \"select to_regclass('public.\\\"Lead\\\"') is not null\"")
+[ "$HAS_LEAD" = "t" ] || npx prisma db push --skip-generate >/dev/null
 node scripts/dev-voice-kp-seed.mjs
 lsof -nP -iTCP:3002 -sTCP:LISTEN >/dev/null 2>&1 && { echo "Порт 3002 зайнятий — зупини попередній запуск."; exit 1; }
 PIDS=""
@@ -32,4 +34,4 @@ else
   echo "voice-worker не запущено (немає whisper-cli або voice-worker/.env) — запис дійде, але транскрипту не буде."
 fi
 echo "CRM: http://localhost:3002 — вхід: ADMIN_EMAIL / ADMIN_PASSWORD з .env.local цього worktree"
-NEXTAUTH_URL=http://localhost:3002 AUTH_URL=http://localhost:3002 npx next dev -p 3002
+NEXTAUTH_URL=http://localhost:3002 AUTH_URL=http://localhost:3002 npx next dev -H localhost -p 3002

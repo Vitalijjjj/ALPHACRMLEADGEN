@@ -126,7 +126,8 @@ function Recorder({ disabled, onDone }: { disabled: boolean; onDone: (b: Blob, s
   const chunks = useRef<Blob[]>([]);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopTick = () => { if (tick.current) clearInterval(tick.current); tick.current = null; };
-  const startTick = () => { stopTick(); tick.current = setInterval(() => setSec((s) => s + 1), 1000); };
+  const secRef = useRef(0); // the recorded seconds for onDone — read outside a state updater (StrictMode replays updaters → double upload)
+  const startTick = () => { stopTick(); tick.current = setInterval(() => { secRef.current += 1; setSec(secRef.current); }, 1000); };
   useEffect(() => () => { stopTick(); rec.current?.stream.getTracks().forEach((t) => t.stop()); }, []);
   useEffect(() => { if (state === "rec" && sec >= MAX_AUDIO_SECONDS) rec.current?.stop(); }, [sec, state]);
   async function start() {
@@ -139,11 +140,13 @@ function Recorder({ disabled, onDone }: { disabled: boolean; onDone: (b: Blob, s
       r.onstop = () => {
         stopTick(); stream.getTracks().forEach((t) => t.stop());
         const b = new Blob(chunks.current, { type: r.mimeType || "audio/webm" });
-        setState("idle");
-        setSec((s) => { if (b.size) onDone(b, s); return 0; });
+        const recorded = secRef.current;
+        secRef.current = 0;
+        setState("idle"); setSec(0);
+        if (b.size) onDone(b, recorded);
       };
       r.start(10_000);
-      rec.current = r; setSec(0); setState("rec"); startTick();
+      rec.current = r; secRef.current = 0; setSec(0); setState("rec"); startTick();
     } catch { toastError("Немає доступу до мікрофона — дозволь його в браузері"); }
   }
   if (state === "idle") return <button type="button" className={btn} disabled={disabled} onClick={start}><Mic size={13} className="text-red-400" /> Запис</button>;

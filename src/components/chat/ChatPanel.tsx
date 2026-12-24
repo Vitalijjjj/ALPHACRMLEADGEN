@@ -294,17 +294,17 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
           {(editing || replyTo) && <p className="flex items-center rounded-md border-l-2 border-sky-400 bg-sky-400/10 px-2 py-1 text-xs text-[var(--text)]"><span className="min-w-0 flex-1 truncate">{editing ? 'Редагування повідомлення' : `Відповідь: ${replyTo!.text || 'вкладення'}`}</span><button type="button" onClick={() => editing ? reset() : setReplyTo(null)} aria-label="Скасувати" className="cursor-pointer"><X size={13} /></button></p>}
           {file && <p className="flex items-center text-xs text-[var(--text)]"><Paperclip size={12} className="mr-1" /><span className="min-w-0 flex-1 truncate">{file.name} · {sizeLabel(file.size)}</span><button type="button" onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = '' }} aria-label="Прибрати файл" className="cursor-pointer"><X size={13} /></button></p>}
           {sendAt !== null && <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]">Надіслати: <input type="datetime-local" value={sendAt} min={localInput(new Date())} onChange={e => setSendAt(e.target.value)} className={`${input} !py-1`} />{!editing && <button type="button" onClick={() => setSendAt(null)} aria-label="Не планувати" className="cursor-pointer"><X size={13} /></button>}</p>}
-          <div className="flex items-end gap-1">
+          <div className="flex flex-wrap items-end gap-1 sm:flex-nowrap">
             <input ref={fileRef} type="file" hidden onChange={e => pickFile(e.target.files?.[0] ?? null)} />
             {!editing && <button type="button" onClick={() => fileRef.current?.click()} aria-label="Прикріпити файл (до 4 МБ)" title="Прикріпити файл (до 4 МБ)" className={iconBtn}><Paperclip size={16} /></button>}
             {!editing && <TemplatePicker vars={data.vars} channel={account?.channel ?? null} onPick={t => setText(t)} />}
             <EmojiPicker onPick={e => setText(t => t + e)} />
             <textarea value={text} rows={Math.min(8, Math.max(1, text.split('\n').length))} maxLength={4000} placeholder="Повідомлення… (Enter — надіслати, Shift+Enter — новий рядок)" onChange={e => setText(e.target.value)}
               onPaste={e => { const f = e.clipboardData.files[0]; if (f && !editing) { e.preventDefault(); pickFile(f) } }}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} className={`${input} min-h-9 flex-1 resize-none`} />
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} className={`${input} order-first min-h-9 basis-full resize-none sm:order-none sm:basis-auto sm:flex-1`} />
             {!editing && sendAt === null && <button type="button" onClick={() => setSendAt(localInput(new Date(Date.now() + 3600_000)))} aria-label="Запланувати" title="Надіслати пізніше" className={iconBtn}><AlarmClock size={16} /></button>}
             <button type="button" onClick={() => void send()} disabled={sending || (!text.trim() && !file)}
-              className="h-9 shrink-0 flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 text-sm font-medium text-black hover:bg-[var(--accent-hover)] transition-colors cursor-pointer disabled:opacity-40">
+              className="ml-auto h-9 shrink-0 flex items-center gap-1.5 rounded-lg bg-[var(--accent)] sm:ml-0 px-3 text-sm font-medium text-black hover:bg-[var(--accent-hover)] transition-colors cursor-pointer disabled:opacity-40">
               <SendHorizontal size={14} />{sending ? '…' : editing ? 'Зберегти' : sendAt ? 'Запланувати' : 'Надіслати'}
             </button>
           </div>

@@ -1842,7 +1842,7 @@ export default function LeadDrawer({
 
             {tab === "kp" && <KpTab leadId={lead.id} canEdit={can(access, funnel.id, "edit")} onChanged={fetchLead} />}
             {/* «Чат» — переписка Telegram / WhatsApp через сервіс месенджерів (messenger-kit) */}
-            {tab === "chat" && <div className="h-[65vh] min-h-[420px]"><ChatPanel dealId={lead.id} title={lead.name} /></div>}
+            {tab === "chat" && <div className="h-[calc(100dvh-19rem)] min-h-[420px] sm:h-[calc(100dvh-14rem)]"><ChatPanel dealId={lead.id} title={lead.name} /></div>}
             {tab === "calls" && <CallsTab leadId={lead.id} canEdit={can(access, funnel.id, "edit")} onChanged={fetchLead} />}
 
             {tab === "history" && (
