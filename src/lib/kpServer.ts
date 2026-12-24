@@ -11,9 +11,11 @@ import { getPeople, ownerOf } from "@/lib/botAuthServer";
 import { getOwnerBot, leadObj } from "@/lib/ownerBotServer";
 import { kpPublisher } from "@/lib/kpPublisher";
 import { KP_SETTING_KEY, buildSlides, kpMissing, kpStats, normalizeKp, renderKpHtml, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 let ready: Promise<void> | null = null;
 export function ensureKpSchema(): Promise<void> {
+  if (!newTablesAllowed()) return Promise.reject(new TestEnvError());
   ready ??= (async () => {
     await ensureSchema();
     await ensureAnalysisSchema();

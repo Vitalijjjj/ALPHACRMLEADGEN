@@ -8,9 +8,11 @@ import { appUrl, getOwnerBot, leadObj } from "@/lib/ownerBotServer";
 import { recordAction } from "@/lib/leadActionsServer";
 import { ensureVoiceSchema, getCall } from "@/lib/voiceServer";
 import { ANALYSIS_FIELDS, FIELD_LABEL, FIELD_TARGET, columnValue, confirmedFacts, parseAnalysis, type Analysis, type AnalysisField, type Decisions } from "@/lib/callAnalysis";
+import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 let ready: Promise<void> | null = null;
 export function ensureAnalysisSchema(): Promise<void> {
+  if (!newTablesAllowed()) return Promise.reject(new TestEnvError());
   ready ??= (async () => {
     await ensureVoiceSchema();
     await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "CallAnalysis" (

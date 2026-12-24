@@ -1,6 +1,7 @@
 // Таблиці месенджерів (messenger-kit) — ліниво, як ensureVoiceSchema: деплой міграцій не запускає.
 // DDL збігається з prisma/schema.prisma (згенеровано prisma migrate diff), тож db push на тестовій базі не бачить різниці.
 import { db } from "@/lib/db";
+import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 export const CHAT_SQL: string[] = [
   `CREATE TABLE IF NOT EXISTS "ChatAccount" (
@@ -123,6 +124,7 @@ export const CHAT_SQL: string[] = [
 
 let ready: Promise<void> | null = null;
 export function ensureChatSchema(): Promise<void> {
+  if (!newTablesAllowed()) return Promise.reject(new TestEnvError());
   ready ??= (async () => {
     for (const s of CHAT_SQL) await db.$executeRawUnsafe(s);
   })().catch((e) => { ready = null; throw e; });

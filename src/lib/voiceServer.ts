@@ -5,6 +5,7 @@ import { db, ensureSchema } from "@/lib/db";
 import { splitSql } from "@/lib/contextSchema";
 import { uploadToken } from "@/lib/voiceToken";
 import { canMove, cleanSegments, transcriptText, WORKER_STALE_MS, LANGS, MAX_AUDIO_SECONDS, type CallStatus, type Segment } from "@/lib/voice";
+import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 export const VOICE_SQL = `CREATE TABLE IF NOT EXISTS "LeadCall" (
   "id"          TEXT PRIMARY KEY,
@@ -32,6 +33,7 @@ CREATE INDEX IF NOT EXISTS "LeadCall_status_idx" ON "LeadCall" ("status");
 
 let ready: Promise<void> | null = null;
 export function ensureVoiceSchema(): Promise<void> {
+  if (!newTablesAllowed()) return Promise.reject(new TestEnvError());
   ready ??= (async () => {
     await ensureSchema();
     for (const s of splitSql(VOICE_SQL)) await db.$executeRawUnsafe(s);
