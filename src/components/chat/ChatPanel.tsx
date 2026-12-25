@@ -127,7 +127,7 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
     const tail = data?.messages.at(-1)?.id ?? ''
     // нове повідомлення відкрилось у картці → воно прочитане: лічильники в меню й на картках оновлюються одразу
     if (tail !== lastId.current) { lastId.current = tail; listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); void qc.invalidateQueries({ queryKey: CHAT_UNREAD_KEY }) }
-  }, [data])
+  }, [data, qc])
 
   // Розмова порожня — один раз просимо сервіс пошукати стару переписку з клієнтом у Telegram (нічого не надсилається)
   const autoPulled = useRef(false)
