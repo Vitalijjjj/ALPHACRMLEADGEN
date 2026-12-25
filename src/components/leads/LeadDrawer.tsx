@@ -6,7 +6,7 @@ import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
   Bell, CalendarPlus, ArrowRight, Flag, History, RotateCcw, ListChecks, LayoutGrid, Copy, ArrowRightLeft, ExternalLink, Workflow, Settings2, CornerDownRight,
   Wallet, Info, MessageSquareText, Shuffle, ListTodo, CircleCheck, Sparkles, Pin, PinOff,
-  Mic, Presentation, MessageCircle,
+  Mic, Presentation, MessageCircle, Rows3,
 } from "lucide-react";
 import CalendarModal from "@/components/leads/CalendarModal";
 import {
@@ -18,6 +18,8 @@ import ContactButtons from "@/components/leads/ContactButtons";
 import CallsTab from "@/components/leads/CallsTab";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import KpTab from "@/components/leads/KpTab";
+import LeadFeed from "@/components/leads/LeadFeed";
+import { useChatUnread } from "@/components/chat/useChatUnread";
 import { timeAgo } from "@/lib/timeAgo";
 import { cleanPhone } from "@/lib/leadFilter";
 import { resolveStage, getFunnel, activeStages, CONTACT_SECTION, type Funnel, type CardField } from "@/lib/crmSettings";
@@ -127,7 +129,7 @@ interface LeadDetail {
   deals: Deal[];
 }
 
-type Tab = "main" | "tasks" | "payments" | "chat" | "calls" | "kp" | "history";
+type Tab = "main" | "tasks" | "payments" | "chat" | "calls" | "kp" | "feed" | "history";
 
 // UTC ISO → "YYYY-MM-DDTHH:mm" in Europe/Warsaw (UTC+2) — what the API expects for pushAt / calendarAt.
 function toWarsawInput(utc: string): string {
@@ -594,6 +596,7 @@ export default function LeadDrawer({
   const { sources: leadSources } = useLeadSources();
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [tab, setTab] = useState<Tab>(focusTaskId ? "tasks" : "main");
+  const chatUnread = useChatUnread();
   // eslint-disable-next-line react-hooks/set-state-in-effect -- another task of the same lead opened from the bell
   useEffect(() => { if (focusTaskId) setTab("tasks"); }, [focusTaskId]);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -1232,9 +1235,10 @@ export default function LeadDrawer({
     { key: "main", label: "Загальне", icon: <LayoutGrid size={13} /> },
     { key: "tasks", label: "Справи", icon: <ListChecks size={13} />, count: openTasks.length },
     ...(funnel.payments ? [{ key: "payments" as Tab, label: "Оплати", icon: <Wallet size={13} /> }] : []),
-    { key: "chat", label: "Чат", icon: <MessageCircle size={13} /> },
+    { key: "chat", label: "Чат", icon: <MessageCircle size={13} />, count: chatUnread.deals[lead.id] },
     { key: "calls", label: "Розмови", icon: <Mic size={13} /> },
     { key: "kp", label: "КП", icon: <Presentation size={13} /> },
+    { key: "feed", label: "Стрічка", icon: <Rows3 size={13} /> },
     { key: "history", label: "Історія стадій", icon: <History size={13} /> },
   ];
 
@@ -1840,6 +1844,7 @@ export default function LeadDrawer({
               </div>
             )}
 
+            {tab === "feed" && <LeadFeed leadId={lead.id} stageName={stageName} onOpen={setTab} />}
             {tab === "kp" && <KpTab leadId={lead.id} canEdit={can(access, funnel.id, "edit")} onChanged={fetchLead} />}
             {/* «Чат» — переписка Telegram / WhatsApp через сервіс месенджерів (messenger-kit) */}
             {tab === "chat" && <div className="h-[calc(100dvh-19rem)] min-h-[420px] sm:h-[calc(100dvh-14rem)]"><ChatPanel dealId={lead.id} title={lead.name} /></div>}
