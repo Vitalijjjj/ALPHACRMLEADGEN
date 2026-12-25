@@ -11,7 +11,7 @@ import {
   RotateCcw, Square, Pencil, Check, X,
 } from "lucide-react";
 import { format } from "date-fns";
-import * as XLSX from "xlsx";
+import { parseRecipientsWorkbook } from "@/lib/recipientsImport";
 import { ask } from "@/components/ui/dialogs";
 import ListPager, { usePager } from "@/components/ui/ListPager";
 
@@ -157,24 +157,11 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
     const reader = new FileReader();
     reader.onload = (ev) => {
       const data = ev.target?.result;
-      const wb = XLSX.read(data, { type: "binary" });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, string>>(ws);
-
-      const recipients = rows
-        .map((row) => {
-          const username = (
-            row["Instagram username"] || row["username"] || row["Instagram"] || row["нікнейм"] || Object.values(row)[0]
-          )?.toString().trim();
-          const message = (
-            row["Message text"] || row["message"] || row["Текст повідомлення"] || row["повідомлення"] || Object.values(row)[1]
-          )?.toString().trim();
-          return { instagramUsername: username, messageText: message };
-        })
-        .filter((r) => r.instagramUsername && r.messageText);
+      if (typeof data !== "string") return;
+      const recipients = parseRecipientsWorkbook(data);
 
       if (recipients.length > 0) {
-        importMut.mutate(recipients as { instagramUsername: string; messageText: string }[]);
+        importMut.mutate(recipients);
       }
     };
     reader.readAsBinaryString(file);
