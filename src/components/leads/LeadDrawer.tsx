@@ -6,7 +6,7 @@ import {
   X, Phone, Mail, Plus, CheckSquare, Clock, MessageSquare, Briefcase, Video, Pencil, Trash2, Link2, Check,
   Bell, CalendarPlus, ArrowRight, Flag, History, RotateCcw, ListChecks, LayoutGrid, Copy, ArrowRightLeft, ExternalLink, Workflow, Settings2, CornerDownRight,
   Wallet, Info, MessageSquareText, Shuffle, ListTodo, CircleCheck, Sparkles, Pin, PinOff,
-  Mic, Presentation, MessageCircle, Rows3,
+  Mic, Presentation, MessageCircle, Rows3, Eraser,
 } from "lucide-react";
 import CalendarModal from "@/components/leads/CalendarModal";
 import {
@@ -19,6 +19,7 @@ import CallsTab from "@/components/leads/CallsTab";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import KpTab from "@/components/leads/KpTab";
 import LeadFeed from "@/components/leads/LeadFeed";
+import WipeLeadDataModal from "@/components/leads/WipeLeadDataModal";
 import { useChatUnread } from "@/components/chat/useChatUnread";
 import { timeAgo } from "@/lib/timeAgo";
 import { cleanPhone } from "@/lib/leadFilter";
@@ -597,6 +598,7 @@ export default function LeadDrawer({
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [tab, setTab] = useState<Tab>(focusTaskId ? "tasks" : "main");
   const chatUnread = useChatUnread();
+  const [wipeOpen, setWipeOpen] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- another task of the same lead opened from the bell
   useEffect(() => { if (focusTaskId) setTab("tasks"); }, [focusTaskId]);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -1338,6 +1340,9 @@ export default function LeadDrawer({
                 >
                   <Video size={14} />
                 </button>
+                {access?.owner && (
+                  <button onClick={() => setWipeOpen(true)} title="Видалити переписку і записи цього клієнта" aria-label="Видалити переписку і записи цього клієнта" className={`${headBtn} hover:!text-red-400`}><Eraser size={14} /></button>
+                )}
                 {can(access, funnel.id, "delete") && (
                   <button onClick={() => setConfirmDelete(true)} title="Видалити" className={`${headBtn} hover:!text-red-400`}><Trash2 size={14} /></button>
                 )}
@@ -1955,6 +1960,8 @@ export default function LeadDrawer({
         })()}
       </Modal>
 
+      <WipeLeadDataModal open={wipeOpen} onClose={() => setWipeOpen(false)} leadId={lead.id} confirmText={lead.name.trim() || `Угода #${lead.number}`}
+        onDone={() => { void fetchLead(); void qc.invalidateQueries({ queryKey: ["lead-feed", lead.id] }); void qc.invalidateQueries({ queryKey: ["lead-kp", lead.id] }); }} />
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Видалити ліда?">
         <p className="text-sm text-[var(--text-muted)] mb-5">Цю дію не можна скасувати. Лід та всі повʼязані задачі й активності будуть видалені.</p>
         <div className="flex justify-end gap-2">
