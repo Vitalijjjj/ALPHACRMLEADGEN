@@ -34,9 +34,19 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (typeof b.saveAll === 'boolean') {
     if (acc.channel !== 'telegram') return NextResponse.json({ error: 'Лише для Telegram' }, { status: 400 })
     data.saveAll = b.saveAll
+    // Без «усіх особистих» груп теж не збираємо
+    if (!b.saveAll) data.saveGroups = false
+  }
+  // «Включно з групами і гілками» — лише Telegram і лише разом з «Зберігати всі особисті чати»; за замовчуванням вимкнено
+  if (typeof b.saveGroups === 'boolean') {
+    if (acc.channel !== 'telegram') return NextResponse.json({ error: 'Лише для Telegram' }, { status: 400 })
+    const allOn = typeof b.saveAll === 'boolean' ? b.saveAll : acc.saveAll
+    if (b.saveGroups && !allOn) return NextResponse.json({ error: 'Спершу увімкніть «Зберігати всі особисті чати»' }, { status: 400 })
+    data.saveGroups = b.saveGroups
   }
   await prisma.chatAccount.update({ where: { id }, data })
   if ('userIds' in data) accountOwnersChanged()
+  if (typeof data.saveGroups === 'boolean' && data.saveGroups !== acc.saveGroups) await logAudit(access!.userId, `Акаунт месенджера «${acc.title}»: «Включно з групами і гілками» ${data.saveGroups ? 'увімкнено' : 'вимкнено'}`)
   if (typeof b.saveAll === 'boolean' && b.saveAll !== acc.saveAll) await logAudit(access!.userId, `Акаунт месенджера «${acc.title}»: «Зберігати всі особисті чати» ${b.saveAll ? 'увімкнено' : 'вимкнено'}`)
   if (b.action && b.action !== 'resend' && b.action !== 'usecode') await logAudit(access!.userId, `Акаунт месенджера «${acc.title}»: ${b.action === 'logout' ? 'вихід' : 'перепідключення'}`)
   return NextResponse.json({ ok: true })

@@ -1,3 +1,4 @@
+import { linkedGroupChats } from '@/lib/messenger/groups'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { db as prisma } from '@/lib/db'
 import { ensureChatSchema } from '@/lib/messenger/schema'
@@ -75,9 +76,9 @@ export async function POST(req: NextRequest) {
   }
 
   // 3. Команди сервісу
-  const [snap] = await prisma.$queryRaw<{ accounts: { id: string; channel: string; phone: string | null; status: string; wantLogout: boolean; saveAll: boolean; importGen: number }[]; queued: bigint; dq: bigint; edits: bigint; media: bigint; reacts: bigint; deletes: bigint }[]>`
+  const [snap] = await prisma.$queryRaw<{ accounts: { id: string; channel: string; phone: string | null; status: string; wantLogout: boolean; saveAll: boolean; saveGroups: boolean; importGen: number }[]; queued: bigint; dq: bigint; edits: bigint; media: bigint; reacts: bigint; deletes: bigint }[]>`
     SELECT
-      (SELECT coalesce(json_agg(json_build_object('id', a."id", 'channel', a."channel", 'phone', a."phone", 'status', a."status", 'wantLogout', a."wantLogout", 'saveAll', a."saveAll",
+      (SELECT coalesce(json_agg(json_build_object('id', a."id", 'channel', a."channel", 'phone', a."phone", 'status', a."status", 'wantLogout', a."wantLogout", 'saveAll', a."saveAll", 'saveGroups', a."saveAll" AND a."saveGroups",
         'importGen', coalesce((SELECT (s."value"::json->>'gen')::int FROM "ChatSetting" s WHERE s."key" = 'chat.import.' || a."id"), 0))), '[]'::json) FROM "ChatAccount" a WHERE a."status" <> 'removed') AS accounts,
       (SELECT count(*) FROM "ChatMessage" m WHERE m."status" = 'queued') AS queued,
       (SELECT count(*) FROM "ChatSetting" s WHERE s."key" LIKE 'chat.dq.%') AS dq,
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
   // Instagram вимкнено: ніків для старої переписки не віддаємо
   return NextResponse.json({
     accounts, outbox: await takeOutbox(Number(snap.queued) > 0, req.nextUrl.origin), edits: await takeEdits(Number(snap.edits) > 0), reacts: await takeReacts(Number(snap.reacts) > 0),
-    deletes: await takeDeletes(Number(snap.deletes) > 0), media: await takeMedia(Number(snap.media) > 0), telegramApp, linkedChats: [], ...queries, accepted: incoming.length, rejected,
+    deletes: await takeDeletes(Number(snap.deletes) > 0), media: await takeMedia(Number(snap.media) > 0), telegramApp, linkedChats: await linkedGroupChats(), ...queries, accepted: incoming.length, rejected,
     ...(body.wantIgNicks ? { igNicks: [] } : {}),
   }, { headers: { 'Cache-Control': 'no-store' } })
 }

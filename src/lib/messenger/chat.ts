@@ -123,8 +123,8 @@ export interface WorkerEvent {
   // message
   externalId?: string; peer?: string; peerName?: string | null; peerUsername?: string | null; peerPhone?: string | null
   direction?: 'in' | 'out'; text?: string; at?: string
-  // Груповий чат (лише дозволені CRM, linkedChats): хто написав
-  group?: boolean; senderName?: string | null
+  // Груповий чат (прив'язаний до ліда або акаунт із «Включно з групами і гілками»): хто написав, тема супергрупи
+  group?: boolean; senderName?: string | null; senderOwn?: boolean; topicId?: string | number | null; topicTitle?: string | null
   // Відповідь на повідомлення (його номер у месенджері)
   replyTo?: string | null
   fileId?: string | null; fileName?: string | null; fileMime?: string | null; fileSize?: number | null
@@ -304,7 +304,7 @@ export async function ingestEvent(e: WorkerEvent) {
   const text = (e.text ?? '').slice(0, 8000)
   if (!text && !e.fileId) return
   const exists = await prisma.chatMessage.findUnique({ where: { accountId_externalId: { accountId: e.accountId, externalId: e.externalId } }, select: { id: true } })
-  if (exists) return
+  if (exists) { await topicTitleFor(e); return }
   // Те саме повідомлення Instagram уже збережене під видаленим акаунтом — отже, це той самий акаунт, підключений заново:
   // усю його стару переписку переводимо на новий запис (номери повідомлень Instagram унікальні)
   if (/^\d{15,}$/.test(e.externalId)) {
@@ -315,10 +315,10 @@ export async function ingestEvent(e: WorkerEvent) {
       return
     }
   }
-  const account = await prisma.chatAccount.findUnique({ where: { id: e.accountId }, select: { channel: true, title: true, saveAll: true } })
+  const account = await prisma.chatAccount.findUnique({ where: { id: e.accountId }, select: { channel: true, title: true, saveAll: true, saveGroups: true } })
   if (!account) return
-  // Групові чати за замовчуванням не зберігаються. Щоб їх вести, додайте власну таблицю дозволених чатів і linkedChats у відповіді sync
-  if (e.group) return
+  // Групові чати: лише прив'язані до ліда або акаунт Telegram із «Включно з групами і гілками» (тоді — «Без ліда»)
+  if (e.group) return ingestGroup(e, account, text)
   let thread = await resolveThread(e.accountId, { peer: e.peer, username: e.peerUsername, phone: e.peerPhone, name: e.peerName }, account.channel)
   // Історію попросили з картки угоди — розмова належить цій угоді, навіть якщо акаунт особистий і нік у картці записано інакше
   if (e.history && e.forDeal) {
@@ -356,6 +356,45 @@ export async function ingestEvent(e: WorkerEvent) {
   if (created && thread?.dealId && direction === 'in' && !e.call) {
     const { notifyChatIncoming } = await import('@/lib/chatNotifyServer')
     await notifyChatIncoming({ dealId: thread.dealId, channel: account.channel, text, fileName: e.fileName ?? null, messageId: created.id })
+  }
+}
+
+const topicKey = (e: WorkerEvent) => e.topicId != null && String(e.topicId) !== '' && String(e.topicId) !== '1' ? String(e.topicId).slice(0, 40) : ''
+/** Назва теми (нова або перейменована) — для всієї гілки, зокрема для вже збережених повідомлень */
+async function topicTitleFor(e: WorkerEvent) {
+  const topicId = topicKey(e)
+  if (!e.group || !e.peer || !topicId || !e.topicTitle) return
+  const title = e.topicTitle.slice(0, 200)
+  await prisma.chatMessage.updateMany({ where: { accountId: e.accountId, peer: e.peer, topicId, OR: [{ topicTitle: null }, { NOT: { topicTitle: title } }] }, data: { topicTitle: title } })
+}
+
+async function ingestGroup(e: WorkerEvent, account: { channel: string; saveAll: boolean; saveGroups: boolean }, text: string) {
+  if (account.channel !== 'telegram' || !e.peer || !e.externalId) return
+  const topicId = topicKey(e)
+  const { groupDealFor } = await import('./groups')
+  const dealId = await groupDealFor(e.accountId, e.peer, topicId)
+  if (!dealId && !(account.saveAll && account.saveGroups)) return
+  if (dealId && !(await prisma.lead.findUnique({ where: { id: dealId }, select: { id: true } }))) return
+  // Написав наш акаунт (з телефона чи інший підключений) — для CRM це наше повідомлення
+  const direction = e.direction === 'out' || e.senderOwn ? 'out' : 'in'
+  const created = await prisma.chatMessage.create({
+    data: {
+      accountId: e.accountId, channel: account.channel, peer: e.peer, peerName: e.peerName ?? null, peerUsername: null, peerPhone: null,
+      isGroup: true, topicId: topicId || null, topicTitle: topicId ? (e.topicTitle ?? null)?.slice(0, 200) ?? null : null,
+      senderName: (e.senderName ?? null)?.slice(0, 200) ?? null,
+      direction, text, externalId: e.externalId, status: direction === 'out' ? 'sent' : 'received', dealId, contactId: null,
+      readAt: direction === 'out' || e.history ? new Date() : null, createdAt: e.at ? new Date(e.at) : new Date(),
+      fileId: e.fileId ?? null, fileName: e.fileName ?? null, fileMime: e.fileMime ?? null, fileSize: e.fileSize ?? null,
+      replyToExt: typeof e.replyTo === 'string' && e.replyTo ? e.replyTo.slice(0, 120) : null,
+    },
+    select: { id: true },
+  }).catch(err => { if ((err as { code?: string })?.code !== 'P2002') throw err; return null })
+  await topicTitleFor(e)
+  if (e.history || !dealId) return
+  await touchDeal(dealId).catch(() => {})
+  if (created && direction === 'in') {
+    const { notifyChatIncoming } = await import('@/lib/chatNotifyServer')
+    await notifyChatIncoming({ dealId, channel: account.channel, text, fileName: e.fileName ?? null, messageId: created.id })
   }
 }
 
@@ -473,6 +512,8 @@ export async function takeOutbox(hasQueued = true, origin = '') {
   // У груповому чаті номери повідомлень спільні для всіх наших акаунтів-учасників
   const quoteOf = (q: { accountId: string; peer: string; replyToExt: string | null }) => { const t = q.replyToExt ? quoted.find(x => x.externalId === q.replyToExt && (q.peer.startsWith('-') || x.accountId === q.accountId)) : null; return t ? { replyTo: { externalId: t.externalId, text: t.text.slice(0, 300), out: t.direction === 'out' } } : {} }
   return queued.map(q => ({ id: q.id, accountId: q.accountId, peer: q.peer, username: q.peerUsername, phone: q.peerPhone, name: q.peerName, text: q.text,
+    // Відповідь у групу з темами — у ту саму тему
+    ...(q.isGroup && q.topicId ? { topicId: Number(q.topicId) } : {}),
     ...quoteOf(q),
     // link — посилання на файл для клієнта: туди, де месенджер не приймає сам файл
     file: q.fileId ? { id: q.fileId, name: q.fileName ?? 'файл', mime: q.fileMime ?? 'application/octet-stream', size: q.fileSize ?? 0, link: shareUrl(q.fileId, origin) } : null }))

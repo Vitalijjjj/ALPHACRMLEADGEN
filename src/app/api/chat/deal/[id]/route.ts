@@ -95,7 +95,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       canEdit: !m.deletedAt && !m.deleteAskedAt && canEdit.includes(m.channel) && canEditSent(m, access!.userId),
       // Видалити: надіслане — разом із месенджером клієнта; не надіслане — лише з розмови в CRM
       canDelete: (canDelete.includes(m.channel) && canDeleteSent(m, access!)) || (m.direction === 'out' && m.status === 'failed' && (!m.authorId || m.authorId === access!.userId || access!.isFull)),
-      deleted: !!m.deletedAt, deletePending: !!m.deleteAskedAt && !m.deletedAt, edited: !!m.editedAt, editPending: m.editAskedAt ? m.editText : null, peerName: m.peerName, author: authors.find(a => a.id === m.authorId)?.name ?? null,
+      deleted: !!m.deletedAt, deletePending: !!m.deleteAskedAt && !m.deletedAt, edited: !!m.editedAt, editPending: m.editAskedAt ? m.editText : null,
+      // У групі біля кожного повідомлення — хто написав
+      peerName: m.isGroup ? (m.senderName ?? 'учасник групи') : m.peerName, group: m.isGroup, author: authors.find(a => a.id === m.authorId)?.name ?? null,
       ...thread(m),
       // Реакція менеджера на повідомлення клієнта; reactSeen — чи побачить її клієнт (Telegram, WhatsApp), інакше це позначка лише в CRM
       reaction: m.reaction, reactPending: !!m.reactAskedAt, reactError: m.reactError, canReact: canReact(m), reactSeen: reactGoesOut(m, reactOut),
@@ -139,6 +141,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   // Розмова з цією людиною з цього акаунта вже є — пишемо туди ж; інакше починаємо за нікнеймом / номером
   const last = await prisma.chatMessage.findFirst({ where: { AND: [{ accountId: account.id }, person.scope] }, orderBy: { createdAt: 'desc' } })
   const t = targets(person.view)[account.channel as 'telegram' | 'whatsapp']
+  // Група / тема: відповідь іде лише в неї і лише з акаунта, який у цій групі
+  if (person.kind === 'group' && !last) return NextResponse.json({ error: 'У цю групу можна писати лише з акаунта Telegram, у якому вона є — оберіть його в полі «Від кого»' }, { status: 400 })
   if (!last && !t) {
     return NextResponse.json({ error: account.channel === 'telegram' ? 'У ліда не вказано ні Telegram, ні телефону' : 'У ліда не вказано телефон (WhatsApp пишемо за номером)' }, { status: 400 })
   }
@@ -168,6 +172,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       peerUsername: prev ? prev.peerUsername : t?.username ?? null, peerPhone: prev ? prev.peerPhone : t?.phone ?? null,
       peerName: last?.peerName ?? person.name,
       dealId: id, contactId: person.contactId, authorId: access!.userId, readAt: new Date(), replyToExt: rp.replyToExt,
+      ...(prev?.isGroup ? { isGroup: true, topicId: prev.topicId, topicTitle: prev.topicTitle } : {}),
     },
   })
   await touchDeal(id)

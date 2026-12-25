@@ -2,6 +2,7 @@ import { db as prisma } from '@/lib/db'
 import type { Access } from './adapter'
 import { dealChatWhere } from './chat'
 import { normPhone, normTelegram, normInstagram } from './contacts'
+import { groupLabel } from './groups'
 
 // З ким ведеться розмова в ліді. Людей може бути кілька:
 //  • основний — контакти з картки ліда (телефон, Telegram; WhatsApp = телефон);
@@ -19,7 +20,7 @@ export interface Person {
   name: string
   /** номер / нік, за яким людину розпізнано (для підпису вкладки) */
   sub: string
-  kind: 'primary' | 'peer'
+  kind: 'primary' | 'peer' | 'group'
   /** повідомлення цієї розмови, які бачить співробітник */
   where: object
   /** та сама розмова без урахування прав — щоб знайти останнє повідомлення з конкретного акаунта */
@@ -36,7 +37,8 @@ interface Thread { accountId: string; peer: string; channel: string; inKeys: Set
 
 export async function dealPeople(access: Access, deal: PeopleDeal): Promise<{ whereAll: object; list: Person[]; pick: (want: unknown) => Person | null }> {
   const whereAll = await dealChatWhere(access, deal.id)
-  const notExtras: object[] = []
+  // Групи й теми — окремі вкладки (нижче); у визначенні людей за номером / ніком вони участі не беруть
+  const notExtras: object[] = [{ isGroup: false }]
   const baseScope = { dealId: deal.id }
 
   // ── Розмови угоди за співрозмовниками: хто насправді по той бік (номер, нік) ──
@@ -114,6 +116,19 @@ export async function dealPeople(access: Access, deal: PeopleDeal): Promise<{ wh
       scope: { AND: [baseScope, ...notExtras, threadOr(ts)] },
       view: { phone: phone ? `+${phone}` : null, telegram: tg, whatsapp: null, instagram: ig },
       contactId: null,
+    })
+  }
+  // Прив'язані групи й теми групи: кожна — своя розмова, писати в неї можна лише з того акаунта, що в групі
+  const groupRows = await prisma.chatMessage.findMany({
+    where: { AND: [whereAll, { isGroup: true }] }, distinct: ['accountId', 'peer', 'topicId'],
+    select: { accountId: true, peer: true, topicId: true, topicTitle: true, peerName: true }, orderBy: { createdAt: 'desc' }, take: 50,
+  })
+  for (const g of groupRows) {
+    const scope = { accountId: g.accountId, peer: g.peer, isGroup: true, topicId: g.topicId }
+    list.push({
+      id: `g:${g.accountId}|${g.peer}|${g.topicId ?? ''}`, kind: 'group', name: groupLabel(g.peerName, g.topicTitle), sub: g.topicId ? 'Група · тема' : 'Група',
+      where: { AND: [whereAll, scope] }, scope: { AND: [baseScope, scope] },
+      view: { phone: null, telegram: null, whatsapp: null, instagram: null }, contactId: null,
     })
   }
   return {

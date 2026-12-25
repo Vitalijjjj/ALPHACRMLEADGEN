@@ -6,8 +6,8 @@ import { linkUnlinked, listUnlinked, purgeUnlinked, unlinkedMessages } from '@/l
 
 // «Без ліда» — особисті розмови акаунтів із «Зберігати всі особисті чати». ЛИШЕ власник (галочки «хто бачить акаунт» тут не діють).
 // GET                          — перелік розмов
-// GET ?accountId=…&peer=…      — переписка однієї розмови (лише читання)
-// POST { action: 'link', accountId, peer, leadId, created? } — у картку ліда (вся історія)
+// GET ?accountId=…&peer=…[&topic=…] — переписка однієї розмови / групи / теми (лише читання)
+// POST { action: 'link', accountId, peer, leadId, created?, scope?: 'group' | 'topic', topic? } — у картку ліда (вся історія)
 // POST { action: 'purge', accountId }                       — видалити всі «Без ліда» акаунта (лише коли перемикач вимкнено)
 async function owner() {
   const { access, error } = await requireAccess()
@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
   if (g.error) return g.error
   const accountId = req.nextUrl.searchParams.get('accountId')
   const peer = req.nextUrl.searchParams.get('peer')
-  if (accountId && peer) return NextResponse.json({ messages: (await unlinkedMessages(accountId, peer)).reverse() })
+  const topic = req.nextUrl.searchParams.get('topic')
+  if (accountId && peer) return NextResponse.json({ messages: (await unlinkedMessages(accountId, peer, peer.startsWith('-') ? topic ?? '' : undefined)).reverse() })
   return NextResponse.json({ threads: await listUnlinked() })
 }
 
@@ -34,7 +35,8 @@ export async function POST(req: NextRequest) {
   if (!accountId) return NextResponse.json({ error: 'accountId' }, { status: 400 })
   if (b.action === 'link') {
     if (typeof b.peer !== 'string' || typeof b.leadId !== 'string') return NextResponse.json({ error: 'peer, leadId' }, { status: 400 })
-    const r = await linkUnlinked({ accountId, peer: b.peer, leadId: b.leadId, actor: g.access!.name, created: b.created === true })
+    const scope = b.scope === 'group' || b.scope === 'topic' ? b.scope : 'chat'
+    const r = await linkUnlinked({ accountId, peer: b.peer, leadId: b.leadId, actor: g.access!.name, created: b.created === true, scope, topic: typeof b.topic === 'string' ? b.topic : '' })
     return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: r.status })
   }
   if (b.action === 'purge') {

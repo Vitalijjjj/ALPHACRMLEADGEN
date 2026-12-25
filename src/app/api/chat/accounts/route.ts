@@ -14,7 +14,7 @@ export async function GET() {
   const accounts = (await prisma.chatAccount.findMany({
     where: { status: { not: 'removed' } },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, channel: true, title: true, phone: true, status: true, pairingData: true, error: true, userIds: true, lastSeenAt: true, pairingInput: true, saveAll: true },
+    select: { id: true, channel: true, title: true, phone: true, status: true, pairingData: true, error: true, userIds: true, lastSeenAt: true, pairingInput: true, saveAll: true, saveGroups: true },
   })).filter(a => canUseAccount(a, access!.userId))
   return NextResponse.json({
     workerOnline: await workerOnline(),

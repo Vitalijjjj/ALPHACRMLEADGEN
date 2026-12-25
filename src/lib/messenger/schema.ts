@@ -18,6 +18,7 @@ export const CHAT_SQL: string[] = [
     "wantLogout" BOOLEAN NOT NULL DEFAULT false,
     "createLeads" BOOLEAN NOT NULL DEFAULT false,
     "saveAll" BOOLEAN NOT NULL DEFAULT false,
+    "saveGroups" BOOLEAN NOT NULL DEFAULT false,
     "lastSeenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -61,6 +62,10 @@ export const CHAT_SQL: string[] = [
     "deletedAt" TIMESTAMP(3),
     "deletedById" TEXT,
     "replyToExt" TEXT,
+    "isGroup" BOOLEAN NOT NULL DEFAULT false,
+    "topicId" TEXT,
+    "topicTitle" TEXT,
+    "senderName" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ChatMessage_pkey" PRIMARY KEY ("id"),
@@ -111,6 +116,12 @@ export const CHAT_SQL: string[] = [
 )`,
   // «Зберігати всі особисті чати» (рішення власника 25.12.2026): додано до вже створених таблиць без міграції
   `ALTER TABLE "ChatAccount" ADD COLUMN IF NOT EXISTS "saveAll" BOOLEAN NOT NULL DEFAULT false`,
+  // «Включно з групами і гілками» (рішення власника 25.12.2026): групи й теми супергруп — окремі розмови «Без ліда»
+  `ALTER TABLE "ChatAccount" ADD COLUMN IF NOT EXISTS "saveGroups" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "isGroup" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "topicId" TEXT`,
+  `ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "topicTitle" TEXT`,
+  `ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "senderName" TEXT`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_dealId_createdAt_idx" ON "ChatMessage"("dealId", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_externalId_idx" ON "ChatMessage"("externalId")`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_accountId_peer_createdAt_idx" ON "ChatMessage"("accountId", "peer", "createdAt")`,

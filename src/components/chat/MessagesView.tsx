@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronLeft, ExternalLink, Search } from 'lucide-react'
 import { ChatPanel } from './ChatPanel'
 import { TgAvatar } from './tg'
-import { UnlinkedList, UnlinkedPane, type UnlinkedThread } from './UnlinkedChats'
+import { UnlinkedList, UnlinkedPane, unlinkedKey, type UnlinkedThread } from './UnlinkedChats'
 
 interface Thread { key: string; dealId: string; dealName: string; client: string; manager: string | null; channel: string; account: string; lastText: string; lastOut: boolean; lastAt: string; unread: number }
 
@@ -58,7 +58,7 @@ export default function MessagesView() {
           </label>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {tab === 'unlinked' && <UnlinkedList threads={shownU} current={curU ? `${curU.accountId}:${curU.peer}` : null} onPick={setCurU} />}
+          {tab === 'unlinked' && <UnlinkedList threads={shownU} current={curU ? unlinkedKey(curU) : null} onPick={setCurU} />}
           {tab === 'leads' && shown?.map(t => (
             <button key={t.key} type="button" onClick={() => setCurrent(t)} className={`flex w-full gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${current?.key === t.key ? 'bg-[var(--accent-subtle)]' : 'hover:bg-white/[0.04]'}`}>
               <TgAvatar name={t.client} channel={t.channel} src={`/api/chat/deal/${t.dealId}/avatar`} className="w-9 h-9 text-xs" />
@@ -75,8 +75,8 @@ export default function MessagesView() {
       </aside>
       <main className={`min-w-0 min-h-0 flex-1 flex-col md:flex ${open ? 'flex' : 'hidden'}`}>
         {tab === 'unlinked' && (curU
-          ? <UnlinkedPane key={`${curU.accountId}:${curU.peer}`} t={curU} onBack={() => setCurU(null)} onDone={leadId => {
-              setUnlinked(u => u?.filter(x => !(x.accountId === curU.accountId && x.peer === curU.peer)) ?? u); setCurU(null)
+          ? <UnlinkedPane key={unlinkedKey(curU)} t={curU} onBack={() => setCurU(null)} onDone={(leadId, whole) => {
+              setUnlinked(u => u?.filter(x => !(x.accountId === curU.accountId && x.peer === curU.peer && (whole || unlinkedKey(x) === unlinkedKey(curU)))) ?? u); setCurU(null)
               router.push(`/leads?open=${leadId}`)
             }} />
           : <p className="m-auto text-sm text-[var(--text-muted)]">Оберіть розмову</p>)}

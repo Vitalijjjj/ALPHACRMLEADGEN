@@ -9,7 +9,7 @@ import { CHANNEL as CH } from './tg'
 interface Account {
   id: string; channel: 'telegram' | 'whatsapp' | 'instagram'; title: string; phone: string | null; status: string
   pairingData: string | null; error: string | null; userIds: string; lastSeenAt: string | null; inputPending: boolean
-  saveAll?: boolean; unlinked?: number
+  saveAll?: boolean; saveGroups?: boolean; unlinked?: number
   import?: { state: 'running' | 'flood' | 'paused' | 'done' | 'error'; chats: number; total: number; messages: number; waitUntil?: string } | null
 }
 interface Data { workerOnline: boolean; secretSet: boolean; accounts: Account[] }
@@ -126,6 +126,9 @@ export default function MessengersSettings() {
               <SaveAllBlock a={a} onToggle={v => {
                 if (v && !confirm(`Зберігати ВСІ особисті чати «${a.title}» з усією історією?\n\nЛіди не створюються: такі розмови будуть у «Повідомлення» → «Без ліда», бачите лише ви. Групи, канали, боти й «Збережене» — ні. Імпорт іде повільно, порціями.`)) return
                 void patch(a.id, { saveAll: v })
+              }} onGroups={v => {
+                if (v && !confirm(`Зберігати й групи акаунта «${a.title}» з історією?\n\nКожна тема супергрупи — окрема гілка в «Без ліда». Канали й боти — ні. Імпорт іде повільно, порціями.`)) return
+                void patch(a.id, { saveGroups: v })
               }} onPurge={async () => {
                 if (!confirm(`Видалити всі розмови «Без ліда» акаунта «${a.title}» (${a.unlinked} повідомлень)? Розмови з лідами лишаться.`)) return
                 const r = await fetch('/api/chat/unlinked', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'purge', accountId: a.id }) })
@@ -284,7 +287,7 @@ const IMPORT_LABEL: Record<string, string> = { running: 'імпорт трива
 const nf = (n: number) => n.toLocaleString('uk-UA')
 
 // «Зберігати всі особисті чати»: перемикач акаунта (за замовчуванням вимкнено), прогрес імпорту, видалення «Без ліда»
-function SaveAllBlock({ a, onToggle, onPurge }: { a: Account; onToggle: (v: boolean) => void; onPurge: () => void }) {
+function SaveAllBlock({ a, onToggle, onGroups, onPurge }: { a: Account; onToggle: (v: boolean) => void; onGroups: (v: boolean) => void; onPurge: () => void }) {
   const imp = a.import
   return (
     <div className="mt-3 space-y-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-sm">
@@ -296,6 +299,15 @@ function SaveAllBlock({ a, onToggle, onPurge }: { a: Account; onToggle: (v: bool
         {a.saveAll
           ? 'Усі розмови 1:1 цього акаунта (з історією) зберігаються. Ліди не створюються — розмови в «Повідомлення» → «Без ліда», бачите лише ви. Групи, канали, боти, «Збережене» й видалені акаунти — ні.'
           : 'Вимкнено: зберігається лише переписка з лідами (як в інших акаунтах).'}
+      </p>
+      <label className={`flex items-center gap-2 pl-5 ${a.saveAll ? 'cursor-pointer text-[var(--text)]' : 'cursor-not-allowed text-[var(--text-muted)] opacity-60'}`}>
+        <input type="checkbox" role="switch" aria-checked={!!a.saveGroups} className="accent-[var(--accent)]" checked={!!a.saveAll && !!a.saveGroups} disabled={!a.saveAll} onChange={e => onGroups(e.target.checked)} />
+        Включно з групами і гілками
+      </label>
+      <p className="pl-5 text-[11px] text-[var(--text-muted)]">
+        {!a.saveAll ? 'Доступно, коли ввімкнено «Зберігати всі особисті чати».'
+          : a.saveGroups ? 'Групи й супергрупи (з історією) теж зберігаються; кожна тема — окрема гілка «Група · тема». Прив’язати можна всю групу або одну тему. Канали й боти — ні.'
+          : 'Вимкнено: групи не зберігаються (крім уже прив’язаних до лідів).'}
       </p>
       {imp && (imp.total > 0 || imp.messages > 0) && (
         <p className="text-xs text-[var(--text)]" role="status">

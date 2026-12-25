@@ -850,6 +850,7 @@ model ChatAccount {
   createLeads    Boolean   @default(false)
   // «Зберігати всі особисті чати»: особисті розмови 1:1 без ліда теж зберігаються («Без ліда», бачить лише власник). За замовчуванням вимкнено
   saveAll        Boolean   @default(false)
+  saveGroups     Boolean   @default(false)
   lastSeenAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
@@ -898,6 +899,10 @@ model ChatMessage {
   deletedAt     DateTime?
   deletedById   String?
   replyToExt    String?
+  isGroup       Boolean   @default(false)
+  topicId       String?
+  topicTitle    String?
+  senderName    String?
   createdAt     DateTime  @default(now())
 
   account ChatAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)

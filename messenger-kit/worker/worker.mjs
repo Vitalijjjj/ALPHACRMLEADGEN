@@ -466,11 +466,13 @@ async function startTelegram(r) {
     try {
       const m = ev.message
       if (!m) return
-      // Групові чати читаємо лише ті, що дозволила CRM (linkedChats)
+      // Групові чати: прив'язані до лідів (linkedChats) або всі групи акаунта з «Включно з групами і гілками»
       const group = !ev.isPrivate
-      if (group && !isLinked(r.id, String(m.chatId))) return
+      if (group && !isLinked(r.id, String(m.chatId)) && !r.saveGroups) return
       const chat = await m.getChat()
       if (!chat) return
+      // Канали (лише трансляція, без обговорення) — ніколи
+      if (group && chat.className === 'Channel' && chat.broadcast) return
       if (!group && (chat.className !== 'User' || chat.bot || chat.self)) return
       const peer = group ? String(m.chatId) : String(chat.id)
       // Службові чати Telegram (коди входу й сповіщення) у CRM не передаємо взагалі
@@ -501,8 +503,10 @@ async function startTelegram(r) {
         text = [mediaLabel(kind), text].filter(Boolean).join(' ')
       }
       if (!text && !file) return
+      const thr = tgThread(m, group ? peer : null)
+      const topicTitle = group && thr.topicId ? await tgTopicTitle(r, chat, peer, thr.topicId) : null
       pushEvent({
-        type: 'message', accountId: r.id, externalId: extId, peer, ...tgThread(m, group ? peer : null),
+        type: 'message', accountId: r.id, externalId: extId, peer, ...thr, ...(topicTitle ? { topicTitle } : {}),
         peerName: group ? (chat.title ?? null) : ([chat.firstName, chat.lastName].filter(Boolean).join(' ') || null),
         peerUsername: group ? null : (chat.username ?? null), peerPhone: group ? null : (chat.phone ?? null),
         ...(group ? { group: true, senderName: m.out ? null : await tgSenderName(m), ...(!m.out && tgSenderOwn(m) ? { senderOwn: true } : {}) } : {}),
@@ -665,6 +669,58 @@ async function tgHistory(r) {
 // Прогрес — у data/tg-<id>.all.json (переживає перезапуск). importGen змінює CRM, коли власник стер «Без ліда» — тоді імпорт з нуля.
 // У журнал — лише кількості.
 const floodSeconds = e => { const m = /FLOOD_WAIT_(\d+)/.exec(String(e?.errorMessage ?? e?.message ?? '')) ?? /wait of (\d+) seconds/i.exec(String(e?.message ?? '')); return e?.seconds ? Number(e.seconds) : m ? Number(m[1]) : 0 }
+// Назви тем супергрупи (forum topics): раз на 10 хвилин на групу, щоб не смикати Telegram на кожне повідомлення
+const topicCache = new Map()
+async function tgTopics(r, entity, peer, input) {
+  const key = `${r.id}:${peer}`
+  const hit = topicCache.get(key)
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.map
+  const map = new Map()
+  if (entity?.forum) {
+    let offsetTopic = 0, offsetId = 0, offsetDate = 0
+    for (let page = 0; page < 10; page++) {
+      const res = await r.client.invoke(new Api.channels.GetForumTopics({ channel: input ?? entity, limit: 100, offsetTopic, offsetId, offsetDate })).catch(e => { if (floodSeconds(e)) throw e; return null })
+      const list = (res?.topics ?? []).filter(t => t.className === 'ForumTopic')
+      for (const t of list) map.set(String(t.id), String(t.title ?? '').slice(0, 200))
+      if (list.length < 100) break
+      const last = list[list.length - 1]
+      offsetTopic = last.id; offsetId = last.topMessage; offsetDate = (res.messages ?? []).find(x => x.id === last.topMessage)?.date ?? 0
+      await sleep(700)
+    }
+  }
+  topicCache.set(key, { at: Date.now(), map })
+  return map
+}
+async function tgTopicTitle(r, entity, peer, topicId) {
+  try { return (await tgTopics(r, entity, peer)).get(String(topicId)) ?? null } catch { return null }
+}
+const tgIsGroupDialog = d => { const e = d.entity; if (!e) return false
+  if (e.className === 'Chat') return !e.deactivated && !e.migratedTo && !e.left
+  return e.className === 'Channel' && !e.broadcast && (e.megagroup || e.gigagroup || e.forum) && !e.left }
+const tgPersonName = s => !s ? null : [s.firstName, s.lastName].filter(Boolean).join(' ') || s.title || (s.username ? `@${s.username}` : null)
+
+// Перепис розмов акаунта (раз на запуск, для акаунтів із «усі чати»): у журнал — лише кількості, без назв і вмісту
+async function tgCensus(r) {
+  if (r.censusDone) return
+  r.censusDone = true
+  try {
+    const kind = d => { const e = d.entity; if (!e) return 'інше'; if (d.isUser) return e.bot ? 'боти' : e.self ? 'збережене' : e.deleted ? 'видалені' : TG_SERVICE_PEERS.has(String(d.id)) ? 'службові' : 'особисті'
+      if (e.className === 'Chat') return 'групи'; if (e.className === 'Channel') return e.forum ? 'групи з темами' : e.megagroup || e.gigagroup ? 'супергрупи' : 'канали'; return 'інше' }
+    const all = await r.client.getDialogs({}), main = await r.client.getDialogs({ folder: 0 }), arch = await r.client.getDialogs({ folder: 1 })
+    const count = list => { const c = {}; for (const d of list) { const k = kind(d); c[k] = (c[k] ?? 0) + 1 } return JSON.stringify(c) }
+    const filters = await r.client.invoke(new Api.messages.GetDialogFilters()).catch(() => null)
+    const fl = (filters?.filters ?? filters ?? []).filter(f => f?.className === 'DialogFilter' || f?.className === 'DialogFilterChatlist')
+    const inFolders = new Set(); for (const f of fl) for (const p of [...(f.includePeers ?? []), ...(f.pinnedPeers ?? [])]) if (p.className === 'InputPeerUser') inFolders.add(String(p.userId))
+    let topics = 0, forums = 0
+    for (const d of all.filter(d => d.entity?.className === 'Channel' && d.entity.forum)) {
+      forums++
+      const t = await r.client.invoke(new Api.channels.GetForumTopics({ channel: d.inputEntity, limit: 1 })).catch(() => null)
+      topics += Number(t?.count ?? 0)
+      await sleep(700)
+    }
+    log(`tg ${r.id}: перепис — усього ${all.length}: ${count(all)}; головний список ${main.length}: ${count(main)}; архів ${arch.length}: ${count(arch)}; папок ${fl.length}, особистих явно в папках ${inFolders.size}; груп із темами ${forums}, тем ${topics}`)
+  } catch (e) { log(`tg ${r.id}: перепис не вдався —`, e?.errorMessage ?? e?.name ?? 'помилка') }
+}
 async function tgImportAll(r) {
   if (r.importRunning) return
   r.importRunning = true
@@ -672,8 +728,12 @@ async function tgImportAll(r) {
   let st = null
   try { st = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
   if (!st || st.gen !== r.importGen) st = { gen: r.importGen, done: [], chats: 0, messages: 0, total: 0, cursor: null, finishedAt: null }
+  // Групи ввімкнули вже після імпорту особистих — довантажуємо їх (особисті, уже взяті, не повторюємо)
+  const withGroups = !!r.saveGroups
+  if (st.finishedAt && withGroups && !st.groups) st.finishedAt = null
+  st.groups = withGroups
   const save = () => { try { fs.writeFileSync(file, JSON.stringify(st), { mode: 0o600 }) } catch {} }
-  const active = () => runners.get(r.id) === r && r.status === 'ready' && r.saveAll && st.gen === r.importGen
+  const active = () => runners.get(r.id) === r && r.status === 'ready' && r.saveAll && st.gen === r.importGen && !!r.saveGroups === withGroups
   const report = state => { r.importState = { state, chats: st.chats, total: st.total, messages: st.messages, ...(state === 'flood' ? { waitUntil: r.floodUntil } : {}) } }
   const flood = async (s, what) => { r.floodUntil = new Date(Date.now() + (s + 5) * 1000).toISOString(); report('flood'); log(`tg ${r.id}: імпорт усіх чатів — Telegram просить зачекати ${s} с (${what})`); await sleep((s + 5) * 1000); report('running') }
   try {
@@ -681,15 +741,23 @@ async function tgImportAll(r) {
     report('running')
     let dialogs
     for (;;) { try { dialogs = await r.client.getDialogs({}); break } catch (e) { const s = floodSeconds(e); if (!s) throw e; await flood(s, 'список розмов') } }
-    const list = dialogs.filter(d => { const e = d.entity; return d.isUser && e && !e.bot && !e.self && !e.deleted && !TG_SERVICE_PEERS.has(String(d.id)) })
+    const personal = dialogs.filter(d => { const e = d.entity; return d.isUser && e && !e.bot && !e.self && !e.deleted && !TG_SERVICE_PEERS.has(String(d.id)) })
+    // Групи й супергрупи (зокрема з темами) — лише з «Включно з групами і гілками». Канали й боти — ніколи
+    const groups = withGroups ? dialogs.filter(tgIsGroupDialog) : []
+    const list = [...personal, ...groups]
     st.total = list.length; save(); report('running')
-    log(`tg ${r.id}: імпорт усіх чатів — особистих розмов ${st.total}, уже імпортовано ${st.chats}`)
+    log(`tg ${r.id}: імпорт усіх чатів — особистих розмов ${personal.length}${withGroups ? `, груп ${groups.length}` : ''}, уже імпортовано ${st.chats}`)
     for (const d of list) {
       if (!active()) { report('paused'); save(); return }
       const peer = String(d.id)
       if (st.done.includes(peer)) continue
       const e = d.entity
-      const name = [e.firstName, e.lastName].filter(Boolean).join(' ') || null
+      const isGroup = !d.isUser
+      const name = isGroup ? (e.title ?? null) : ([e.firstName, e.lastName].filter(Boolean).join(' ') || null)
+      let topics = null
+      if (isGroup && e.forum) {
+        for (;;) { try { topics = await tgTopics(r, e, peer, d.inputEntity); break } catch (err) { const s = floodSeconds(err); if (!s) { topics = new Map(); break } await flood(s, 'теми групи') } }
+      }
       let offsetId = st.cursor?.peer === peer ? st.cursor.offsetId : 0
       for (;;) {
         try {
@@ -701,7 +769,17 @@ async function tgImportAll(r) {
             const k = tgKind(m)
             const text = [k ? mediaLabel(k) : '', m.message ?? ''].filter(Boolean).join(' ')
             if (!text) continue
-            pushEvent({
+            if (isGroup) {
+              const thr = tgThread(m, peer)
+              const topicTitle = thr.topicId && topics ? topics.get(String(thr.topicId)) ?? null : null
+              pushEvent({
+                type: 'message', accountId: r.id, externalId: `${peer}_${m.id}`, peer, peerName: name, peerUsername: null, peerPhone: null,
+                ...thr, ...(topicTitle ? { topicTitle } : {}),
+                group: true, senderName: m.out ? null : tgPersonName(m.sender), ...(!m.out && tgSenderOwn(m) ? { senderOwn: true } : {}),
+                direction: m.out ? 'out' : 'in', text, at: new Date(m.date * 1000).toISOString(), history: true,
+                fileId: null, fileName: null, fileMime: null, fileSize: null,
+              })
+            } else pushEvent({
               type: 'message', accountId: r.id, externalId: String(m.id), peer, peerName: name, peerUsername: e.username ?? null, peerPhone: e.phone ?? null,
               direction: m.out ? 'out' : 'in', text, at: new Date(m.date * 1000).toISOString(), history: true,
               fileId: null, fileName: null, fileMime: null, fileSize: null,
@@ -1481,8 +1559,9 @@ async function sync() {
     const gen = Number(a.importGen ?? 0) || 0
     // Власник стер «Без ліда» — старий прогрес більше не правда; наступне ввімкнення імпортує з нуля
     if (r.importGen !== undefined && r.importGen !== gen && !r.importRunning) r.importState = null
-    r.saveAll = !!a.saveAll; r.importGen = gen
+    r.saveAll = !!a.saveAll; r.saveGroups = !!a.saveAll && !!a.saveGroups; r.importGen = gen
     if (r.saveAll && r.status === 'ready' && r.client && !r.importRunning) tgImportAll(r)
+    if (r.saveAll && r.status === 'ready' && r.client) tgCensus(r)
   }
   // Які групові чати слухати (точка розширення: за замовчуванням CRM повертає порожній перелік)
   if (Array.isArray(data.linkedChats)) linked = new Set(data.linkedChats.map(c => `${c.accountId}:${c.peer}`))

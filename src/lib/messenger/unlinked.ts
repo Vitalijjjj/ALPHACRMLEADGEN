@@ -11,51 +11,70 @@ export type ImportState = { state: 'running' | 'flood' | 'paused' | 'done' | 'er
 export interface UnlinkedThread {
   accountId: string; account: string; channel: string; peer: string
   name: string | null; username: string | null; phone: string | null
+  /** група / тема групи: topic '' — уся група без тем або «Загальна» */
+  group: boolean; topic: string; topicTitle: string | null
   count: number; lastText: string; lastOut: boolean; lastAt: string
 }
 
 /** Усі розмови «Без ліда» (усіх акаунтів — і тих, де перемикач уже вимкнули: їх можна видалити). */
 export async function listUnlinked(): Promise<UnlinkedThread[]> {
-  const rows = await prisma.$queryRaw<{ accountId: string; channel: string; peer: string; peerName: string | null; peerUsername: string | null; peerPhone: string | null; direction: string; text: string; createdAt: Date; n: bigint }[]>`
-    SELECT DISTINCT ON (m."accountId", m."peer") m."accountId", m."channel", m."peer", m."peerName", m."peerUsername", m."peerPhone", m."direction", left(m."text", 140) AS "text", m."createdAt",
-      (SELECT count(*) FROM "ChatMessage" x WHERE x."accountId" = m."accountId" AND x."peer" = m."peer" AND x."dealId" IS NULL) AS n
+  const rows = await prisma.$queryRaw<{ accountId: string; channel: string; peer: string; peerName: string | null; peerUsername: string | null; peerPhone: string | null; isGroup: boolean; topic: string; topicTitle: string | null; senderName: string | null; direction: string; text: string; createdAt: Date; n: bigint }[]>`
+    SELECT DISTINCT ON (m."accountId", m."peer", COALESCE(m."topicId", '')) m."accountId", m."channel", m."peer", m."peerName", m."peerUsername", m."peerPhone",
+      m."isGroup", COALESCE(m."topicId", '') AS "topic", m."topicTitle", m."senderName", m."direction", left(m."text", 140) AS "text", m."createdAt",
+      (SELECT count(*) FROM "ChatMessage" x WHERE x."accountId" = m."accountId" AND x."peer" = m."peer" AND COALESCE(x."topicId", '') = COALESCE(m."topicId", '') AND x."dealId" IS NULL) AS n
     FROM "ChatMessage" m
     WHERE m."dealId" IS NULL AND m."contactId" IS NULL AND m."deletedAt" IS NULL
-    ORDER BY m."accountId", m."peer", m."createdAt" DESC`
+    ORDER BY m."accountId", m."peer", COALESCE(m."topicId", ''), m."createdAt" DESC`
   if (!rows.length) return []
   // Ім'я / нік / номер — з будь-якого вхідного повідомлення розмови (у вихідних їх може не бути)
   const meta = await prisma.$queryRaw<{ accountId: string; peer: string; peerName: string | null; peerUsername: string | null; peerPhone: string | null }[]>`
     SELECT DISTINCT ON ("accountId", "peer") "accountId", "peer", "peerName", "peerUsername", "peerPhone"
-    FROM "ChatMessage" WHERE "dealId" IS NULL AND "contactId" IS NULL AND ("peerName" IS NOT NULL OR "peerUsername" IS NOT NULL OR "peerPhone" IS NOT NULL)
+    FROM "ChatMessage" WHERE "dealId" IS NULL AND "contactId" IS NULL AND NOT "isGroup" AND ("peerName" IS NOT NULL OR "peerUsername" IS NOT NULL OR "peerPhone" IS NOT NULL)
     ORDER BY "accountId", "peer", "createdAt" DESC`
   const accounts = await prisma.chatAccount.findMany({ select: { id: true, title: true } })
   return rows.map((r) => {
     const m = meta.find((x) => x.accountId === r.accountId && x.peer === r.peer)
     return {
       accountId: r.accountId, account: accounts.find((a) => a.id === r.accountId)?.title ?? '', channel: r.channel, peer: r.peer,
-      name: m?.peerName ?? r.peerName, username: m?.peerUsername ?? r.peerUsername, phone: m?.peerPhone ?? r.peerPhone,
-      count: Number(r.n), lastText: r.text, lastOut: r.direction === 'out', lastAt: r.createdAt.toISOString(),
+      name: r.isGroup ? r.peerName : m?.peerName ?? r.peerName, username: r.isGroup ? null : m?.peerUsername ?? r.peerUsername, phone: r.isGroup ? null : m?.peerPhone ?? r.peerPhone,
+      group: r.isGroup, topic: r.topic, topicTitle: r.topicTitle,
+      count: Number(r.n), lastText: r.isGroup && r.senderName && r.direction === 'in' ? `${r.senderName}: ${r.text}` : r.text, lastOut: r.direction === 'out', lastAt: r.createdAt.toISOString(),
     }
   }).sort((a, b) => b.lastAt.localeCompare(a.lastAt))
 }
 
-export async function unlinkedMessages(accountId: string, peer: string) {
+/** topic: undefined — особиста розмова; '' — уся група без тем / «Загальна»; інакше — тема */
+const topicWhere = (topic?: string | null) => (topic === undefined || topic === null ? {} : { topicId: topic || null })
+
+export async function unlinkedMessages(accountId: string, peer: string, topic?: string | null) {
   return prisma.chatMessage.findMany({
-    where: { accountId, peer, dealId: null, contactId: null, deletedAt: null },
+    where: { accountId, peer, dealId: null, contactId: null, deletedAt: null, ...topicWhere(topic) },
     orderBy: { createdAt: 'desc' }, take: 300,
-    select: { id: true, direction: true, text: true, fileName: true, createdAt: true },
+    select: { id: true, direction: true, text: true, fileName: true, createdAt: true, senderName: true },
   })
 }
 
 /** Розмову «Без ліда» — у картку ліда: уся історія переходить туди, далі вона живе як звичайна розмова ліда. */
-export async function linkUnlinked(o: { accountId: string; peer: string; leadId: string; actor: string; created?: boolean }) {
+/**
+ * scope: 'chat' — особиста розмова; 'group' — уся група (усі її теми, крім уже прив'язаних окремо); 'topic' — одна тема групи.
+ * Для групи / теми прив'язка запам'ятовується: нові повідомлення одразу йдуть у картку ліда.
+ */
+export async function linkUnlinked(o: { accountId: string; peer: string; leadId: string; actor: string; created?: boolean; scope?: 'chat' | 'group' | 'topic'; topic?: string }) {
   const lead = await prisma.lead.findUnique({ where: { id: o.leadId }, select: { id: true, number: true } })
   if (!lead) return { ok: false as const, status: 404, error: 'Ліда не знайдено' }
-  const n = await prisma.chatMessage.updateMany({ where: { accountId: o.accountId, peer: o.peer, dealId: null, contactId: null }, data: { dealId: lead.id } })
-  if (!n.count) return { ok: false as const, status: 404, error: 'Розмову вже прив’язано або видалено' }
+  const scope = o.scope ?? 'chat'
+  const isGroup = o.peer.startsWith('-')
+  if ((scope === 'chat') === isGroup) return { ok: false as const, status: 400, error: isGroup ? 'Оберіть: уся група чи ця тема' : 'Це особиста розмова' }
+  const where = { accountId: o.accountId, peer: o.peer, dealId: null, contactId: null, ...(scope === 'topic' ? { topicId: o.topic || null } : {}) }
+  const n = await prisma.chatMessage.updateMany({ where, data: { dealId: lead.id } })
+  if (isGroup) {
+    const { setGroupLink } = await import('./groups')
+    await setGroupLink(o.accountId, o.peer, scope === 'topic' ? (o.topic ?? '') : null, lead.id)
+  } else if (!n.count) return { ok: false as const, status: 404, error: 'Розмову вже прив’язано або видалено' }
   const acc = await prisma.chatAccount.findUnique({ where: { id: o.accountId }, select: { channel: true } })
-  await prisma.activity.create({ data: { leadId: lead.id, type: 'NOTE', content: `Переписку ${acc?.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram'} прив’язано до ліда: ${n.count} повідомлень (з «Без ліда»)` } }).catch(() => {})
-  await writeAudit({ actor: o.actor, action: 'link', entity: 'lead', entityId: lead.id, leadId: lead.id, summary: `Переписку з «Без ліда» прив’язано${o.created ? ' до нового ліда' : ''} #${lead.number}: ${n.count} повідомлень` })
+  const what = scope === 'group' ? 'Групу' : scope === 'topic' ? 'Тему групи' : 'Переписку'
+  await prisma.activity.create({ data: { leadId: lead.id, type: 'NOTE', content: `${what} ${acc?.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram'} прив’язано до ліда: ${n.count} повідомлень (з «Без ліда»)` } }).catch(() => {})
+  await writeAudit({ actor: o.actor, action: 'link', entity: 'lead', entityId: lead.id, leadId: lead.id, summary: `${what} з «Без ліда» прив’язано${o.created ? ' до нового ліда' : ''} #${lead.number}: ${n.count} повідомлень` })
   return { ok: true as const, moved: n.count, leadId: lead.id }
 }
 

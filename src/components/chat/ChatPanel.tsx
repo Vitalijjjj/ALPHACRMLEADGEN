@@ -16,7 +16,7 @@ import { CHANNEL as CH, TgAvatar } from './tg'
 
 interface Msg {
   id: string; accountId: string; channel: string; direction: 'in' | 'out'; text: string; status: string; error: string | null; createdAt: string
-  author: string | null; peerName: string | null
+  author: string | null; peerName: string | null; group?: boolean
   canCancel: boolean; canEdit: boolean; canDelete: boolean; canReply: boolean; canReact: boolean
   edited: boolean; editPending: string | null; deleted: boolean; deletePending: boolean
   reaction: string | null; reactPending: boolean; reactError: string | null; reactSeen: boolean
@@ -240,14 +240,14 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
         {shown.map((m, i) => {
           const out = m.direction === 'out', prev = shown[i - 1]
           const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt)
-          const first = newDay || prev.direction !== m.direction || prev.accountId !== m.accountId || prev.author !== m.author
+          const first = newDay || prev.direction !== m.direction || prev.accountId !== m.accountId || prev.author !== m.author || (!!m.group && prev.peerName !== m.peerName)
           return (
             <Fragment key={m.id}>
               {newDay && <div className="my-2 flex justify-center"><span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 text-[11px] text-[var(--text-muted)]">{dayLabel(m.createdAt)}</span></div>}
               <div id={`m-${m.id}`} className={`group/msg flex ${out ? 'justify-end' : 'justify-start'} ${first ? 'mt-2' : 'mt-0.5'}`}>
                 <div onClick={e => { e.stopPropagation(); setActive(a => a === m.id ? null : m.id) }}
                   className={`relative min-w-[92px] max-w-[78%] rounded-2xl px-2.5 pb-1 pt-1.5 ${m.status === 'scheduled' ? 'border border-dashed border-[var(--accent)]/60 bg-white/[0.03]' : out ? 'bg-[var(--accent)]/[0.14] border border-[var(--accent)]/20' : 'bg-white/[0.05] border border-white/[0.06]'}`}>
-                  {first && (out || several) && <p className="mb-0.5 truncate text-xs font-medium" style={{ color: out ? 'var(--accent)' : CH[m.channel]?.color }}>{out ? m.author ?? 'з телефона' : m.peerName ?? 'клієнт'}{several && ` · ${CH[m.channel]?.label ?? m.channel}`}</p>}
+                  {first && (out || several || m.group) && <p className="mb-0.5 truncate text-xs font-medium" style={{ color: out ? 'var(--accent)' : CH[m.channel]?.color }}>{out ? m.author ?? 'з телефона' : m.peerName ?? 'клієнт'}{several && ` · ${CH[m.channel]?.label ?? m.channel}`}</p>}
                   {m.replyTo && (
                     <button type="button" onClick={() => m.replyTo?.id && document.getElementById(`m-${m.replyTo.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} className="mb-1 block w-full rounded-md border-l-2 border-sky-400 bg-sky-400/10 px-2 py-0.5 text-left text-xs cursor-pointer">
                       {m.replyTo.who && <span className="block truncate font-medium text-sky-300">{m.replyTo.who}</span>}<span className="block truncate text-[var(--text-muted)]">{m.replyTo.text}</span>
