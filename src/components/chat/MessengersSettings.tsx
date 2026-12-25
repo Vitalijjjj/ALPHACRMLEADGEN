@@ -9,6 +9,8 @@ import { CHANNEL as CH } from './tg'
 interface Account {
   id: string; channel: 'telegram' | 'whatsapp' | 'instagram'; title: string; phone: string | null; status: string
   pairingData: string | null; error: string | null; userIds: string; lastSeenAt: string | null; inputPending: boolean
+  saveAll?: boolean; unlinked?: number
+  import?: { state: 'running' | 'flood' | 'paused' | 'done' | 'error'; chats: number; total: number; messages: number; waitUntil?: string } | null
 }
 interface Data { workerOnline: boolean; secretSet: boolean; accounts: Account[] }
 
@@ -120,6 +122,18 @@ export default function MessengersSettings() {
                 onResend={a.status === 'code' && a.channel === 'telegram' ? () => patch(a.id, { action: 'resend' }) : undefined} />
             )}
 
+            {a.channel === 'telegram' && a.status !== 'removed' && (
+              <SaveAllBlock a={a} onToggle={v => {
+                if (v && !confirm(`Зберігати ВСІ особисті чати «${a.title}» з усією історією?\n\nЛіди не створюються: такі розмови будуть у «Повідомлення» → «Без ліда», бачите лише ви. Групи, канали, боти й «Збережене» — ні. Імпорт іде повільно, порціями.`)) return
+                void patch(a.id, { saveAll: v })
+              }} onPurge={async () => {
+                if (!confirm(`Видалити всі розмови «Без ліда» акаунта «${a.title}» (${a.unlinked} повідомлень)? Розмови з лідами лишаться.`)) return
+                const r = await fetch('/api/chat/unlinked', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'purge', accountId: a.id }) })
+                if (!r.ok) alert((await r.json().catch(() => null))?.error ?? 'Не вдалося видалити')
+                load()
+              }} />
+            )}
+
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
               <span className="text-[var(--text-muted)]">Хто бачить акаунт і його переписку:</span>
               {users.map(u => (
@@ -136,7 +150,7 @@ export default function MessengersSettings() {
 
       <div className={`${card} space-y-1 p-4 text-xs text-[var(--text-muted)]`}>
         <p className="text-sm font-medium text-[var(--text)]">Як це працює</p>
-        <p>У CRM потрапляє лише переписка з людьми, чий телефон або Telegram уже є в лідах, і розмови, початі з картки ліда. Незнайомі люди лідів не створюють, їхні чати не зберігаються.</p>
+        <p>У CRM потрапляє лише переписка з людьми, чий телефон або Telegram уже є в лідах, і розмови, початі з картки ліда. Незнайомі люди лідів не створюють, їхні чати не зберігаються — крім акаунта Telegram, де власник увімкнув «Зберігати всі особисті чати» (тоді вони в «Повідомлення» → «Без ліда»).</p>
         <p>Акаунт і всю його переписку бачать лише позначені люди (за замовчуванням — тільки власник).</p>
         <p>Файли — до 4 МБ. Писати першим можна лідам із картки: не більше 20 нових розмов на акаунт за добу, з паузою між відправками. Масових розсилок немає.</p>
         <p>Це підключення особистих акаунтів, а не офіційний бізнес-канал: Telegram і WhatsApp можуть обмежити акаунт за однакові повідомлення незнайомим людям. Для WhatsApp краще окремий номер.</p>
@@ -263,5 +277,37 @@ function AccountTitle({ title, onSave }: { title: string; onSave: (title: string
     <input autoFocus value={value} maxLength={60} onChange={e => setValue(e.target.value)} onBlur={save}
       onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setValue(title); setEditing(false) } }}
       className={`${input} w-56 !py-1`} />
+  )
+}
+
+const IMPORT_LABEL: Record<string, string> = { running: 'імпорт триває', flood: 'Telegram попросив паузу — продовжу сам', paused: 'імпорт на паузі', done: 'імпорт завершено', error: 'імпорт зупинився' }
+const nf = (n: number) => n.toLocaleString('uk-UA')
+
+// «Зберігати всі особисті чати»: перемикач акаунта (за замовчуванням вимкнено), прогрес імпорту, видалення «Без ліда»
+function SaveAllBlock({ a, onToggle, onPurge }: { a: Account; onToggle: (v: boolean) => void; onPurge: () => void }) {
+  const imp = a.import
+  return (
+    <div className="mt-3 space-y-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-sm">
+      <label className="flex cursor-pointer items-center gap-2 text-[var(--text)]">
+        <input type="checkbox" role="switch" aria-checked={!!a.saveAll} className="accent-[var(--accent)]" checked={!!a.saveAll} onChange={e => onToggle(e.target.checked)} />
+        Зберігати всі особисті чати
+      </label>
+      <p className="text-[11px] text-[var(--text-muted)]">
+        {a.saveAll
+          ? 'Усі розмови 1:1 цього акаунта (з історією) зберігаються. Ліди не створюються — розмови в «Повідомлення» → «Без ліда», бачите лише ви. Групи, канали, боти, «Збережене» й видалені акаунти — ні.'
+          : 'Вимкнено: зберігається лише переписка з лідами (як в інших акаунтах).'}
+      </p>
+      {imp && (imp.total > 0 || imp.messages > 0) && (
+        <p className="text-xs text-[var(--text)]" role="status">
+          {IMPORT_LABEL[imp.state] ?? imp.state}: розмов {nf(imp.chats)} з {nf(imp.total)}, повідомлень {nf(imp.messages)}
+          {imp.state === 'flood' && imp.waitUntil ? ` (до ${new Date(imp.waitUntil).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })})` : ''}
+        </p>
+      )}
+      {!a.saveAll && (a.unlinked ?? 0) > 0 && (
+        <button type="button" onClick={onPurge} className="text-xs text-red-300 underline hover:text-red-200 cursor-pointer">
+          Видалити всі «Без ліда» цього акаунта ({nf(a.unlinked ?? 0)} повідомлень)
+        </button>
+      )}
+    </div>
   )
 }

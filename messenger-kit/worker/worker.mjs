@@ -659,6 +659,77 @@ async function tgHistory(r) {
   } finally { r.tgHistoryRunning = false }
 }
 
+// «Зберігати всі особисті чати»: УСІ особисті розмови 1:1 цього акаунта з усією історією. Групи, канали, боти,
+// «Збережене» (self), видалені акаунти й службові чати Telegram — ні. Повільно й порціями: пауза між чатами, черга до CRM
+// не більше 400 подій, FLOOD_WAIT — чекаємо стільки, скільки просить Telegram (+5 с), і продовжуємо з того самого місця.
+// Прогрес — у data/tg-<id>.all.json (переживає перезапуск). importGen змінює CRM, коли власник стер «Без ліда» — тоді імпорт з нуля.
+// У журнал — лише кількості.
+const floodSeconds = e => { const m = /FLOOD_WAIT_(\d+)/.exec(String(e?.errorMessage ?? e?.message ?? '')) ?? /wait of (\d+) seconds/i.exec(String(e?.message ?? '')); return e?.seconds ? Number(e.seconds) : m ? Number(m[1]) : 0 }
+async function tgImportAll(r) {
+  if (r.importRunning) return
+  r.importRunning = true
+  const file = path.join(DATA, `tg-${r.id}.all.json`)
+  let st = null
+  try { st = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
+  if (!st || st.gen !== r.importGen) st = { gen: r.importGen, done: [], chats: 0, messages: 0, total: 0, cursor: null, finishedAt: null }
+  const save = () => { try { fs.writeFileSync(file, JSON.stringify(st), { mode: 0o600 }) } catch {} }
+  const active = () => runners.get(r.id) === r && r.status === 'ready' && r.saveAll && st.gen === r.importGen
+  const report = state => { r.importState = { state, chats: st.chats, total: st.total, messages: st.messages, ...(state === 'flood' ? { waitUntil: r.floodUntil } : {}) } }
+  const flood = async (s, what) => { r.floodUntil = new Date(Date.now() + (s + 5) * 1000).toISOString(); report('flood'); log(`tg ${r.id}: імпорт усіх чатів — Telegram просить зачекати ${s} с (${what})`); await sleep((s + 5) * 1000); report('running') }
+  try {
+    if (st.finishedAt) { report('done'); return }
+    report('running')
+    let dialogs
+    for (;;) { try { dialogs = await r.client.getDialogs({}); break } catch (e) { const s = floodSeconds(e); if (!s) throw e; await flood(s, 'список розмов') } }
+    const list = dialogs.filter(d => { const e = d.entity; return d.isUser && e && !e.bot && !e.self && !e.deleted && !TG_SERVICE_PEERS.has(String(d.id)) })
+    st.total = list.length; save(); report('running')
+    log(`tg ${r.id}: імпорт усіх чатів — особистих розмов ${st.total}, уже імпортовано ${st.chats}`)
+    for (const d of list) {
+      if (!active()) { report('paused'); save(); return }
+      const peer = String(d.id)
+      if (st.done.includes(peer)) continue
+      const e = d.entity
+      const name = [e.firstName, e.lastName].filter(Boolean).join(' ') || null
+      let offsetId = st.cursor?.peer === peer ? st.cursor.offsetId : 0
+      for (;;) {
+        try {
+          let n = 0
+          for await (const m of r.client.iterMessages(d.inputEntity, { offsetId, waitTime: 1 })) {
+            if (!active()) { st.cursor = { peer, offsetId }; save(); report('paused'); return }
+            offsetId = m.id
+            if (m.className !== 'Message') continue
+            const k = tgKind(m)
+            const text = [k ? mediaLabel(k) : '', m.message ?? ''].filter(Boolean).join(' ')
+            if (!text) continue
+            pushEvent({
+              type: 'message', accountId: r.id, externalId: String(m.id), peer, peerName: name, peerUsername: e.username ?? null, peerPhone: e.phone ?? null,
+              direction: m.out ? 'out' : 'in', text, at: new Date(m.date * 1000).toISOString(), history: true,
+              fileId: null, fileName: null, fileMime: null, fileSize: null,
+            })
+            st.messages++
+            if (++n % 100 === 0) { st.cursor = { peer, offsetId }; save(); report('running'); while (events.length > 400) await sleep(5000) }
+          }
+          break
+        } catch (err) {
+          const s = floodSeconds(err)
+          if (!s) { log(`tg ${r.id}: імпорт усіх чатів — розмову пропущено (${err?.errorMessage ?? err?.name ?? 'помилка'})`); break }
+          st.cursor = { peer, offsetId }; save()
+          await flood(s, 'історія розмови')
+        }
+      }
+      st.done.push(peer); st.chats++; st.cursor = null; save(); report('running')
+      if (st.chats % 10 === 0) log(`tg ${r.id}: імпорт усіх чатів — ${st.chats}/${st.total} розмов, повідомлень ${st.messages}`)
+      while (events.length > 400) await sleep(5000)
+      await sleep(1500)
+    }
+    st.finishedAt = new Date().toISOString(); save(); report('done')
+    log(`tg ${r.id}: імпорт усіх чатів завершено — розмов ${st.chats}/${st.total}, повідомлень ${st.messages}`)
+  } catch (e) {
+    report('error')
+    log(`tg ${r.id}: імпорт усіх чатів зупинено —`, e?.errorMessage ?? e?.name ?? 'помилка')
+  } finally { r.importRunning = false }
+}
+
 // Фото профілю співрозмовника (або групи) на запит CRM — коли співробітник відкриває розмову. Нічого не знайшли чи фото закрите — data: null.
 // Telegram і WhatsApp віддають фото штатно; для Instagram беремо адресу картинки, яку він сам прислав разом зі списком розмов (окремих запитів не робимо).
 const AVATAR_MAX = 450_000
@@ -1296,6 +1367,7 @@ async function sync() {
   const accounts = [...runners.values()].map(r => ({
     id: r.id, status: r.status, pairingData: r.pairingData, error: r.error, phone: r.phone,
     consumedInput: r.consumedInput, loggedOut: r.loggedOut,
+    ...(r.importState ? { import: r.importState } : {}),
   }))
   let data
   try {
@@ -1380,6 +1452,16 @@ async function sync() {
       } else { r.pendingInput = input; r.pendingInputAt = Date.now() }
       input = null
     }
+  }
+  // «Зберігати всі особисті чати» (вмикає власник для окремого акаунта Telegram): повний імпорт історії 1:1
+  for (const a of data.accounts) {
+    const r = runners.get(a.id)
+    if (!r || r.channel !== 'telegram') continue
+    const gen = Number(a.importGen ?? 0) || 0
+    // Власник стер «Без ліда» — старий прогрес більше не правда; наступне ввімкнення імпортує з нуля
+    if (r.importGen !== undefined && r.importGen !== gen && !r.importRunning) r.importState = null
+    r.saveAll = !!a.saveAll; r.importGen = gen
+    if (r.saveAll && r.status === 'ready' && r.client && !r.importRunning) tgImportAll(r)
   }
   // Які групові чати слухати (точка розширення: за замовчуванням CRM повертає порожній перелік)
   if (Array.isArray(data.linkedChats)) linked = new Set(data.linkedChats.map(c => `${c.accountId}:${c.peer}`))

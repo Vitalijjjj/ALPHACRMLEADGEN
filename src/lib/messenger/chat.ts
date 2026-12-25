@@ -315,7 +315,7 @@ export async function ingestEvent(e: WorkerEvent) {
       return
     }
   }
-  const account = await prisma.chatAccount.findUnique({ where: { id: e.accountId }, select: { channel: true, title: true } })
+  const account = await prisma.chatAccount.findUnique({ where: { id: e.accountId }, select: { channel: true, title: true, saveAll: true } })
   if (!account) return
   // Групові чати за замовчуванням не зберігаються. Щоб їх вести, додайте власну таблицю дозволених чатів і linkedChats у відповіді sync
   if (e.group) return
@@ -328,7 +328,9 @@ export async function ingestEvent(e: WorkerEvent) {
   // Незнайомі люди лідів не створюють (createLeads вимкнено назавжди). Зберігаємо лише розмови з людьми, які вже є в CRM
   // (збіг за телефоном / ніком Telegram), і розмови, які почали з картки ліда. Решта — особисте листування, у CRM не потрапляє.
   // Розмова, почата з картки ліда, теж має лід (resolveThread знаходить її за попередніми повідомленнями). Лід видалено — зберігати нікуди
-  if (!thread) return
+  // Виняток — акаунт із «Зберігати всі особисті чати» (вмикає власник): розмова 1:1 без ліда зберігається як «Без ліда»
+  // (dealId = null, бачить лише власник, ліда не створює). Групи сюди не потрапляють (вище), службові чати — теж.
+  if (!thread && !account.saveAll) return
   const direction = e.direction === 'out' ? 'out' : 'in'
   const created = await prisma.chatMessage.create({
     data: {
@@ -342,6 +344,8 @@ export async function ingestEvent(e: WorkerEvent) {
     // Дубль (те саме повідомлення прийшло вдруге) — не помилка; будь-який інший збій має дійти до сервісу, щоб він надіслав ще раз
     select: { id: true },
   }).catch(err => { if ((err as { code?: string })?.code !== 'P2002') throw err; return null })
+  // Людина з «Без ліда» стала лідом (телефон / нік додали в картку): її попередня переписка переходить у картку
+  if (created && thread?.dealId) await prisma.chatMessage.updateMany({ where: { accountId: e.accountId, peer: e.peer, dealId: null }, data: { dealId: thread.dealId } })
   // Відновлена стара переписка угоду не «оживляє»: ні дати останньої дії, ні позначки першої відповіді
   if (e.history) return
   if (thread?.dealId) await touchDeal(thread.dealId).catch(() => {})
@@ -531,6 +535,8 @@ export async function unreadFor(userId: string) {
     FROM "ChatMessage" m
     LEFT JOIN "ChatRead" r ON r."userId" = ${userId} AND r."accountId" = m."accountId" AND r."peer" = m."peer"
     WHERE m."direction" = 'in' AND m."readAt" IS NULL AND m."createdAt" > now() - interval '60 days' AND (r."readAt" IS NULL OR m."createdAt" > r."readAt")
+      -- лічильники — лише розмови з лідами; особисті чати «Без ліда» їх не роздувають
+      AND m."dealId" IS NOT NULL
     GROUP BY 1, 2, 3, 4`
   return rows.map(r => ({ accountId: r.accountId, peer: r.peer, dealId: r.dealId, contactId: r.contactId, count: Number(r.n), last: r.last }))
 }

@@ -5,6 +5,7 @@ import { takeWorkerQueries } from '@/lib/messenger/queue'
 import { purgeChatMedia, purgeDue, takeMedia } from '@/lib/messenger/media'
 import { ingestEvent, takeOutbox, takeEdits, takeReacts, takeDeletes, WORKER_CAPS_KEY, addAccountAlert, WORKER_SEEN_KEY, TG_APP_KEY, workerAuthorized, takePairingInputs, type WorkerEvent } from '@/lib/messenger/chat'
 import { open } from '@/lib/messenger/secret-box'
+import { saveImportReport } from '@/lib/messenger/unlinked'
 
 // Обмін із сервісом месенджерів (messenger-kit/worker): він опитує цю адресу кожні 5 с з Bearer CHAT_WORKER_SECRET.
 // Сервіс надсилає стан акаунтів і нові повідомлення, отримує команди підключення й чергу на відправку.
@@ -44,6 +45,8 @@ export async function POST(req: NextRequest) {
       },
     })
   }
+  // Прогрес імпорту «усіх особистих чатів» (лише числа)
+  for (const a of Array.isArray(body.accounts) ? body.accounts : []) if (a?.id && a.import) await saveImportReport(String(a.id), a.import).catch(() => {})
 
   if (Array.isArray(body.avatars) && body.avatars.length) await (await import('@/lib/messenger/avatar')).saveAvatars(body.avatars).catch(() => {})
 
@@ -72,9 +75,10 @@ export async function POST(req: NextRequest) {
   }
 
   // 3. Команди сервісу
-  const [snap] = await prisma.$queryRaw<{ accounts: { id: string; channel: string; phone: string | null; status: string; wantLogout: boolean }[]; queued: bigint; dq: bigint; edits: bigint; media: bigint; reacts: bigint; deletes: bigint }[]>`
+  const [snap] = await prisma.$queryRaw<{ accounts: { id: string; channel: string; phone: string | null; status: string; wantLogout: boolean; saveAll: boolean; importGen: number }[]; queued: bigint; dq: bigint; edits: bigint; media: bigint; reacts: bigint; deletes: bigint }[]>`
     SELECT
-      (SELECT coalesce(json_agg(json_build_object('id', a."id", 'channel', a."channel", 'phone', a."phone", 'status', a."status", 'wantLogout', a."wantLogout")), '[]'::json) FROM "ChatAccount" a WHERE a."status" <> 'removed') AS accounts,
+      (SELECT coalesce(json_agg(json_build_object('id', a."id", 'channel', a."channel", 'phone', a."phone", 'status', a."status", 'wantLogout', a."wantLogout", 'saveAll', a."saveAll",
+        'importGen', coalesce((SELECT (s."value"::json->>'gen')::int FROM "ChatSetting" s WHERE s."key" = 'chat.import.' || a."id"), 0))), '[]'::json) FROM "ChatAccount" a WHERE a."status" <> 'removed') AS accounts,
       (SELECT count(*) FROM "ChatMessage" m WHERE m."status" = 'queued') AS queued,
       (SELECT count(*) FROM "ChatSetting" s WHERE s."key" LIKE 'chat.dq.%') AS dq,
       (SELECT count(*) FROM "ChatMessage" m WHERE m."editAskedAt" IS NOT NULL) AS edits,

@@ -17,6 +17,7 @@ export const CHAT_SQL: string[] = [
     "userIds" TEXT NOT NULL DEFAULT '["owner"]',
     "wantLogout" BOOLEAN NOT NULL DEFAULT false,
     "createLeads" BOOLEAN NOT NULL DEFAULT false,
+    "saveAll" BOOLEAN NOT NULL DEFAULT false,
     "lastSeenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -108,6 +109,8 @@ export const CHAT_SQL: string[] = [
 
     CONSTRAINT "ChatRateHit_pkey" PRIMARY KEY ("id")
 )`,
+  // «Зберігати всі особисті чати» (рішення власника 25.12.2026): додано до вже створених таблиць без міграції
+  `ALTER TABLE "ChatAccount" ADD COLUMN IF NOT EXISTS "saveAll" BOOLEAN NOT NULL DEFAULT false`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_dealId_createdAt_idx" ON "ChatMessage"("dealId", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_externalId_idx" ON "ChatMessage"("externalId")`,
   `CREATE INDEX IF NOT EXISTS "ChatMessage_accountId_peer_createdAt_idx" ON "ChatMessage"("accountId", "peer", "createdAt")`,

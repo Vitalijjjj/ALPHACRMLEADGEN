@@ -3,7 +3,7 @@
 import { TX_META, fmtMoney, type TxKind } from "@/lib/finance";
 import type { CrmSettings } from "@/lib/crmSettings";
 
-export type AuditEntity = "tx" | "lead" | "stages";
+export type AuditEntity = "tx" | "lead" | "stages" | "chat";
 export type AuditAction = "create" | "update" | "delete" | "link";
 export interface AuditChange { label: string; from: string; to: string }
 export interface AuditEntry {

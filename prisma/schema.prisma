@@ -848,6 +848,8 @@ model ChatAccount {
   wantLogout     Boolean   @default(false)
   // незнайомі люди лід не створюють ніколи (рішення власника); поле лишено для сумісності з каркасом
   createLeads    Boolean   @default(false)
+  // «Зберігати всі особисті чати»: особисті розмови 1:1 без ліда теж зберігаються («Без ліда», бачить лише власник). За замовчуванням вимкнено
+  saveAll        Boolean   @default(false)
   lastSeenAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt

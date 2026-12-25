@@ -30,8 +30,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   // Telegram: увійти кодом замість QR
   if (b.action === 'usecode' && acc.channel === 'telegram' && acc.status === 'qr') Object.assign(data, { pairingInput: '__code__', pairingInputAt: new Date() })
   if (b.action === 'logout') Object.assign(data, { wantLogout: true })
+  // «Зберігати всі особисті чати» — лише Telegram (повний імпорт історії вміє лише він); за замовчуванням вимкнено
+  if (typeof b.saveAll === 'boolean') {
+    if (acc.channel !== 'telegram') return NextResponse.json({ error: 'Лише для Telegram' }, { status: 400 })
+    data.saveAll = b.saveAll
+  }
   await prisma.chatAccount.update({ where: { id }, data })
   if ('userIds' in data) accountOwnersChanged()
+  if (typeof b.saveAll === 'boolean' && b.saveAll !== acc.saveAll) await logAudit(access!.userId, `Акаунт месенджера «${acc.title}»: «Зберігати всі особисті чати» ${b.saveAll ? 'увімкнено' : 'вимкнено'}`)
   if (b.action && b.action !== 'resend' && b.action !== 'usecode') await logAudit(access!.userId, `Акаунт месенджера «${acc.title}»: ${b.action === 'logout' ? 'вихід' : 'перепідключення'}`)
   return NextResponse.json({ ok: true })
 }
