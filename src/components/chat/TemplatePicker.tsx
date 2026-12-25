@@ -3,19 +3,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { useContactTemplates } from '@/components/leads/ContactButtons'
-import { fillTemplate, templatesFor } from '@/lib/contactLinks'
+import { fillTemplate, hasKpLink, templatesFor } from '@/lib/contactLinks'
+import { useKpLink } from '@/components/leads/useKpLink'
 import { usePopFit } from './usePopFit'
 
 export type TemplateVars = { name: string; manager: string; service: string }
 
 // Кнопка «Шаблони» в чаті. Джерело шаблонів — ті самі «Шаблони першого повідомлення» (Налаштування → Зв'язок і КП,
 // Setting contactTemplates), що й у кнопках Telegram / WhatsApp картки ліда. {ім'я} підставляє fillTemplate.
-export function TemplatePicker({ vars, channel, onPick }: { vars: TemplateVars; channel: string | null; onPick: (text: string) => void }) {
+export function TemplatePicker({ vars, channel, onPick, leadId }: { vars: TemplateVars; channel: string | null; onPick: (text: string) => void; leadId?: string }) {
   const tpl = useContactTemplates()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const box = useRef<HTMLDivElement>(null)
   const pop = usePopFit<HTMLDivElement>(open)
+  const kp = useKpLink(leadId, open)
   useEffect(() => {
     if (!open) return
     const h = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
@@ -24,7 +26,7 @@ export function TemplatePicker({ vars, channel, onPick }: { vars: TemplateVars; 
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
   }, [open])
 
-  const all = tpl.data ? (channel === 'telegram' || channel === 'whatsapp' ? templatesFor(tpl.data, channel) : tpl.data.items) : []
+  const all = tpl.data ? (channel === 'telegram' || channel === 'whatsapp' ? templatesFor(tpl.data, channel, kp.lang) : tpl.data.items) : []
   const shown = all.filter(t => !q.trim() || `${t.name} ${t.text}`.toLowerCase().includes(q.trim().toLowerCase()))
 
   return (
@@ -39,12 +41,13 @@ export function TemplatePicker({ vars, channel, onPick }: { vars: TemplateVars; 
           </div>
           <div className="max-h-[46vh] overflow-y-auto p-1">
             {shown.map(t => {
-              const text = fillTemplate(t.text, { name: vars.name })
+              const text = fillTemplate(t.text, { name: vars.name, kpUrl: kp.url })
               return (
                 <button key={t.id} type="button" onClick={() => { onPick(text); setOpen(false) }}
                   className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-white/[0.06] cursor-pointer transition-colors">
-                  <span className="block text-[13px] text-[var(--text)] truncate">{t.name}</span>
+                  <span className="flex items-center gap-1.5 text-[13px] text-[var(--text)] truncate"><span className="text-[10px] font-semibold uppercase text-[var(--text-dim)]">{t.lang ?? 'uk'}</span>{t.name}</span>
                   <span className="block text-xs text-[var(--text-muted)] line-clamp-2 whitespace-pre-wrap">{text}</span>
+                  {!kp.url && hasKpLink(t.text) && <span className="block text-[11px] text-amber-300/90 mt-0.5">КП ще не опубліковано — посилання не підставиться</span>}
                 </button>
               )
             })}

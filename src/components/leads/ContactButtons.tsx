@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import MessengerIcon from "@/components/ui/MessengerIcon";
 import { useDropPanel } from "@/components/ui/useDropPanel";
-import { contactHref, fillTemplate, normalizeContactTemplates, templatesFor, type ContactChannel, type ContactTemplates } from "@/lib/contactLinks";
+import { contactHref, fillTemplate, hasKpLink, normalizeContactTemplates, templatesFor, type ContactChannel, type ContactTemplates } from "@/lib/contactLinks";
+import { useKpLink } from "@/components/leads/useKpLink";
 
 export const CONTACT_TEMPLATES_KEY = ["contact-templates"];
 export function useContactTemplates() {
@@ -75,6 +76,7 @@ function TemplateMenu({ anchor, channel, lead, templates, onPick, onClose }: {
   onPick: (text: string, name?: string) => void; onClose: () => void;
 }) {
   const pos = useDropPanel(anchor, true, 360);
+  const kp = useKpLink(lead.id);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose(); };
@@ -83,18 +85,20 @@ function TemplateMenu({ anchor, channel, lead, templates, onPick, onClose }: {
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); };
   }, [anchor, onClose]);
   if (!pos) return null;
-  const list = templates ? templatesFor(templates, channel) : [];
+  const list = templates ? templatesFor(templates, channel, kp.lang) : [];
   return createPortal(
     <div ref={box} role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, maxHeight: Math.min(pos.maxHeight, 420) }}
       className="z-[80] overflow-y-auto rounded-xl border border-white/[0.1] bg-[var(--surface)] shadow-2xl p-1.5">
       <div className="px-2 py-1.5 text-[11px] uppercase tracking-wide text-[var(--text-dim)]">{channel === "telegram" ? "Telegram" : "WhatsApp"} — перше повідомлення</div>
       {list.map((t) => {
-        const text = fillTemplate(t.text, lead);
+        const text = fillTemplate(t.text, { name: lead.name, kpUrl: kp.url });
+        const noKp = !kp.url && hasKpLink(t.text);
         return (
           <button key={t.id} role="menuitem" type="button" onClick={() => onPick(text, t.name)}
             className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-white/[0.06] cursor-pointer transition-colors">
-            <span className="block text-[13px] text-[var(--text)]">{t.name}</span>
-            <span className="block text-xs text-[var(--text-muted)] line-clamp-2">{text}</span>
+            <span className="flex items-center gap-1.5 text-[13px] text-[var(--text)]"><span className="text-[10px] font-semibold uppercase text-[var(--text-dim)]">{t.lang ?? "uk"}</span>{t.name}</span>
+            <span className="block text-xs text-[var(--text-muted)] line-clamp-2 whitespace-pre-wrap">{text}</span>
+            {noKp && <span className="block text-[11px] text-amber-300/90 mt-0.5">КП ще не опубліковано — посилання не підставиться</span>}
           </button>
         );
       })}

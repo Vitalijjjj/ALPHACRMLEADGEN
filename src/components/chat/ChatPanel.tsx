@@ -301,7 +301,7 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
           <div className="flex flex-wrap items-end gap-1 sm:flex-nowrap">
             <input ref={fileRef} type="file" hidden onChange={e => pickFile(e.target.files?.[0] ?? null)} />
             {!editing && <button type="button" onClick={() => fileRef.current?.click()} aria-label="Прикріпити файл (до 4 МБ)" title="Прикріпити файл (до 4 МБ)" className={iconBtn}><Paperclip size={16} /></button>}
-            {!editing && <TemplatePicker vars={data.vars} channel={account?.channel ?? null} onPick={t => setText(t)} />}
+            {!editing && <TemplatePicker vars={data.vars} channel={account?.channel ?? null} onPick={t => setText(t)} leadId={dealId} />}
             <EmojiPicker onPick={e => setText(t => t + e)} />
             <textarea value={text} rows={Math.min(8, Math.max(1, text.split('\n').length))} maxLength={4000} placeholder="Повідомлення… (Enter — надіслати, Shift+Enter — новий рядок)" onChange={e => setText(e.target.value)}
               onPaste={e => { const f = e.clipboardData.files[0]; if (f && !editing) { e.preventDefault(); pickFile(f) } }}
