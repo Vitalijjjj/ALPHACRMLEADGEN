@@ -54,6 +54,7 @@ const PL_BOT = {
 test("AI-розбір: 2 розмови → «Пропозиції AI» → без підтвердження нічого в ліді → «Застосувати» → КП мовою клієнта", { skip }, async () => {
   (process.env as Record<string, string>).NODE_ENV = "test";
   process.env.APP_URL = "https://crm.example.com";
+  process.env.KP_PUBLISH_ENABLED = "1"; // the КП switch (off by default) — this test publishes
   const { db, ensureSchema } = await import("@/lib/db");
   await ensureSchema();
   const A = await import("@/lib/callAnalysisServer");

@@ -20,7 +20,7 @@ import { spawn } from 'node:child_process'
 import readline from 'node:readline'
 
 const makeWASocket = baileys.default?.default ?? baileys.default ?? baileys.makeWASocket
-const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage } = baileys
+const { useMultiFileAuthState: multiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage } = baileys
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
@@ -981,7 +981,7 @@ const waDir = id => path.join(DATA, `wa-${id}`)
 async function startWhatsApp(r) {
   const dir = waDir(r.id)
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const { state, saveCreds } = await useMultiFileAuthState(dir)
+  const { state, saveCreds } = await multiFileAuthState(dir) // Baileys helper (not a React hook)
   // Версію протоколу беремо із самого web.whatsapp.com: файл із нею на GitHub зник (404), а із застарілою вбудованою версією WhatsApp відхиляє вхід (код 405)
   let version
   try { const w = await baileys.fetchLatestWaWebVersion({}); if (w?.isLatest && Array.isArray(w.version)) version = w.version } catch {}
@@ -1217,7 +1217,7 @@ async function startInstagram(r) {
       })
     } else if (e.ev === 'sent' || e.ev === 'fail') {
       const p = r.igPending.get(e.id)
-      if (p) { r.igPending.delete(e.id); e.ev === 'sent' ? p.resolve({ externalId: e.externalId, peer: e.peer }) : p.reject(new Error(e.error ?? 'Instagram не прийняв повідомлення')) }
+      if (p) { r.igPending.delete(e.id); if (e.ev === 'sent') p.resolve({ externalId: e.externalId, peer: e.peer }); else p.reject(new Error(e.error ?? 'Instagram не прийняв повідомлення')) }
     } else if (e.ev === 'fatal') {
       r.status = e.status === 'disabled' ? 'disabled' : 'error'; r.error = e.error ?? 'Помилка Instagram'; r.pairingData = null
       if (r.status === 'error') igFails.set(r.id, (igFails.get(r.id) ?? 0) + 1)
