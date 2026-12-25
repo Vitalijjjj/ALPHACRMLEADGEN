@@ -70,7 +70,7 @@ const L: Record<KpLang, Dict> = {
     payment: "Płatność", payTitle: "Cztery kroki", pre: "Przedpłata", preT: "Start", preD: "po kursie NBU z", preD2: "płatność — po kursie z dnia płatności.", show: "Pokaz", showT: "Pierwsza wersja", showD: "Pokazujemy pierwsze bloki strony, widzisz styl.",
     half: "Połowa", halfT: "Przed pracą", halfD: "Po odliczeniu 50 € przedpłaty: dopłata", half2: "Druga połowa", half2T: "Po odbiorze", half2D: "Robimy wszystko, odbierasz stronę i płacisz resztę.", halfPct: "50% minus 50 € przedpłaty.", half2Pct: "50% po odbiorze strony.",
     noHidden: "bez ukrytych dopłat", mono: "Możliwe raty monobank.",
-    hosting: "Hosting i wsparcie", perMonth: "miesięcznie: hosting i wsparcie w jednym pakiecie, bierzemy wszystko na siebie.", later: "Dalej, w razie potrzeby", notIncluded: "Nie wchodzi w",
+    hosting: "Hosting i wsparcie", perMonth: "miesięcznie: hosting i wsparcie w jednym pakiecie, bierzemy wszystko na siebie.", later: "Dalej, w razie potrzeby", notIncluded: "Nie wchodzi w cenę",
     start: "Start", startTitle: "Zaczynamy od 50 €", firstVar: "pierwsza wersja strony", launchUpTo: "start do",
     discuss: "Omówić", call: "Zadzwoń", name: "Imię", phone: "Telefon", sent: "Dziękujemy! Skontaktujemy się wkrótce.", err: "Nie udało się wysłać — prosimy zadzwonić.", slide: "Slajd",
   },
@@ -538,7 +538,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0 0 2.6cqw;width:100%}.f.d h
 .ft{position:absolute;left:5.6cqw;right:5.6cqw;bottom:2.4cqw;display:flex;justify-content:space-between;font-size:max(10px,.95cqw);color:var(--dim)}.f.d .ft{color:#6F7690}
 .end{margin-top:auto;display:flex;flex-direction:column;gap:1.8cqw;align-items:flex-start}.end .chips{margin:0}.end .btn{margin:0}
 .bar{position:fixed;left:0;top:0;height:3px;background:var(--ac);width:0;z-index:5;transition:width .25s}
-@media (max-width:760px){.s{display:block;min-height:auto;padding:10px}.deck{scroll-snap-type:none;height:auto}.f{aspect-ratio:auto;width:100%;min-height:0}.in{position:static;padding:28px 20px 52px}.two,.g4,.g3,.g2,.stats,.row4,.cols,.form{grid-template-columns:1fr}.g1{max-width:none}.g4{grid-template-columns:1fr 1fr}.form{max-width:none}.h1{max-width:none}.f>.chips{margin-top:24px}.btn{margin-top:18px}.nums li,.cols li{grid-template-columns:44px 1fr}}
+@media screen and (max-width:760px){.s{display:block;min-height:auto;padding:10px}.deck{scroll-snap-type:none;height:auto}.f{aspect-ratio:auto;width:100%;min-height:0}.in{position:static;padding:28px 20px 52px}.two,.g4,.g3,.g2,.stats,.row4,.cols,.form{grid-template-columns:1fr}.g1{max-width:none}.g4{grid-template-columns:1fr 1fr}.form{max-width:none}.h1{max-width:none}.f>.chips{margin-top:24px}.btn{margin-top:18px}.nums li,.cols li{grid-template-columns:44px 1fr}}
 @media print{@page{size:1280px 720px;margin:0}body{background:#fff}.deck{height:auto;overflow:visible}.s{display:block;min-height:0;padding:0;break-after:page;page-break-after:always}.f{width:1280px;height:720px;border-radius:0;box-shadow:none;break-inside:avoid}.bar{display:none}}
 ${""}`;
 }
