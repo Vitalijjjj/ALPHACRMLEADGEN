@@ -81,10 +81,13 @@ test("у HTML і в PDF-версії немає домену CRM, id ліда і
     for (const bad of ["alphacrmleadgen", "vercel.app", LEAD_ID, "/api/leads", "customFields", "projectDeadline", "siteStructure"]) assert.equal(html.includes(bad), false, `${mode}: «${bad}»`);
     assert.match(html, /<meta name="robots" content="noindex,nofollow/);
   }
+  // on the site — a same-origin path (CSP img-src 'self'); in the CRM preview / PDF — the full site address
   const cases = buildSlides(i).find((s) => s.key === "cases")!.html;
   const imgs = [...cases.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(imgs.length, 3);
-  for (const src of imgs) assert.match(src, /^https:\/\/www\.alphadigitalua\.com\/images\/cases\/[\w-]+\.webp$/, "an absolute link to a real screenshot of the site");
+  for (const src of imgs) assert.match(src, /^\/images\/cases\/[\w-]+\.webp$/, "a real screenshot of the site");
+  const pv = buildSlides(i, { mode: "preview" }).find((s) => s.key === "cases")!.html;
+  for (const m of pv.matchAll(/<img src="([^"]+)"/g)) assert.match(m[1], /^https:\/\/www\.alphadigitalua\.com\/images\/cases\/[\w-]+\.webp$/);
   assert.match(cases, /cases\?utm_source=kp&amp;utm_medium=proposal/);
   // print = 16:9 pages
   assert.match(renderKpHtml(i, { mode: "print" }), /@page\{size:1280px 720px;margin:0\}/);

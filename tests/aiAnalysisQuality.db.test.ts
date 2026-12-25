@@ -127,7 +127,8 @@ test("AI-розбір: 2 розмови → «Пропозиції AI» → бе
       // the КП: language of the client's site page, facts from the confirmed fields only
       const pub = await K.publishKp(lead.id);
       assert.ok(pub.ok, `${c.name}: КП published`);
-      const html = readFileSync(join(root, "kp", (pub as { slug: string }).slug, "index.html"), "utf8");
+      const { unguard } = await import("@/lib/kpPublisher");
+      const html = unguard(readFileSync(join(root, "kp", (pub as { slug: string }).slug, "page.php"), "utf8"));
       assert.match(html, new RegExp(`<html lang="${c.lang}">`));
       assert.ok(html.includes(c.projectName), "the company in the title");
       for (const n of c.bot.needs) assert.ok(html.includes(n), `need «${n}»`);

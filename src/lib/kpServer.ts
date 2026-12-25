@@ -9,7 +9,7 @@ import { leadFacts, ensureAnalysisSchema } from "@/lib/callAnalysisServer";
 import { enqueue } from "@/lib/botOutboxServer";
 import { getPeople, ownerOf } from "@/lib/botAuthServer";
 import { getOwnerBot, leadObj } from "@/lib/ownerBotServer";
-import { kpPublisher } from "@/lib/kpPublisher";
+import { kpPublisher, kpSiteFiles } from "@/lib/kpPublisher";
 import type { Prisma } from "@prisma/client";
 import { KP_LANG_FIELD, KP_SETTING_KEY, kpForeignFields, kpLangOf, kpMissing, kpStats, normalizeKp, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
 import { SLIDE_LABEL, applyOp, buildSlides, deckOf, renderKpHtml, slideEmpty, type DeckCtx, type DeckOp, type KpDoc, type RenderMode } from "@/lib/kpDeck";
@@ -181,7 +181,7 @@ export async function publishKp(leadId: string, o: { now?: Date; reason?: "stage
   const slides = buildSlides(built.input, { mode: "site", doc: built.doc, ctx: built.ctx }).map((s) => s.key);
   const meta = { v: 1, expiresAt: expiresAt.toISOString(), pin: cur?.pinHash ?? null, ck: randomBytes(24).toString("hex") };
   try {
-    await kpPublisher().put(slug, { "index.html": html, "meta.json": JSON.stringify(meta) });
+    await kpPublisher().put(slug, kpSiteFiles(slug, html, meta));
   } catch (e) {
     const err = e instanceof Error ? e.message.slice(0, 300) : "Не вдалося завантажити на хостинг";
     await db.$executeRaw`INSERT INTO "KpPage" ("leadId","slug","status","ttlDays","error","updatedAt") VALUES (${leadId}, ${slug}, 'blocked', ${ttl}, ${err}, ${now})
@@ -275,7 +275,7 @@ export async function kpCard(leadId: string) {
   const ev = await db.$queryRaw<KpEventRow[]>`SELECT "kind","slide","key","sec","target","sid","at" FROM "KpEvent" WHERE "leadId" = ${leadId} ORDER BY "at"`;
   const settings = await getKpSettings();
   return {
-    status: kp.status, missing: kp.missing, error: kp.error, url: kp.status === "published" ? `${settings.siteUrl}/kp/${kp.slug}` : null,
+    status: kp.status, missing: kp.missing, error: kp.error, url: kp.status === "published" ? `${settings.siteUrl}/kp/${kp.slug}/` : null,
     pin: !!kp.pinHash, ttlDays: kp.ttlDays, expiresAt: kp.expiresAt, publishedAt: kp.publishedAt, expired: !!kp.expiresAt && kp.expiresAt < new Date(),
     slides: kp.slides, stats: kpStats(ev, kp.slides),
   };

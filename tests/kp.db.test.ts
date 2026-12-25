@@ -1,5 +1,5 @@
 // КП-презентація on a LOCAL throwaway database (name ends with _test; TRUNCATEs) + a temp folder as the hosting. Opt-in: TEST_DB=1.
-// KP_HOSTING_OUT=<dir> keeps a published fake КП there (for the PHP / screenshot check, scripts/kp-php-check.sh).
+// KP_HOSTING_OUT=<dir> keeps a published fake КП there (for screenshots; the PHP side is checked end to end by scripts/kp-e2e-docker.sh).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -20,7 +20,7 @@ test("КП: not published without the required data; published once all is there
   await ensureSchema();
   const K = await import("@/lib/kpServer");
   const A = await import("@/lib/callAnalysisServer");
-  const { setKpPublisher, localPublisher } = await import("@/lib/kpPublisher");
+  const { setKpPublisher, localPublisher, unguard } = await import("@/lib/kpPublisher");
   await K.ensureKpSchema();
   const { ensureOutbox } = await import("@/lib/botOutboxServer");
   await ensureOutbox();
@@ -55,7 +55,10 @@ test("КП: not published without the required data; published once all is there
     assert.ok(r2.ok, JSON.stringify(r2));
     if (!r2.ok) return;
     assert.match(r2.slug, /^[A-Za-z0-9]{40}$/);
-    const html = readFileSync(join(root, "kp", r2.slug, "index.html"), "utf8");
+    const html = unguard(readFileSync(join(root, "kp", r2.slug, "page.php"), "utf8"));
+    // the hosting gets index.php (→ gate.php), page.php and meta.php — direct requests to the last two answer 404 (no .htaccess needed)
+    assert.match(readFileSync(join(root, "kp", r2.slug, "index.php"), "utf8"), new RegExp(`define\\('KP_SLUG', '${r2.slug}'\\);\\nrequire dirname\\(__DIR__\\) \\. '/gate\\.php';`));
+    assert.match(readFileSync(join(root, "kp", r2.slug, "page.php"), "utf8"), /^<\?php defined\('KP_GATE'\) \|\| \(http_response_code\(404\) and exit\); \?>\n<!doctype html>/);
     for (const bad of ["alphacrmleadgen", "vercel", lead.id, "customFields", "siteStructure", "projectDeadline", "leadId", "/api/leads", "до 600 €"]) assert.equal(html.includes(bad), false, `HTML has «${bad}»`);
     assert.match(html, /<meta name="robots" content="noindex,nofollow/);
     assert.match(html, /<meta name="referrer" content="no-referrer">/);
@@ -66,15 +69,15 @@ test("КП: not published without the required data; published once all is there
     // КП v2: cover, idea, structure, blocks, pages, cases, leads, why, timeline, price, payment, start (feature / hosting / later — no data → not shown)
     assert.equal((html.match(/<section /g) ?? []).length, 12, "12 slides with data");
     assert.equal(html.includes('data-key="hosting"'), false, "no hosting price in the settings → no «Хостинг» slide");
-    const meta = JSON.parse(readFileSync(join(root, "kp", r2.slug, "meta.json"), "utf8"));
+    const meta = JSON.parse(unguard(readFileSync(join(root, "kp", r2.slug, "meta.php"), "utf8")));
     assert.equal(meta.pin, null);
     assert.ok(new Date(meta.expiresAt).getTime() - Date.now() > 29 * 86_400_000);
 
-    // 3. PIN → bcrypt $2y$ in meta.json; republish keeps the address
+    // 3. PIN → bcrypt $2y$ in meta.php; republish keeps the address
     assert.equal((await K.setKpOptions(lead.id, { pin: "12a4" })).ok, false);
     const r3 = await K.setKpOptions(lead.id, { pin: "4821", ttlDays: 14 });
     assert.ok(r3.ok);
-    const meta2 = JSON.parse(readFileSync(join(root, "kp", r2.slug, "meta.json"), "utf8"));
+    const meta2 = JSON.parse(unguard(readFileSync(join(root, "kp", r2.slug, "meta.php"), "utf8")));
     assert.match(meta2.pin, /^\$2y\$/);
     assert.ok(await bcrypt.compare("4821", meta2.pin.replace(/^\$2y\$/, "$2b$")));
     assert.ok(new Date(meta2.expiresAt).getTime() - Date.now() < 15 * 86_400_000);
@@ -99,7 +102,7 @@ test("КП: not published without the required data; published once all is there
     assert.equal(card?.stats.maxSlide, 10);
     assert.equal(card?.stats.priceSec, 50);
     assert.deepEqual(card?.stats.clicks, { more_projects: 1, discuss: 1 });
-    assert.equal(card?.url, `https://www.alphadigitalua.com/kp/${r2.slug}`);
+    assert.equal(card?.url, `https://www.alphadigitalua.com/kp/${r2.slug}/`);
     const pushes = (await db.$queryRaw<{ type: string }[]>`SELECT "type" FROM "BotOutbox" ORDER BY "createdAt"`).map((x) => x.type);
     assert.deepEqual(pushes.filter((t) => t.startsWith("kp.") && t !== "kp.blocked"), ["kp.opened", "kp.price_viewed", "kp.discuss"], "first open once, price once");
     // a return after 24 h+

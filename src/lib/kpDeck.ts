@@ -241,15 +241,15 @@ export function googleRating() {
   const g = SITE.reviews.filter((r) => r.source === "google");
   return { count: g.length, rating: g.length ? Math.round((g.reduce((s, r) => s + (r.rating ?? 0), 0) / g.length) * 10) / 10 : 0 };
 }
-/** 3 site cases closest to the lead (same type, then niche), only with a real screenshot; absolute links to the site */
-export function pickCasesV2(siteType: string, niche: string, siteUrl: string, n = 3, lang: KpLang = "uk"): Item[] {
+/** 3 site cases closest to the lead (same type, then niche), only with a real screenshot (a path on the site) */
+export function pickCasesV2(siteType: string, niche: string, n = 3, lang: KpLang = "uk"): Item[] {
   const t = siteType.toLowerCase(), ni = niche.toLowerCase();
   const wantType = /магазин|shop|sklep|каталог/.test(t) ? "інтернет-магазин" : /корпор|corporate|firmow|багатомов|wielojęz|multiling/.test(t) ? "корпоративний сайт" : /редизайн|redesign/.test(t) ? "редизайн" : /ленд|landing/.test(t) ? "лендинг" : "";
   const nicheKey = (c: (typeof SITE.cases)[number]) => c.niche.toLowerCase();
   const nicheHit = (c: (typeof SITE.cases)[number]) => !!ni && (nicheKey(c).includes(ni.slice(0, 5)) || ni.includes(nicheKey(c).split(/[\s’']/)[0].slice(0, 5)) || (/стомат|клінік|медиц|dental|lekar|stomat/.test(ni) && /медицин/.test(nicheKey(c))) || (/логіст|logist|transport/.test(ni) && /послуги для бізнесу/.test(nicheKey(c))));
   const score = (c: (typeof SITE.cases)[number]) => (wantType && c.type.toLowerCase() === wantType ? 2 : 0) + (nicheHit(c) ? 3 : 0);
   return SITE.cases.filter((c) => c.img).map((c, i) => ({ c, s: score(c), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n)
-    .map(({ c }) => ({ t: c.name, d: (lang !== "uk" ? (c.labels as Record<string, string> | undefined)?.[lang] : "") || c.label, img: `${siteUrl}${c.img}`, href: c.href }));
+    .map(({ c }) => ({ t: c.name, d: (lang !== "uk" ? (c.labels as Record<string, string> | undefined)?.[lang] : "") || c.label, img: c.img, href: c.href }));
 }
 
 // ── the AI version of the deck ──
@@ -287,7 +287,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   if (small.length) out.push(sl("pages", "pages", { kicker: t.pages, title: t.pagesTitle, items: small.map((p) => ({ t: p.name, d: p.blocks.join(", ") || noteOf(p.name) })) }));
   const feat = parseHeaded(d.feature);
   out.push(sl("feature", "feature", { kicker: t.feature, title: feat.title, text: feat.text, items: feat.items }));
-  out.push(sl("cases", "cases", { kicker: t.cases, title: t.casesTitle, items: pickCasesV2(kpSiteType(i), String(f.niche ?? i.lead.niche ?? ""), i.settings.siteUrl, 3, lang) }));
+  out.push(sl("cases", "cases", { kicker: t.cases, title: t.casesTitle, items: pickCasesV2(kpSiteType(i), String(f.niche ?? i.lead.niche ?? ""), 3, lang) }));
   const nicheText = `${f.niche ?? ""} ${i.lead.niche ?? ""} ${kpSiteType(i)} ${client}`;
   const mock = MOCKS.find(([re]) => re.test(nicheText))?.[1] ?? MOCK_GENERIC;
   const [lS, lN, lP, lC] = MOCK_LABELS[lang], [pn, pp] = MOCK_PERSON[lang];
@@ -444,6 +444,8 @@ function ed(r: R, sid: string, f: string, v: string | undefined, tag = "span", c
   return `<${tag} class="${cls}${val ? "" : " ph"}" data-s="${esc(sid)}" data-f="${esc(f)}" data-ph="${esc(ph || "…")}" contenteditable="plaintext-only" spellcheck="true">${esc(val)}</${tag}>`;
 }
 const pad2 = (n: number) => String(n).padStart(2, "0");
+/** a site screenshot: on the site — a path of the same origin (CSP img-src 'self'); in the CRM preview / PDF — the full site address */
+const imgSrc = (r: R, p: string) => (/^https:\/\//.test(p) ? p : r.mode === "site" ? p : `${r.settings.siteUrl}${p}`);
 
 function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string; foot?: string } {
   const d = s.data, t = r.t, id = s.id;
@@ -470,7 +472,7 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
       return { dark: false, html: `${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}<div class="grid g3">${items().map(({ x, j }) => `<div class="card">${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Пункт")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис")}</div>`).join("")}</div>` };
     case "cases": {
       const url = `${r.settings.siteUrl}/cases?utm_source=kp&utm_medium=proposal`;
-      return { dark: false, html: `${head}${h2()}<div class="grid g3 cases">${items().map(({ x, j }) => `<a class="case" ${x.href && r.mode !== "edit" ? `href="${esc(x.href)}" target="_blank" rel="noopener"` : ""} data-click="case">${x.img ? `<img src="${esc(x.img)}" alt="${esc(x.t)}" loading="${r.mode === "print" ? "eager" : "lazy"}" decoding="async" width="1200" height="750">` : ""}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Ніша · місто")}</a>`).join("")}</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-click="more_projects">${esc(t.more)} →</a>` };
+      return { dark: false, html: `${head}${h2()}<div class="grid g3 cases">${items().map(({ x, j }) => `<a class="case" ${x.href && r.mode !== "edit" ? `href="${esc(x.href)}" target="_blank" rel="noopener"` : ""} data-click="case">${x.img ? `<img src="${esc(imgSrc(r, x.img))}" alt="${esc(x.t)}" loading="${r.mode === "print" ? "eager" : "lazy"}" decoding="async" width="1200" height="750">` : ""}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Ніша · місто")}</a>`).join("")}</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-click="more_projects">${esc(t.more)} →</a>` };
     }
     case "leads":
       return { dark: false, html: `<div class="two mid"><div>${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}</div><div class="tg"><div class="tg-h"><i></i><div><b>${esc(t.botName)}</b><span>${esc(t.botSub)}</span></div></div><div class="tg-m"><b>${esc(t.newLead)}</b>${items("rows").map(({ x, j }) => `<p>${ed(r, id, `rows.${j}.t`, x.t, "span", "lb", "Поле")}: ${ed(r, id, `rows.${j}.d`, x.d, "span", "", "значення")}</p>`).join("")}<time>14:02</time></div>${ed(r, id, "note", d.note, "p", "tg-n", "Підпис")}</div></div>` };
