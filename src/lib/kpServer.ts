@@ -10,7 +10,8 @@ import { enqueue } from "@/lib/botOutboxServer";
 import { getPeople, ownerOf } from "@/lib/botAuthServer";
 import { getOwnerBot, leadObj } from "@/lib/ownerBotServer";
 import { kpPublisher } from "@/lib/kpPublisher";
-import { KP_SETTING_KEY, buildSlides, kpMissing, kpStats, normalizeKp, renderKpHtml, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+import type { Prisma } from "@prisma/client";
+import { KP_LANG_FIELD, KP_SETTING_KEY, buildSlides, kpForeignFields, kpLangOf, kpMissing, kpStats, normalizeKp, renderKpHtml, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
 import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 let ready: Promise<void> | null = null;
@@ -50,11 +51,14 @@ export async function getKp(leadId: string): Promise<KpRow | null> {
   return (await db.$queryRaw<KpRow[]>`SELECT * FROM "KpPage" WHERE "leadId" = ${leadId}`)[0] ?? null;
 }
 
-/** the language of the client: the latest transcript's, else Ukrainian */
-async function leadLang(leadId: string): Promise<KpLang> {
-  const r = await db.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "LeadCall" WHERE "leadId" = ${leadId} AND "status" = 'done' ORDER BY "createdAt" DESC LIMIT 1`;
-  const l = r[0]?.language;
-  return l === "ru" || l === "pl" || l === "en" ? l : "uk";
+/** «Мова КП» → saved in the lead's customFields (null = back to automatic: the language of the site page of the request) */
+export async function setKpLang(leadId: string, lang: KpLang | null) {
+  const lead = await db.lead.findUnique({ where: { id: leadId }, select: { customFields: true } });
+  if (!lead) return false;
+  const cf = { ...((lead.customFields && typeof lead.customFields === "object" ? lead.customFields : {}) as Record<string, unknown>) };
+  if (lang) cf[KP_LANG_FIELD] = lang; else delete cf[KP_LANG_FIELD];
+  await db.lead.update({ where: { id: leadId }, data: { customFields: cf as Prisma.InputJsonObject } });
+  return true;
 }
 
 export async function kpInput(leadId: string, slug: string, now = new Date(), settings?: KpSettings): Promise<{ input: KpInput; confirmed: number } | null> {
@@ -62,7 +66,7 @@ export async function kpInput(leadId: string, slug: string, now = new Date(), se
   if (!lead) return null;
   const facts = (await leadFacts(leadId)) as KpFacts;
   return {
-    input: { slug, lead, facts, lang: await leadLang(leadId), date: now, settings: settings ?? (await getKpSettings()) },
+    input: { slug, lead, facts, lang: kpLangOf(lead.customFields).lang, date: now, settings: settings ?? (await getKpSettings()) },
     confirmed: Object.keys(facts).length,
   };
 }
@@ -201,4 +205,14 @@ export async function kpCard(leadId: string) {
     pin: !!kp.pinHash, ttlDays: kp.ttlDays, expiresAt: kp.expiresAt, publishedAt: kp.publishedAt, expired: !!kp.expiresAt && kp.expiresAt < new Date(),
     slides: kp.slides, stats: kpStats(ev, kp.slides),
   };
+}
+
+/** «Мова КП» for the card: the chosen / automatic language + the facts that are not in it («частина даних не цією мовою») */
+export async function kpLangCard(leadId: string) {
+  await ensureKpSchema();
+  const lead = await db.lead.findUnique({ where: { id: leadId } });
+  if (!lead) return null;
+  const { lang, auto } = kpLangOf(lead.customFields);
+  const facts = (await leadFacts(leadId)) as KpFacts;
+  return { lang, auto, foreign: kpForeignFields({ lead, facts, lang }) };
 }

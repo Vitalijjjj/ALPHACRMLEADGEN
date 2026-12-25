@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
-import { kpCard, publishKp, setKpOptions, unpublishKp } from "@/lib/kpServer";
+import { kpCard, kpLangCard, publishKp, setKpLang, setKpOptions, unpublishKp } from "@/lib/kpServer";
+import { parseKpLang } from "@/lib/kp";
 
 async function gate(id: string, action: "view" | "edit") {
   const g = await requireAccess();
@@ -18,15 +19,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const g = await gate(id, "view");
   if ("error" in g) return g.error;
-  return NextResponse.json({ kp: await kpCard(id) });
+  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id) });
 }
 
-// POST { action: "publish" | "unpublish" | "options", pin?, ttlDays? } — «Оновити КП», «Зняти з публікації», PIN / термін дії.
+// POST { action: "publish" | "unpublish" | "options" | "lang", pin?, ttlDays?, lang? (uk|pl|en|ru, null = automatic) } — «Оновити КП», «Зняти з публікації», PIN / термін дії.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const g = await gate(id, "edit");
   if ("error" in g) return g.error;
-  const b = (await req.json().catch(() => ({}))) as { action?: string; pin?: string | null; ttlDays?: number };
+  const b = (await req.json().catch(() => ({}))) as { action?: string; pin?: string | null; ttlDays?: number; lang?: string | null };
   try {
     if (b.action === "publish") {
       const r = await publishKp(id, { reason: "manual" });
@@ -36,9 +37,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     } else if (b.action === "options") {
       const r = await setKpOptions(id, { pin: b.pin === undefined ? undefined : b.pin === null || b.pin === "" ? null : String(b.pin), ttlDays: b.ttlDays === undefined ? undefined : Number(b.ttlDays) });
       if (!r.ok) return NextResponse.json({ error: "error" in r ? r.error : "Не вдалося", kp: await kpCard(id) }, { status: 422 });
-    } else return NextResponse.json({ error: "action: publish | unpublish | options" }, { status: 400 });
+    } else if (b.action === "lang") {
+      const lang = b.lang == null || b.lang === "" ? null : parseKpLang(b.lang);
+      if (b.lang && !lang) return NextResponse.json({ error: "Мова КП: uk | pl | en | ru" }, { status: 400 });
+      await setKpLang(id, lang);
+    } else return NextResponse.json({ error: "action: publish | unpublish | options | lang" }, { status: 400 });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "Помилка" }, { status: 502 });
   }
-  return NextResponse.json({ kp: await kpCard(id) });
+  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id) });
 }

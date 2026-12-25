@@ -31,7 +31,25 @@ export function normalizeKp(raw: unknown): KpSettings {
   };
 }
 
-export type KpLang = "uk" | "ru" | "pl" | "en";
+import { KP_LANGS, type KpLang } from "@/lib/kpLabels";
+export { KP_LANGS, KP_LANG_LABEL, type KpLang } from "@/lib/kpLabels";
+export const KP_LANG_FIELD = "kp_lang"; // customFields key of the lead («Мова КП»)
+const isKpLang = (v: unknown): v is KpLang => typeof v === "string" && (KP_LANGS as string[]).includes(v);
+/** the language of the site page the request came from: /pl/…, /en/…, /ru/… → that; the root (Ukrainian) or unknown → null */
+export function siteLangOf(url: unknown): KpLang | null {
+  if (typeof url !== "string" || !url.trim()) return null;
+  let path = url.trim();
+  try { path = new URL(path, "https://x.invalid").pathname; } catch { return null; }
+  const m = /^\/(pl|en|ru|uk)(?:\/|$)/i.exec(path);
+  return m ? (m[1].toLowerCase() as KpLang) : "uk";
+}
+/** «Мова КП» of a lead: the owner's choice → the language of the site page of the request → Ukrainian */
+export function kpLangOf(customFields: unknown): { lang: KpLang; auto: boolean } {
+  const cf = customFields && typeof customFields === "object" ? (customFields as Record<string, unknown>) : {};
+  if (isKpLang(cf[KP_LANG_FIELD])) return { lang: cf[KP_LANG_FIELD] as KpLang, auto: false };
+  return { lang: siteLangOf(cf.page_url) ?? siteLangOf(cf.landing_page) ?? "uk", auto: true };
+}
+export function parseKpLang(v: unknown): KpLang | null { return isKpLang(v) ? v : null; }
 export type KpLead = {
   name: string; projectName?: string | null; amount?: number | null; currency?: string | null; service?: string | null;
   projectDeadline?: string | null; languages?: string | null; siteStructure?: string | null; niche?: string | null;
@@ -44,12 +62,15 @@ export function kpTitle(l: KpLead) { return (l.projectName?.trim() || l.name?.tr
 export function kpSiteType(i: Pick<KpInput, "lead" | "facts">) { return String(i.facts.siteType ?? i.lead.service ?? "").trim(); }
 export function kpDeadline(i: Pick<KpInput, "lead" | "facts">) { return String(i.facts.deadline ?? i.facts.kpDraft?.timeline ?? i.lead.projectDeadline ?? "").trim(); }
 const isCard = (t: string) => /візитк|визитк|business card|wizytówk/i.test(t);
+const LOCALE: Record<KpLang, string> = { uk: "uk-UA", ru: "ru-RU", pl: "pl-PL", en: "en-GB" };
+const FROM: Record<KpLang, string> = { uk: "від", ru: "от", pl: "od", en: "from" };
 /** the price shown: the lead's amount → the confirmed «від …» of the КП draft → the site's public «від 200 €» for a business card */
-export function kpPrice(i: Pick<KpInput, "lead" | "facts">): string {
+export function kpPrice(i: Pick<KpInput, "lead" | "facts"> & { lang?: KpLang }): string {
   const a = Number(i.lead.amount);
-  if (Number.isFinite(a) && a > 0) return `${new Intl.NumberFormat("uk-UA").format(a)} ${i.lead.currency === "UAH" ? "грн" : i.lead.currency === "USD" ? "$" : "€"}`;
+  const lang: KpLang = isKpLang(i.lang) ? i.lang : "uk";
+  if (Number.isFinite(a) && a > 0) return `${new Intl.NumberFormat(LOCALE[lang]).format(a)} ${i.lead.currency === "UAH" ? (lang === "uk" || lang === "ru" ? "грн" : "UAH") : i.lead.currency === "USD" ? "$" : "€"}`;
   if (i.facts.kpDraft?.price?.trim()) return i.facts.kpDraft.price.trim();
-  if (isCard(kpSiteType(i))) return `від ${SITE.prices[0].from} €`;
+  if (isCard(kpSiteType(i))) return `${FROM[lang]} ${SITE.prices[0].from} €`;
   return "";
 }
 /** what is missing for a КП (empty → may publish). The labels go into «КП не створено: бракує …». */
@@ -71,6 +92,29 @@ const T: Record<KpLang, Record<string, string>> = {
   en: { siteFor: "Website for", task: "Your task", goal: "Goal", solution: "Solution", langs: "Site languages", similar: "Similar projects", more: "See more projects", why: "Why AlphaDigital", sites: "websites", since: "studio since", marketing: "Marketing background: we build sites that bring leads", rating: "rating", reviews: "reviews", includes: "What's included", process: "Process and timeline", p1: "First version", p2: "Revisions", p3: "Finished site", terms: "Timeline", price: "Price and payment", pay1: "€50 at the start — counted towards the price", pay2: "50% after the first 2 blocks (minus €50)", pay3: "50% after the finished site", mono: "monobank instalments", next: "Next step", discuss: "Discuss", call: "Call", name: "Name", phone: "Phone", sent: "Thank you! We'll get in touch soon.", err: "Could not send — please call us.", slide: "Slide", seo: "SEO basics: structure, meta tags, sitemap", speed: "Fast loading on phones", leads: "Leads straight to Telegram and CRM", analytics: "Analytics: Google Analytics and goals", cart: "Catalogue, cart and checkout", page: "Page" },
 };
 const LANG_NAME: Record<string, string> = { uk: "Українська", ru: "Русский", pl: "Polski", en: "English", de: "Deutsch" };
+
+// ── «частина даних не цією мовою» ──
+// Facts from the conversation are never translated automatically: the owner sees which of them do not look like the КП language.
+const CYR = /[\u0400-\u04FF]/, UK_ONLY = /[іїєґ]/i, RU_ONLY = /[ыэъё]/i, LAT_WORD = /\b[A-Za-zÀ-ž]{3,}\b/g, CYR_WORD = /[\u0400-\u04FF]{3,}/g;
+function looksForeign(text: string, lang: KpLang): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (lang === "pl" || lang === "en") return CYR.test(t);
+  if (lang === "uk" && RU_ONLY.test(t)) return true;
+  if (lang === "ru" && UK_ONLY.test(t)) return true;
+  // uk / ru: a text written mostly in Latin words (brand names alone are fine)
+  const lat = (t.match(LAT_WORD) ?? []).length, cyr = (t.match(CYR_WORD) ?? []).length;
+  return lat >= 3 && lat > cyr;
+}
+/** the facts of the КП that are not in its language (labels for the warning); the client's name / company is never checked */
+export function kpForeignFields(i: Pick<KpInput, "lead" | "facts" | "lang">): string[] {
+  const f = i.facts, d = f.kpDraft;
+  const parts: [string, unknown[]][] = [
+    ["тип сайту", [kpSiteType(i)]], ["задача", [f.summary, d?.problem]], ["цілі", f.needs ?? []], ["рішення", [d?.solution]],
+    ["сторінки й блоки", (f.pages ?? []).flatMap((p) => [p.name, ...p.blocks])], ["терміни", [kpDeadline(i)]], ["ціна", [d?.price]],
+  ];
+  return parts.filter(([, vals]) => vals.some((v) => typeof v === "string" && looksForeign(v, i.lang))).map(([k]) => k);
+}
 
 // ── slides ──
 export const SLIDE_KEYS = ["cover", "task", "goal", "solution", "cases", "why", "includes", "process", "price", "next"] as const;
@@ -103,7 +147,7 @@ export function buildSlides(i: KpInput): Slide[] {
   const s: Slide[] = [];
   const title = kpTitle(i.lead);
   const type = kpSiteType(i);
-  const dateStr = i.date.toLocaleDateString(i.lang === "en" ? "en-GB" : i.lang === "pl" ? "pl-PL" : i.lang === "ru" ? "ru-RU" : "uk-UA", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Kyiv" });
+  const dateStr = i.date.toLocaleDateString(LOCALE[i.lang], { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Kyiv" });
   s.push({ key: "cover", dark: true, html: `<div class="logo">Alpha<b>Digital</b></div><p class="kicker">${esc(type)}</p><h1>${esc(t.siteFor)}<br><span>${esc(title)}</span></h1><p class="date">${esc(dateStr)}</p>` });
   const task = f.summary || f.kpDraft?.problem;
   if (task) s.push({ key: "task", dark: false, html: `<h2>${t.task}</h2><div class="lead">${para(task)}</div>` });
