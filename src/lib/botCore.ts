@@ -23,8 +23,8 @@ export const CLAIM_MAX = 200;
 /** reminders lose their sense with time: older than 6 h → closed as stale, never served */
 export const STALE_TYPES = new Set(["meeting.reminder", "meeting.confirm_client", "task.due", "morning.plan", "calls.next"]);
 /** never folded into a digest: meeting reminders and the call card need their own buttons now; the plan is a summary itself;
- *  «Закинь клієнту» carries the phone and the ready text */
-export const NEVER_GROUPED = new Set(["digest.batch", "meeting.reminder", "meeting.confirm_client", "morning.plan", "calls.next"]);
+ *  «Закинь клієнту» carries the phone and the ready text; transcript.ready is work for the bot (call id + answer url), a digest would lose it */
+export const NEVER_GROUPED = new Set(["digest.batch", "meeting.reminder", "meeting.confirm_client", "morning.plan", "calls.next", "transcript.ready"]);
 export const SILENT_PREFIXES = ["expired", "grouped into", "suppressed", "throttled"];
 
 export type Recipient = { telegramId: number; name: string };

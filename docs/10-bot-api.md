@@ -78,7 +78,7 @@
 
 - **Застарілі.** Нагадування старші за 6 год закриваються як застарілі й не видаються. Це стосується `meeting.reminder`, `meeting.confirm_client`, `task.due`, `morning.plan`, `calls.next`.
 - **Digest.** Понад 5 подій одній людині за один claim згортаються в одну `digest.batch`.
-  - Ніколи не групуються: `meeting.reminder`, `meeting.confirm_client`, `morning.plan`, `calls.next`.
+  - Ніколи не групуються: `meeting.reminder`, `meeting.confirm_client`, `morning.plan`, `calls.next`, `transcript.ready`.
 - **Тиша.** Тиха пора власника — 21:00–09:00 (налаштовується). Нагадування про задачі, план і дзвінки в цей час не створюються. `lead.new` і `task.auto_push` чекають до 09:00.
   - Виняток: нагадування про зустріч, яка сама починається в тишу.
 - **Тестовий режим.** Увімкнено за замовчуванням.
@@ -103,7 +103,7 @@
 | `calls.next` | Пн–пт о `workdayStart`: перший контакт | власнику | `contact{ lead{…, phone}, stage, idleDays, agreedAt, template }`, `left` | `called`, `no_answer`, `skip`, `later`, `open` |
 | `transcript.ready` | Mac-воркер розпізнав розмову з картки ліда («Розмови») | власнику | `lead`, `fields{ name, projectName, niche, service, budget, amount, currency, siteStructure, languages, projectDeadline, siteWhen, geo, comment }`, `call{ id, source, durationSec, language, createdAt, segments[{ start, end, text }], text }`, `answer{ method, path, url }` | `open` |
 | `chat.message` | Клієнт написав у Telegram / WhatsApp (розмова привʼязана до ліда). Сплеск повідомлень — один пуш на 2 хв. Тихі години 22:00–08:00 (час власника): пушів немає, крім лідів на «Попередньо погоджено» та «Інвойс»; нічне повідомлення — один пуш на клієнта о 08:00 (`night: true`) | власнику | `lead`, `channel`, `text` — готовий рядок «Олена (Квіткова Лавка): текст…» (до 140 символів), `night` | `open` |
-| `digest.batch` | Понад 5 подій одній людині за claim | тому ж | `count`, `counts{ leads, tasks, meetings, other }`, `links[]`, `items[]` (перші 10) | `open` |
+| `digest.batch` | Понад 5 подій одній людині за claim (`transcript.ready` не згортається ніколи) | тому ж | `count`, `counts{ leads, tasks, meetings, other }`, `links[]`, `items[]` (перші 10) | `open` |
 
 **Порядок черги дзвінків** (`queue`, `calls.next`):
 1. домовлені на час сьогодні;
