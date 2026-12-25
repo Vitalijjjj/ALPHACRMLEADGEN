@@ -142,7 +142,11 @@ async function notifyOwner(type: string, leadId: string, extra: Record<string, u
     if (!s.enabled) return;
     const lead = await db.lead.findUnique({ where: { id: leadId }, select: { id: true, number: true, name: true, phone: true } });
     if (!lead) return;
-    await enqueue(type, { recipients: [ownerOf(await getPeople())], chatId: null, buttons: ["open"], lead: leadObj(lead, s), ...extra }, { dueAt: now, key });
+    const who = `${lead.name || "Лід"} (#${lead.number})`;
+    const text = type === "kp.opened" ? `КП відкрито вперше: ${who}` : type === "kp.returned" ? `КП відкрито знову (після перерви від доби): ${who}`
+      : type === "kp.price_viewed" ? `У КП переглянуто «Вартість»${typeof extra.sec === "number" && extra.sec > 0 ? ` (${extra.sec} с)` : ""}: ${who}`
+      : type === "kp.discuss_clicked" ? `У КП натиснуто «Обговорити»: ${who}` : type === "kp.blocked" ? `КП не створено: ${who} — бракує ${(extra.missing as string[] | undefined ?? []).join(", ")}` : who;
+    await enqueue(type, { recipients: [ownerOf(await getPeople())], chatId: null, buttons: ["open"], lead: leadObj(lead, s), text, ...extra }, { dueAt: now, key });
   } catch (e) { console.error(`kp ${type}:`, e instanceof Error ? e.message : e); }
 }
 
@@ -265,7 +269,7 @@ export async function trackKp(body: Record<string, unknown>, now = new Date()) {
   if (kind === "open" && !prevOpen) await notifyOwner("kp.opened", kp.leadId, { first: true }, `kp-open1:${kp.leadId}`, now);
   else if (kind === "open" && prevOpen && now.getTime() - prevOpen.at.getTime() >= 24 * 3600_000) await notifyOwner("kp.returned", kp.leadId, { lastOpenAt: prevOpen.at.toISOString() }, `kp-ret:${kp.leadId}:${now.toISOString().slice(0, 10)}`, now);
   if (kind === "slide" && key === "price" && Number(priceBefore) === 0) await notifyOwner("kp.price_viewed", kp.leadId, { sec }, `kp-price:${kp.leadId}`, now);
-  if (kind === "click" && target === "discuss") await notifyOwner("kp.discuss", kp.leadId, {}, `kp-discuss:${kp.leadId}:${now.toISOString().slice(0, 13)}`, now);
+  if (kind === "click" && target === "discuss") await notifyOwner("kp.discuss_clicked", kp.leadId, {}, `kp-discuss:${kp.leadId}:${now.toISOString().slice(0, 13)}`, now);
   return { status: 204 } as const;
 }
 

@@ -104,7 +104,10 @@ test("КП: not published without the required data; published once all is there
     assert.deepEqual(card?.stats.clicks, { more_projects: 1, discuss: 1 });
     assert.equal(card?.url, `https://www.alphadigitalua.com/kp/${r2.slug}/`);
     const pushes = (await db.$queryRaw<{ type: string }[]>`SELECT "type" FROM "BotOutbox" ORDER BY "createdAt"`).map((x) => x.type);
-    assert.deepEqual(pushes.filter((t) => t.startsWith("kp.") && t !== "kp.blocked"), ["kp.opened", "kp.price_viewed", "kp.discuss"], "first open once, price once");
+    assert.deepEqual(pushes.filter((t) => t.startsWith("kp.") && t !== "kp.blocked"), ["kp.opened", "kp.price_viewed", "kp.discuss_clicked"], "first open once, price once");
+    const kpText = (await db.$queryRaw<{ type: string; payload: { text: string; lead: { id: string } } }[]>`SELECT "type","payload" FROM "BotOutbox" WHERE "type" LIKE 'kp.%' ORDER BY "createdAt"`);
+    assert.match(kpText.find((x) => x.type === "kp.opened")!.payload.text, /^КП відкрито вперше: Олена \(#\d+\)$/);
+    assert.match(kpText.find((x) => x.type === "kp.discuss_clicked")!.payload.text, /«Обговорити»/);
     // a return after 24 h+
     await db.$executeRaw`UPDATE "KpEvent" SET "at" = "at" - INTERVAL '2 days'`;
     await tr({ k: r2.slug, ev: "open", sid: "s3" });
