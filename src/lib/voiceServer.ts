@@ -148,7 +148,7 @@ export async function workerSync(body: SyncBody, now = new Date(), onReady?: (ca
   const retries = await db.$queryRaw<{ id: string }[]>`SELECT "id" FROM "LeadCall" WHERE "retry" = true AND "status" = 'queued'`;
   for (const r of retries) {
     if (have.includes(r.id)) { out.retry.push(r.id); await db.$executeRaw`UPDATE "LeadCall" SET "retry" = false, "updatedAt" = ${now} WHERE "id" = ${r.id}`; }
-    else await db.$executeRaw`UPDATE "LeadCall" SET "status" = 'error', "retry" = false, "error" = 'Аудіо вже видалено на Mac — завантаж файл ще раз', "updatedAt" = ${now} WHERE "id" = ${r.id}`;
+    else await db.$executeRaw`UPDATE "LeadCall" SET "status" = 'error', "retry" = false, "error" = 'Аудіо немає на Mac (не дійшло або вже видалене) — запиши ще раз або завантаж файл', "updatedAt" = ${now} WHERE "id" = ${r.id}`;
   }
   // held audio the CRM no longer needs → the worker deletes it
   if (have.length) {

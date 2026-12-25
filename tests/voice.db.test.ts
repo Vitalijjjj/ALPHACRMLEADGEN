@@ -105,7 +105,7 @@ test("Розмови: upload → queue → fake whisper → transcript in the CR
     await db.$executeRaw`UPDATE "LeadCall" SET "status" = 'error' WHERE "id" = ${c2.id}`;
     await V.retryCall(c2.id);
     await W.syncOnce(queue, cfg, toCrm);
-    assert.match((await V.getCall(c2.id))?.error ?? "", /Аудіо вже видалено/);
+    assert.match((await V.getCall(c2.id))?.error ?? "", /Аудіо немає на Mac/);
     const ws = await V.workerState();
     assert.equal(ws.alive, true);
     assert.equal((await V.workerState(Date.now() + 3 * 60_000)).alive, false, "no sync for 2+ min → the card warns");
