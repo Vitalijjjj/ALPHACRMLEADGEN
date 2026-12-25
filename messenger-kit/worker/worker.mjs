@@ -947,7 +947,7 @@ async function startWhatsApp(r) {
   // Вхідні дзвінки. Підключений пристрій бачить початок і кінець дзвінка; чи відповіли на телефоні — відомо не завжди,
   // тому «пропущений» пишемо лише тоді, коли WhatsApp сам повідомив, що ніхто не взяв слухавку
   const waCalls = new Map()
-  sock.ev.on('call', calls => {
+  sock.ev.on('call', async calls => {
     for (const c of calls) {
       try {
         if (!c?.id || c.isGroup) continue
@@ -957,8 +957,9 @@ async function startWhatsApp(r) {
         if (!['timeout', 'reject', 'terminate'].includes(c.status)) continue
         waCalls.delete(c.id)
         if (waCalls.size > 200) waCalls.clear()
-        const jid = known?.jid ?? c.chatId ?? c.from
+        let jid = known?.jid ?? c.chatId ?? c.from
         if (!jid || jid.endsWith('@g.us')) continue
+        if (jid.endsWith('@lid')) { const pn = await waPnFor(sock, jid); if (pn) jid = pn }
         const durationSec = known?.acceptedAt ? Math.max(1, Math.round((new Date(c.date ?? Date.now()).getTime() - new Date(known.acceptedAt).getTime()) / 1000)) : 0
         const status = durationSec ? 'answered' : c.status === 'timeout' ? 'missed' : c.status === 'reject' ? 'busy' : 'unknown'
         const call = { id: String(c.id), status, durationSec, video: !!(known?.video ?? c.isVideo) }
@@ -976,8 +977,11 @@ async function startWhatsApp(r) {
     if (type !== 'notify') return
     for (const m of messages) {
       try {
-        const jid = m.key?.remoteJid ?? ''
+        let jid = m.key?.remoteJid ?? ''
         if (!jid || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue
+        // Нова адресація WhatsApp: особистий чат може прийти з адреси @lid. Зводимо її до адреси за номером, щоб розмова
+        // не роздвоювалась у CRM (відповідь піде за тим самим номером, Baileys 7 сам перекладе його на @lid)
+        if (jid.endsWith('@lid')) { const pn = await waPnFor(sock, jid, m.key.remoteJidAlt ?? m.key.senderPn); if (pn) jid = pn }
         // Групи читаємо лише ті, що дозволила CRM (linkedChats)
         const group = jid.endsWith('@g.us')
         if (group && !isLinked(r.id, jid)) continue
@@ -987,8 +991,8 @@ async function startWhatsApp(r) {
         const kind = body.imageMessage ? 'photo' : body.videoMessage ? 'video' : body.audioMessage ? (body.audioMessage.ptt ? 'voice' : 'audio')
           : body.documentMessage ? 'document' : body.stickerMessage ? 'sticker' : body.locationMessage ? 'location' : body.contactMessage ? 'contact' : null
         const caption = body.conversation ?? body.extendedTextMessage?.text ?? body.imageMessage?.caption ?? body.videoMessage?.caption ?? body.documentMessage?.caption ?? ''
-        // Номер співрозмовника: зі звичайної адреси або з поля senderPn (нові адреси @lid)
-        const pnJid = jid.endsWith('@s.whatsapp.net') ? jid : (m.key.senderPn ?? m.key.participantPn ?? '')
+        // Номер співрозмовника: зі звичайної адреси або з полів *Alt / senderPn (нові адреси @lid)
+        const pnJid = jid.endsWith('@s.whatsapp.net') ? jid : (m.key.remoteJidAlt ?? m.key.participantAlt ?? m.key.senderPn ?? m.key.participantPn ?? '')
         const phone = !group && pnJid ? pnJid.split('@')[0].split(':')[0] : null
         let text = caption
         let file = null
@@ -1024,14 +1028,31 @@ async function startWhatsApp(r) {
   })
 }
 
+// Адреса @lid → звичайна адреса за номером (…@s.whatsapp.net): з поля повідомлення або з таблиці відповідностей Baileys 7
+async function waPnFor(sock, lid, alt) {
+  if (alt && String(alt).endsWith('@s.whatsapp.net')) return baileys.jidNormalizedUser(alt)
+  try { const pn = await sock.signalRepository?.lidMapping?.getPNForLID(lid); return pn ? baileys.jidNormalizedUser(pn) : null } catch { return null }
+}
+
+// Помилка WhatsApp для журналу: крок, код і текст відповіді сервера (без вмісту повідомлення)
+function waErr(step, e) {
+  const code = e?.output?.statusCode ?? e?.data?.attrs?.code ?? e?.data?.code
+  const err = new Error(String(e?.message ?? e))
+  err.logDetail = `${step}: ${code ? `код ${code}, ` : ''}${String(e?.message ?? e).slice(0, 120)}`
+  return err
+}
+
 async function sendWhatsApp(r, m) {
   let jid = m.peer && !m.peer.startsWith('pending:') ? m.peer : null
   if (!jid) {
     const digits = String(m.phone ?? '').replace(/\D/g, '')
     if (!digits) throw new Error('У клієнта не вказано телефон для WhatsApp')
-    const [res] = await r.sock.onWhatsApp(digits)
+    const own = String(r.sock.user?.id ?? '').split(':')[0].split('@')[0]
+    if (own && own === digits) throw new Error('Це номер самого підключеного акаунта WhatsApp — собі з CRM не пишемо')
+    let res
+    try { [res] = await r.sock.onWhatsApp(digits) ?? [] } catch (e) { throw waErr('перевірка номера', e) }
     if (!res?.exists) throw new Error(`Номер +${digits} не зареєстрований у WhatsApp`)
-    jid = res.jid
+    jid = baileys.jidNormalizedUser(res.jid)
   }
   let content = { text: m.text }
   let disk = null
@@ -1057,7 +1078,7 @@ async function sendWhatsApp(r, m) {
   let sent
   // Відповідь цитатою. У групі чуже повідомлення без даних про автора процитувати не можна — там відповідь лишається зв'язком у CRM
   const q = m.replyTo?.externalId && (m.replyTo.out || !jid.endsWith('@g.us')) ? { quoted: { key: { remoteJid: jid, id: String(m.replyTo.externalId), fromMe: !!m.replyTo.out }, message: { conversation: String(m.replyTo.text ?? '') || '…' } } } : undefined
-  try { sent = await r.sock.sendMessage(jid, content, q) } finally { disk?.drop() }
+  try { sent = await r.sock.sendMessage(jid, content, q) } catch (e) { throw waErr('відправка', e) } finally { disk?.drop() }
   r.sentIds.add(sent.key.id)
   return { externalId: sent.key.id, peer: jid }
 }
@@ -1329,7 +1350,7 @@ async function sendOne(m) {
     const msg = String(e?.errorMessage ?? e?.message ?? e)
     const text = /FLOOD|PEER_FLOOD/.test(msg) ? 'Telegram тимчасово обмежив відправку з цього акаунта (забагато повідомлень незнайомим людям)'
       : /PRIVACY/.test(msg) ? 'Користувач заборонив писати йому незнайомим' : msg
-    log(`${r.channel} ${r.id}: не надіслано —`, msg)
+    log(`${r.channel} ${r.id}: не надіслано —`, e?.logDetail ?? msg)
     pushEvent({ type: 'status', accountId: m.accountId, messageId: m.id, status: 'failed', error: text.slice(0, 300) })
   }
 }
