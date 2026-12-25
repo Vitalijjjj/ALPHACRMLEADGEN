@@ -82,10 +82,18 @@ async function notifyOwner(type: string, leadId: string, extra: Record<string, u
 }
 
 /**
+ * Вимикач КП (рішення власника 25.12.2026): публікація КП на сайт — окремий етап релізу. Без KP_PUBLISH_ENABLED=1 перехід на стадію
+ * «Комерційна пропозиція» нічого не публікує (ні нотаток, ні push), кнопки публікації немає, вкладка «КП» каже «окремим етапом».
+ */
+export const kpPublishEnabled = () => /^(1|true|yes|on)$/i.test((process.env.KP_PUBLISH_ENABLED ?? "").trim());
+export const KP_OFF_TEXT = "Публікація КП на сайт — окремим етапом (зараз вимкнена)";
+
+/**
  * Build and upload (or refresh) the КП of a lead. The same lead keeps the same address. Missing required data → nothing is
  * published, the card says «КП не створено: бракує …» and the owner gets a push (kp.blocked).
  */
 export async function publishKp(leadId: string, o: { now?: Date; reason?: "stage" | "manual" } = {}) {
+  if (!kpPublishEnabled()) return { ok: false, error: KP_OFF_TEXT, off: true } as const;
   await ensureKpSchema();
   const now = o.now ?? new Date();
   const settings = await getKpSettings();
@@ -151,6 +159,7 @@ export async function setKpOptions(leadId: string, o: { pin?: string | null; ttl
 /** the stage hook: the lead reached the КП stage → publish / refresh (never throws) */
 export async function afterKpStage(lead: { id: string; status: string }) {
   try {
+    if (!kpPublishEnabled()) return null;
     const s = await getKpSettings();
     if (lead.status !== s.stageId) return null;
     return await publishKp(lead.id, { reason: "stage" });

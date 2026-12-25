@@ -15,6 +15,7 @@ after(async () => { if (on) { const { db } = await import("@/lib/db"); await db.
 test("КП: not published without the required data; published once all is there; no CRM in the HTML; PIN; same address; unpublish; tracking", { skip }, async () => {
   process.env.APP_URL = "https://alphacrmleadgen.vercel.app";
   process.env.KP_TRACK_SECRET = "test-kp-track-secret";
+  process.env.KP_PUBLISH_ENABLED = "1";
   const { db, ensureSchema } = await import("@/lib/db");
   await ensureSchema();
   const K = await import("@/lib/kpServer");

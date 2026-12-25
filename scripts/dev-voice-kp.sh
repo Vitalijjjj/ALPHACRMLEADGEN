@@ -14,6 +14,8 @@ case "$DATABASE_URL" in
   *) echo "DATABASE_URL у .env.local не локальна — зупиняюсь (тестове середовище не налаштоване)."; exit 1 ;;
 esac
 export DATABASE_URL DIRECT_URL="$DATABASE_URL"
+# Локально КП можна перевіряти (у локальну теку, KP_LOCAL_DIR); на проді вимикач KP_PUBLISH_ENABLED не задано — окремий етап
+export KP_PUBLISH_ENABLED="${KP_PUBLISH_ENABLED:-1}"
 docker start crm-postgres >/dev/null 2>&1 || { echo "Не вдалося запустити Docker-контейнер crm-postgres (Docker Desktop увімкнено?)"; exit 1; }
 for i in 1 2 3 4 5 6 7 8 9 10; do docker exec crm-postgres pg_isready -q && break; sleep 1; done
 DB=$(printf '%s' "$DATABASE_URL" | sed -E 's#^[^/]*//[^/]*/([^?]+).*#\1#')

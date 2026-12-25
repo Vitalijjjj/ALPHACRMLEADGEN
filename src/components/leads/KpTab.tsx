@@ -12,7 +12,7 @@ type Kp = {
   stats: { opens: number; lastOpen: string | null; maxSlide: number; total: number; priceSec: number; clicks: Record<string, number> };
 };
 type LangInfo = { lang: KpLang; auto: boolean; foreign: string[] };
-type Resp = { kp: Kp | null; lang: LangInfo | null };
+type Resp = { kp: Kp | null; lang: LangInfo | null; enabled?: boolean };
 const btn = "flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-white/[0.1] text-xs text-[var(--text)] hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40";
 const fmt = (d: string) => new Date(d).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Kyiv" });
 
@@ -31,12 +31,20 @@ export default function KpTab({ leadId, canEdit, onChanged }: { leadId: string; 
     try {
       const r = await fetch(`/api/leads/${leadId}/kp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      if (j.kp !== undefined) qc.setQueryData(key, { kp: j.kp, lang: j.lang ?? q.data?.lang ?? null });
+      if (j.kp !== undefined) qc.setQueryData(key, { kp: j.kp, lang: j.lang ?? q.data?.lang ?? null, enabled: j.enabled ?? q.data?.enabled });
       if (!r.ok) throw new Error(j.error ?? String(r.status));
       toast({ kind: "success", title: "КП", text: ok, duration: 1800 }); onChanged();
     } catch (e) { toastError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   const s = kp?.stats;
+  // Вимикач КП (KP_PUBLISH_ENABLED): публікація на сайт — окремим етапом
+  if (q.data && q.data.enabled === false) return (
+    <div className="p-4 sm:p-6 max-w-3xl space-y-3">
+      <div className="flex items-center gap-2"><Presentation size={16} className="text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text)]">КП-презентація</h3></div>
+      <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-sm text-[var(--text-muted)]">Публікація КП на сайт — окремим етапом. Зараз перехід на стадію «Комерційна пропозиція» нічого не публікує.</p>
+      <a className={`${btn} w-fit`} href={`/api/leads/${leadId}/kp/preview`} target="_blank" rel="noopener noreferrer"><Eye size={13} /> Прев&apos;ю</a>
+    </div>
+  );
   const clicks = s ? Object.entries(s.clicks).map(([k, n]) => `${CLICK_LABEL[k] ?? k}${n > 1 ? ` ×${n}` : ""}`) : [];
   return (
     <div className="p-4 sm:p-6 max-w-3xl space-y-4">

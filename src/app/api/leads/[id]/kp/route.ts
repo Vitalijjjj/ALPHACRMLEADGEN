@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
-import { kpCard, kpLangCard, publishKp, setKpLang, setKpOptions, unpublishKp } from "@/lib/kpServer";
+import { KP_OFF_TEXT, kpCard, kpLangCard, kpPublishEnabled, publishKp, setKpLang, setKpOptions, unpublishKp } from "@/lib/kpServer";
 import { parseKpLang } from "@/lib/kp";
 
 async function gate(id: string, action: "view" | "edit") {
@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const g = await gate(id, "view");
   if ("error" in g) return g.error;
-  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id) });
+  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id), enabled: kpPublishEnabled() });
 }
 
 // POST { action: "publish" | "unpublish" | "options" | "lang", pin?, ttlDays?, lang? (uk|pl|en|ru, null = automatic) } — «Оновити КП», «Зняти з публікації», PIN / термін дії.
@@ -28,6 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const g = await gate(id, "edit");
   if ("error" in g) return g.error;
   const b = (await req.json().catch(() => ({}))) as { action?: string; pin?: string | null; ttlDays?: number; lang?: string | null };
+  // Вимикач КП: поки публікація — окремий етап, змінювати КП нічого
+  if (!kpPublishEnabled() && b.action !== "lang") return NextResponse.json({ error: KP_OFF_TEXT, enabled: false }, { status: 409 });
   try {
     if (b.action === "publish") {
       const r = await publishKp(id, { reason: "manual" });
@@ -45,5 +47,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : "Помилка" }, { status: 502 });
   }
-  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id) });
+  return NextResponse.json({ kp: await kpCard(id), lang: await kpLangCard(id), enabled: kpPublishEnabled() });
 }
