@@ -102,6 +102,7 @@
 | `morning.plan` | Пн–пт, за 30 хв до `workdayStart` (12:00) | власнику | `day`, `meetings[]`, `tasks[]`, `queue[]`, `prepayment[]`, `prepaymentDays` | `calls_next`, `open` |
 | `calls.next` | Пн–пт о `workdayStart`: перший контакт | власнику | `contact{ lead{…, phone}, stage, idleDays, agreedAt, template }`, `left` | `called`, `no_answer`, `skip`, `later`, `open` |
 | `transcript.ready` | Mac-воркер розпізнав розмову з картки ліда («Розмови») | власнику | `lead`, `fields{ name, projectName, niche, service, budget, amount, currency, siteStructure, languages, projectDeadline, siteWhen, geo, comment }`, `call{ id, source, durationSec, language, createdAt, segments[{ start, end, text }], text }`, `answer{ method, path, url }` | `open` |
+| `chat.message` | Клієнт написав у Telegram / WhatsApp (розмова привʼязана до ліда). Сплеск повідомлень — один пуш на 2 хв. Тихі години 22:00–08:00 (час власника): пушів немає, крім лідів на «Попередньо погоджено» та «Інвойс»; нічне повідомлення — один пуш на клієнта о 08:00 (`night: true`) | власнику | `lead`, `channel`, `text` — готовий рядок «Олена (Квіткова Лавка): текст…» (до 140 символів), `night` | `open` |
 | `digest.batch` | Понад 5 подій одній людині за claim | тому ж | `count`, `counts{ leads, tasks, meetings, other }`, `links[]`, `items[]` (перші 10) | `open` |
 
 **Порядок черги дзвінків** (`queue`, `calls.next`):

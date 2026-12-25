@@ -14,6 +14,8 @@ import MessengerIcon, { messengerHref, preferredMessenger } from "@/components/u
 import { leadDisplayName, hasRealName } from "@/lib/leadOptions";
 import { resolveStage, type CrmSettings, type Funnel, type Stage } from "@/lib/crmSettings";
 import { LeadStepDots } from "@/components/leads/StepDots";
+import UnreadBadge from "@/components/chat/UnreadBadge";
+import { useChatUnread } from "@/components/chat/useChatUnread";
 
 // Bitrix-style kanban for the «Ліди» page: one column per stage of the funnel (+ Виграш / Програш),
 // colored arrow headers with count and sum, quick «+», drag & drop between stages.
@@ -71,6 +73,7 @@ function Card<T extends KanbanLead>({
   const [copied, setCopied] = useState(false);
   const named = hasRealName(lead);
   const tasks = useOpenTasksByLead().get(lead.id);
+  const unread = useChatUnread().deals[lead.id];
   const side = "w-5 h-5 max-sm:w-8 max-sm:h-8 flex items-center justify-center rounded text-[var(--text-dim)] transition-colors cursor-pointer";
 
   return (
@@ -87,6 +90,7 @@ function Card<T extends KanbanLead>({
           <p data-private="name" className={`flex-1 min-w-0 text-[12px] max-sm:text-[14px] font-semibold leading-snug line-clamp-2 ${named ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
             {leadDisplayName(lead)}
           </p>
+          <UnreadBadge n={unread} className="mt-[1px]" />
         </div>
         <p data-private="niche" className="text-[11px] max-sm:text-[12px] leading-snug truncate mt-0.5 self-start max-w-full" style={{ color: lead.niche ? "var(--text-muted)" : "var(--text-dim)" }}>
           {lead.niche || "Ніша не вказана"}

@@ -21,6 +21,7 @@ import FxRate from "@/components/layout/FxRate";
 import { useQuery } from "@tanstack/react-query";
 import type { AdSettings } from "@/lib/adTypes";
 import { isHiddenType, typeSlug } from "@/lib/paidTraffic";
+import { useChatUnread, unreadLabel } from "@/components/chat/useChatUnread";
 
 const nav: { key: PageKey; href: string; icon: typeof LayoutDashboard; label: string }[] = [
   { key: "crm",       href: "/leads",  icon: Users,           label: "CRM" },
@@ -33,7 +34,7 @@ const nav: { key: PageKey; href: string; icon: typeof LayoutDashboard; label: st
 // at the bottom, above «Вийти»
 const settingsItem = { key: "settings" as PageKey, href: "/settings", icon: Settings, label: "Налаштування" };
 
-function NavLink({ item, active, onClick }: { item: typeof settingsItem; active: boolean; onClick?: () => void }) {
+function NavLink({ item, active, onClick, badge }: { item: typeof settingsItem; active: boolean; onClick?: () => void; badge?: number }) {
   const Icon = item.icon;
   return (
     <Link
@@ -58,6 +59,10 @@ function NavLink({ item, active, onClick }: { item: typeof settingsItem; active:
     >
       <Icon size={15} />
       {item.label}
+      {!!badge && (
+        <span aria-label={`Непрочитаних: ${badge}`} style={{ marginLeft: "auto", minWidth: 18, height: 18, padding: "0 5px", borderRadius: 999, fontSize: 11, fontWeight: 700, lineHeight: "18px", textAlign: "center",
+          ...(active ? { background: "#000", color: "var(--accent)" } : { background: "var(--accent)", color: "#000" }) }}>{unreadLabel(badge)}</span>
+      )}
     </Link>
   );
 }
@@ -246,6 +251,7 @@ function NavContent({ onLinkClick, controls }: { onLinkClick?: () => void; contr
   // until the role is known show nothing extra (avoids flashing pages the user cannot open);
   // вкладки, сховані в «Налаштування → Доступи → Вкладки меню», не показуються нікому
   const allowed = (key: PageKey) => loaded && canPage(access, key) && !settings.hiddenPages.includes(key);
+  const unreadTotal = useChatUnread(allowed("messages")).total;
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
@@ -277,7 +283,7 @@ function NavContent({ onLinkClick, controls }: { onLinkClick?: () => void; contr
         {loaded && <DashGroup path={path} onLinkClick={onLinkClick} allowed={allowed} />}
         {nav.filter((n) => allowed(n.key)).map((n) => (
           <Fragment key={n.href}>
-            <NavLink item={n} active={isActive(n.href)} onClick={onLinkClick} />
+            <NavLink item={n} active={isActive(n.href)} onClick={onLinkClick} badge={n.key === "messages" ? unreadTotal : undefined} />
             {/* «P&L» group goes right after «Задачі» */}
             {/* after «Задачі» — «Облік» */}
             {n.key === "tasks" && <PnlGroup path={path} onLinkClick={onLinkClick} allowed={allowed} />}

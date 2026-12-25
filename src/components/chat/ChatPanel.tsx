@@ -1,6 +1,8 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { CHAT_UNREAD_KEY } from '@/components/chat/useChatUnread'
 import { AlertTriangle, AlarmClock, Check, CheckCheck, Clock, CornerUpLeft, History, Paperclip, Pencil, SendHorizontal, Smile, SmilePlus, Trash2, X } from 'lucide-react'
 import { SMALL_FILE_BYTES, sizeLabel } from '@/lib/messenger/limits'
 import { TemplatePicker, type TemplateVars } from './TemplatePicker'
@@ -101,6 +103,7 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
   const lastId = useRef('')
   const seq = useRef(0)
 
+  const qc = useQueryClient()
   const url = `/api/chat/deal/${dealId}`
   const load = useCallback(async () => {
     const n = ++seq.current
@@ -122,7 +125,8 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
   useEffect(() => { if (!editing) try { if (text) sessionStorage.setItem(draftKey, text); else sessionStorage.removeItem(draftKey) } catch {} }, [text, editing, draftKey])
   useEffect(() => {
     const tail = data?.messages.at(-1)?.id ?? ''
-    if (tail !== lastId.current) { lastId.current = tail; listRef.current?.scrollTo({ top: listRef.current.scrollHeight }) }
+    // нове повідомлення відкрилось у картці → воно прочитане: лічильники в меню й на картках оновлюються одразу
+    if (tail !== lastId.current) { lastId.current = tail; listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); void qc.invalidateQueries({ queryKey: CHAT_UNREAD_KEY }) }
   }, [data])
 
   // Розмова порожня — один раз просимо сервіс пошукати стару переписку з клієнтом у Telegram (нічого не надсилається)

@@ -330,7 +330,7 @@ export async function ingestEvent(e: WorkerEvent) {
   // Розмова, почата з картки ліда, теж має лід (resolveThread знаходить її за попередніми повідомленнями). Лід видалено — зберігати нікуди
   if (!thread) return
   const direction = e.direction === 'out' ? 'out' : 'in'
-  await prisma.chatMessage.create({
+  const created = await prisma.chatMessage.create({
     data: {
       accountId: e.accountId, channel: account.channel, peer: e.peer, peerName: e.peerName ?? null,
       peerUsername: e.peerUsername ?? null, peerPhone: e.peerPhone ?? null, direction, text, externalId: e.externalId,
@@ -340,13 +340,19 @@ export async function ingestEvent(e: WorkerEvent) {
       replyToExt: typeof e.replyTo === 'string' && e.replyTo ? e.replyTo.slice(0, 120) : null,
     },
     // Дубль (те саме повідомлення прийшло вдруге) — не помилка; будь-який інший збій має дійти до сервісу, щоб він надіслав ще раз
-  }).catch(err => { if ((err as { code?: string })?.code !== 'P2002') throw err })
+    select: { id: true },
+  }).catch(err => { if ((err as { code?: string })?.code !== 'P2002') throw err; return null })
   // Відновлена стара переписка угоду не «оживляє»: ні дати останньої дії, ні позначки першої відповіді
   if (e.history) return
   if (thread?.dealId) await touchDeal(thread.dealId).catch(() => {})
   // Дзвінок у месенджері (e.call) уже лежить у розмові рядком; тут можна додати запис у власний журнал дзвінків
   // Менеджер написав клієнту з телефона — теж відповідь на заявку
   if (thread?.dealId && direction === 'out' && !e.call) await onManagerReply(thread.dealId, null)
+  // Клієнт написав — пуш власнику через бота (тихі години 22:00–08:00, крім гарячих стадій; повтор того самого повідомлення — без пушу)
+  if (created && thread?.dealId && direction === 'in' && !e.call) {
+    const { notifyChatIncoming } = await import('@/lib/chatNotifyServer')
+    await notifyChatIncoming({ dealId: thread.dealId, channel: account.channel, text, fileName: e.fileName ?? null, messageId: created.id })
+  }
 }
 
 // ───────── Угода чекає реакції: клієнт написав або дзвонив ─────────
@@ -524,7 +530,7 @@ export async function unreadFor(userId: string) {
     SELECT m."accountId", m."peer", m."dealId", m."contactId", count(*) AS n, max(m."createdAt") AS last
     FROM "ChatMessage" m
     LEFT JOIN "ChatRead" r ON r."userId" = ${userId} AND r."accountId" = m."accountId" AND r."peer" = m."peer"
-    WHERE m."direction" = 'in' AND m."createdAt" > now() - interval '60 days' AND (r."readAt" IS NULL OR m."createdAt" > r."readAt")
+    WHERE m."direction" = 'in' AND m."readAt" IS NULL AND m."createdAt" > now() - interval '60 days' AND (r."readAt" IS NULL OR m."createdAt" > r."readAt")
     GROUP BY 1, 2, 3, 4`
   return rows.map(r => ({ accountId: r.accountId, peer: r.peer, dealId: r.dealId, contactId: r.contactId, count: Number(r.n), last: r.last }))
 }
@@ -532,7 +538,8 @@ export async function unreadFor(userId: string) {
 /** Непрочитані однієї угоди — для лічильника на вкладці, без перебору всієї скриньки. where — те саме, що бачить співробітник у переписці угоди (dealChatWhere). */
 export async function unreadForDeal(userId: string, where: object) {
   const rows = await prisma.chatMessage.findMany({
-    where: { AND: [where, { direction: 'in', createdAt: { gt: new Date(Date.now() - 60 * 86400_000) } }] },
+    // readAt уже стоїть у відновленої старої переписки — вона не «нова»
+    where: { AND: [where, { direction: 'in', readAt: null, createdAt: { gt: new Date(Date.now() - 60 * 86400_000) } }] },
     select: { accountId: true, peer: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 500,
   })
   if (!rows.length) return 0

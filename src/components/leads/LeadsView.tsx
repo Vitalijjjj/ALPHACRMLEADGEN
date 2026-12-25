@@ -38,6 +38,8 @@ import { buildGroups, groupLabels, type LeadGroup } from "@/lib/leadGroups";
 import { relLabel } from "@/lib/leadRelations";
 import { PrivacyButton } from "@/components/ui/Privacy";
 import { TaskFlag, useOpenTasksByLead } from "@/components/tasks/TaskFlag";
+import UnreadBadge from "@/components/chat/UnreadBadge";
+import { useChatUnread } from "@/components/chat/useChatUnread";
 
 // Convert UTC ISO string to Europe/Warsaw (UTC+2) for datetime-local input
 function toWarsawInput(utcStr: string): string {
@@ -195,6 +197,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   const [doneFetch, setDoneFetch] = useState<unknown>(null);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const openTasks = useOpenTasksByLead();
+  const chatUnread = useChatUnread();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [closingLead, setClosingLead] = useState<{ lead: Lead; kind?: "win" | "loss" } | null>(null);
   const [view, setViewState] = useState<View>("list");
@@ -547,6 +550,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     <div data-private="name" title={leadDisplayName(lead)} className={`text-[13px] font-medium truncate max-w-[240px] leading-tight ${hasRealName(lead) ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
                       {leadDisplayName(lead)}
                     </div>
+                    <UnreadBadge n={chatUnread.deals[lead.id]} />
                   </div>
                   {lead.niche && <div data-private="niche" className="text-[11px] text-[var(--text-muted)] truncate max-w-[160px] leading-tight mt-0.5">{lead.niche}</div>}
                   {o.badge}{o.chip}
