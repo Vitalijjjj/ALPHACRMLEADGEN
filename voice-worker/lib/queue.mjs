@@ -19,7 +19,8 @@ export class Queue {
   get(id) { try { return JSON.parse(readFileSync(this.jobFile(id), "utf8")); } catch { return null; } }
   put(job) { this.write(this.jobFile(job.callId), job); return job; }
   audioPath(job) { return join(this.q, `${job.callId}.${job.ext}`); }
-  add(callId, ext, now = Date.now()) { return this.put({ callId, ext, state: "queued", attempts: 0, createdAt: now, updatedAt: now }); }
+  /** hint = { name, niche } of the lead for the whisper prompt (kept with the job, gone with it) */
+  add(callId, ext, now = Date.now(), hint = null) { return this.put({ callId, ext, state: "queued", attempts: 0, createdAt: now, updatedAt: now, ...(hint ? { hint } : {}) }); }
   /** on start: interrupted jobs go back to the queue */
   recover(now = Date.now()) {
     let n = 0;

@@ -60,6 +60,14 @@ export async function getCall(id: string): Promise<CallRow | null> {
 export const workerSecret = () => process.env.VOICE_WORKER_SECRET ?? "";
 export const workerUrl = () => (process.env.VOICE_WORKER_URL || "http://127.0.0.1:3005").replace(/\/+$/, "");
 
+/** { name, niche } → base64url JSON for the worker's x-hint header ("" when there is nothing useful) */
+export function whisperHint(l: { name?: string | null; niche?: string | null } | null): string {
+  const first = (l?.name ?? "").trim().split(/\s+/)[0] ?? "";
+  const name = /^(угода|лід|lead)$/i.test(first) || /^[#\d+]/.test(first) ? "" : first.slice(0, 40);
+  const niche = (l?.niche ?? "").trim().slice(0, 60);
+  return name || niche ? Buffer.from(JSON.stringify({ name, niche }), "utf8").toString("base64url") : "";
+}
+
 /** a new call: the row + where / how the browser hands the audio to the Mac worker */
 export async function createCall(leadId: string, o: { source: "record" | "upload"; fileName?: string | null; durationSec?: number | null; userId?: string | null }) {
   await ensureVoiceSchema();
@@ -70,7 +78,9 @@ export async function createCall(leadId: string, o: { source: "record" | "upload
   const id = `call_${randomBytes(12).toString("hex")}`;
   const name = (o.fileName ?? "").replace(/[\\/\0]/g, "_").slice(0, 120) || null;
   await db.$executeRaw`INSERT INTO "LeadCall" ("id","leadId","source","fileName","durationSec","userId") VALUES (${id}, ${leadId}, ${o.source}, ${name}, ${dur}, ${o.userId ?? null})`;
-  return { id, upload: { url: `${workerUrl()}/upload`, token: uploadToken(secret, id) } } as const;
+  // whisper prompt hint: the client's first name and niche (the browser hands it to the worker with the audio; nothing else of the lead)
+  const lead = await db.lead.findUnique({ where: { id: leadId }, select: { name: true, niche: true } });
+  return { id, upload: { url: `${workerUrl()}/upload`, token: uploadToken(secret, id), hint: whisperHint(lead) } } as const;
 }
 
 /** «Повторити»: only a failed call; the worker re-runs it if it still has the audio, otherwise the call says so */

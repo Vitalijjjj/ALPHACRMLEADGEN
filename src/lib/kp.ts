@@ -149,7 +149,8 @@ export function buildSlides(i: KpInput): Slide[] {
   const type = kpSiteType(i);
   const dateStr = i.date.toLocaleDateString(LOCALE[i.lang], { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Kyiv" });
   s.push({ key: "cover", dark: true, html: `<div class="logo">Alpha<b>Digital</b></div><p class="kicker">${esc(type)}</p><h1>${esc(t.siteFor)}<br><span>${esc(title)}</span></h1><p class="date">${esc(dateStr)}</p>` });
-  const task = f.summary || f.kpDraft?.problem;
+  // the client-facing «problem» of the КП draft first; the call summary is the owner's note (budget, competitors, «send the КП tomorrow»)
+  const task = f.kpDraft?.problem || f.summary;
   if (task) s.push({ key: "task", dark: false, html: `<h2>${t.task}</h2><div class="lead">${para(task)}</div>` });
   if (f.needs?.length) s.push({ key: "goal", dark: true, html: `<h2>${t.goal}</h2><ul class="ticks">${f.needs.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` });
   const pages: PageBlock[] = f.pages ?? [];

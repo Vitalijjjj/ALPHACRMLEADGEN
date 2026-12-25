@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Queue } from "./lib/queue.mjs";
 import { checkUploadToken } from "./lib/token.mjs";
+import { parseHint } from "./lib/prompt.mjs";
 import { transcribe } from "./lib/transcribe.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -49,7 +50,7 @@ export function makeServer(queue, c = cfg, onQueued = () => {}) {
     const send = (code, body) => { res.writeHead(code, head); res.end(JSON.stringify(body)); };
     if (req.method === "OPTIONS") {
       if (!allowed) return send(403, { error: "origin" });
-      res.writeHead(204, { ...head, "Access-Control-Allow-Methods": "POST, GET", "Access-Control-Allow-Headers": "content-type, x-upload-token, x-file-name", "Access-Control-Allow-Private-Network": "true", "Access-Control-Max-Age": "600" });
+      res.writeHead(204, { ...head, "Access-Control-Allow-Methods": "POST, GET", "Access-Control-Allow-Headers": "content-type, x-upload-token, x-file-name, x-hint", "Access-Control-Allow-Private-Network": "true", "Access-Control-Max-Age": "600" });
       return res.end();
     }
     if (req.method === "GET" && req.url === "/health") return send(200, { ok: true, queue: queue.jobs().filter((j) => j.state !== "error").length });
@@ -71,7 +72,7 @@ export function makeServer(queue, c = cfg, onQueued = () => {}) {
       if (failed) return;
       if (!size) { rmSync(part, { force: true }); return send(400, { error: "Порожній файл" }); }
       renameSync(part, join(queue.q, `${callId}.${ext}`));
-      queue.add(callId, ext);
+      queue.add(callId, ext, Date.now(), parseHint(req.headers["x-hint"]));
       queue.report({ callId, status: "queued" });
       log("queued", callId, `${Math.round(size / 1024)} KB`);
       send(202, { ok: true, callId });
@@ -108,7 +109,7 @@ export async function workOnce(queue, c = cfg) {
   const t0 = Date.now();
   let last = 0;
   try {
-    const r = await transcribe(queue.audioPath(job), c, (p) => { if (p - last >= 10) { last = p; queue.report({ callId: job.callId, status: "processing", progress: p }); } });
+    const r = await transcribe(queue.audioPath(job), c, (p) => { if (p - last >= 10) { last = p; queue.report({ callId: job.callId, status: "processing", progress: p }); } }, job.hint ?? null);
     const elapsedSec = Math.round((Date.now() - t0) / 1000);
     queue.set(job.callId, { state: "done" });
     queue.report({ callId: job.callId, status: "done", segments: r.segments, language: r.language, durationSec: r.durationSec, model: r.model, elapsedSec });

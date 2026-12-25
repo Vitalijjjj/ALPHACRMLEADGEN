@@ -61,7 +61,7 @@ export default function CallsTab({ leadId, canEdit, onChanged }: { leadId: strin
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? String(r.status));
       callId = j.id;
-      const up = await fetch(j.upload.url, { method: "POST", headers: { "x-upload-token": j.upload.token, "x-file-name": encodeURIComponent(name), "Content-Type": blob.type || "application/octet-stream" }, body: blob });
+      const up = await fetch(j.upload.url, { method: "POST", headers: { "x-upload-token": j.upload.token, "x-file-name": encodeURIComponent(name), ...(j.upload.hint ? { "x-hint": j.upload.hint } : {}), "Content-Type": blob.type || "application/octet-stream" }, body: blob });
       if (!up.ok) throw new Error((await up.json().catch(() => ({}))).error ?? `Mac-воркер відповів ${up.status}`);
       toast({ kind: "success", title: "Розмови", text: "Аудіо на Mac — у черзі на розпізнавання", duration: 2200 });
     } catch (e) {

@@ -2,6 +2,7 @@
 // The time-stamped segments are the «репліки» (whisper.cpp does not tell the speakers apart; the text keeps the order and time).
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync, existsSync } from "node:fs";
+import { buildPrompt } from "./prompt.mjs";
 
 const LANGS = ["uk", "ru", "pl", "en"];
 
@@ -34,10 +35,10 @@ export function parseWhisperJson(text) {
 }
 
 /**
- * file → { segments, language, durationSec, model }. onProgress(0..99).
- * cfg: { whisper, model, ffmpeg, threads, fake }
+ * file → { segments, language, durationSec, model, prompt }. onProgress(0..99).
+ * cfg: { whisper, model, ffmpeg, threads, fake, noPrompt? }; hint: { name, niche } of the lead (→ the initial prompt)
  */
-export async function transcribe(file, cfg, onProgress = () => {}) {
+export async function transcribe(file, cfg, onProgress = () => {}, hint = null) {
   if (cfg.fake) {
     onProgress(50);
     return { language: "uk", durationSec: 62, model: "fake", segments: [
@@ -59,12 +60,13 @@ export async function transcribe(file, cfg, onProgress = () => {}) {
       const m = /auto-detected language: (\w+)/.exec(d.err + d.out);
       if (m && LANGS.includes(m[1])) language = m[1];
     } catch { /* detection is optional */ }
-    await run(cfg.whisper, ["-m", cfg.model, "-f", wav, "-l", language, "-t", String(cfg.threads), "-oj", "-of", base, "-pp"], {
+    const prompt = cfg.noPrompt ? "" : buildPrompt(hint ?? {}, language);
+    await run(cfg.whisper, ["-m", cfg.model, "-f", wav, "-l", language, "-t", String(cfg.threads), "-oj", "-of", base, "-pp", ...(prompt ? ["--prompt", prompt] : [])], {
       timeoutMs: Math.max(30 * 60_000, (durationSec ?? 3600) * 2000),
       onLine: (l) => { const m = /progress\s*=\s*(\d+)%/.exec(l); if (m) onProgress(Math.min(99, Number(m[1]))); },
     });
     const segments = parseWhisperJson(readFileSync(`${base}.json`, "utf8"));
-    return { segments, language, durationSec, model: cfg.model.split("/").pop().replace(/^ggml-|\.bin$/g, "") };
+    return { segments, language, durationSec, model: cfg.model.split("/").pop().replace(/^ggml-|\.bin$/g, ""), prompt };
   } finally {
     rmSync(wav, { force: true }); rmSync(`${base}.json`, { force: true });
   }
