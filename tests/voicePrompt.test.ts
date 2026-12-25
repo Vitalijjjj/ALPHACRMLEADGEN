@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { whisperHint } from "@/lib/voiceServer";
-import { buildPrompt, parseHint, VOCAB_UK } from "../voice-worker/lib/prompt.mjs";
+import { buildPrompt, parseHint, VOCAB_UK, NICHES_UK } from "../voice-worker/lib/prompt.mjs";
 
 test("prompt: the whole vocabulary + client + niche; Polish / English calls get the brand names only", () => {
   const uk = buildPrompt({ name: "Олена Петренко", niche: "квіти" }, "uk");
@@ -11,7 +11,10 @@ test("prompt: the whole vocabulary + client + niche; Polish / English calls get 
   assert.ok(buildPrompt({}, "uk").startsWith(`Розмова про сайт: ${VOCAB_UK}.`));
   const pl = buildPrompt({ name: "Anna", niche: "stomatologia" }, "pl");
   assert.ok(!/лендинг|телефон/.test(pl) && pl.includes("Klient: Anna.") && pl.includes("Google Ads"), pl);
-  assert.ok(buildPrompt({}, "uk").length < 400, "short enough for whisper's prompt window");
+  for (const w of ["будівельний", "будівництво", "ремонт", "стоматологія", "салон краси", "автошкола", "логістика", "нерухомість", "ресторан", "клініка"]) assert.ok(uk.includes(w), w);
+  assert.ok(buildPrompt({}, "uk").includes(`Ніші: ${NICHES_UK}.`));
+  assert.ok(!pl.includes("будівництво"), "niche words only for uk / ru calls");
+  assert.ok(buildPrompt({ name: "Олена Петренко", niche: "квіти" }, "uk").length < 400, "short enough for whisper's prompt window");
 });
 
 test("hint: CRM → base64url header → worker; no placeholder names; garbage / control characters dropped", () => {

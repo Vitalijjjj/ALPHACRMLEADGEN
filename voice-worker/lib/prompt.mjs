@@ -2,6 +2,8 @@
 // with the upload). It only biases the spelling of known words ("лендинг", "Google Ads", the client's name) — it is never added to
 // the transcript. Kept short: whisper uses at most ~220 tokens of the prompt.
 export const VOCAB_UK = "AlphaDigital, лендинг, сайт-візитка, багатомовний, інтернет-магазин, Telegram, Instagram, WhatsApp, Viber, телефон, CRM, SEO, Google Ads, домен, хостинг, КП";
+// Ніші клієнтів (рішення власника 25.12.2026): whisper плутав «будівельним» зі «строюченим» — підказуємо правопис
+export const NICHES_UK = "будівельний, будівництво, ремонт, стоматологія, салон краси, автошкола, логістика, нерухомість, ресторан, клініка";
 export const VOCAB_INTL = "AlphaDigital, Telegram, Instagram, WhatsApp, Viber, CRM, SEO, Google Ads";
 
 const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f"«»<>{}\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -12,6 +14,7 @@ export function buildPrompt(hint = {}, lang = "uk") {
   const niche = clean(hint.niche, 60);
   const ua = lang === "uk" || lang === "ru";
   const parts = [`${ua ? "Розмова про сайт" : lang === "pl" ? "Rozmowa o stronie" : "A call about a website"}: ${ua ? VOCAB_UK : VOCAB_INTL}.`];
+  if (ua) parts.push(`Ніші: ${NICHES_UK}.`);
   if (name) parts.push(`${ua ? "Клієнт" : lang === "pl" ? "Klient" : "Client"}: ${name}.`);
   if (niche) parts.push(`${ua ? "Ніша" : lang === "pl" ? "Branża" : "Niche"}: ${niche}.`);
   return parts.join(" ");
