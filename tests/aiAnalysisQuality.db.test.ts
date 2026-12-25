@@ -74,7 +74,8 @@ test("AI-розбір: 2 розмови → «Пропозиції AI» → бе
     new NextRequest(`http://crm.test/api/bot/conversations/${callId}/analysis`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify(body) }),
     { params: Promise.resolve({ id: callId }) });
   const { fieldText, FIELD_LABEL } = await import("@/lib/callAnalysis");
-  const { renderKpHtml, kpForeignFields } = await import("@/lib/kp");
+  const { kpForeignFields } = await import("@/lib/kp");
+  const { renderKpHtml } = await import("@/lib/kpDeck");
 
   try {
     const cases = [
@@ -131,21 +132,21 @@ test("AI-розбір: 2 розмови → «Пропозиції AI» → бе
       assert.ok(html.includes(c.projectName), "the company in the title");
       for (const n of c.bot.needs) assert.ok(html.includes(n), `need «${n}»`);
       for (const p of c.bot.pages) assert.ok(html.includes(p.name), `page «${p.name}»`);
-      assert.ok(html.includes(c.lang === "uk" ? "Ваша задача" : "Twoje zadanie"));
+      assert.ok(html.includes(c.lang === "uk" ? ">Ідея<" : ">Pomysł<"), "the «Ідея» slide (КП v2)");
       if (c.lang === "uk") {
         assert.ok(html.includes("від 450 €"), "no amount in the lead → the confirmed «від …» of the КП draft");
-        assert.ok(html.includes("Мови сайту: Українська"), "the confirmed site language");
+        assert.ok(html.includes("Мови: Українська"), "the confirmed site language");
       } else {
         assert.ok(html.includes("1500 €") || html.includes("1 500 €") || html.includes("1\u00a0500 €"), "the lead's amount, Polish number format");
-        assert.ok(html.includes("Polski") && html.includes("English") && html.includes("Українська"), "site languages");
+        assert.ok(html.includes("Języki: PL · EN · UA"), "site languages");
       }
       assert.ok(!html.includes(c.bot.budget), "the rejected budget is not in the КП (nor via the internal summary)");
       assert.ok(!html.includes(c.bot.summary), "the internal call summary is not shown to the client when the КП draft has a «problem»");
-      assert.ok(html.includes(c.bot.kpDraft.problem), "«Ваша задача» = the client-facing problem of the КП draft");
+      assert.ok(html.includes(c.bot.kpDraft.problem), "«Ідея» = the client-facing problem of the КП draft");
       assert.ok(!html.includes("crm.example.com") && !html.includes(lead.id), "no CRM address / lead id in the page");
       const input = (await K.kpInput(lead.id, "x"))!.input;
       assert.deepEqual(kpForeignFields(input), [], `${c.name}: the facts are in the КП language — no warning`);
-      // without a «problem» in the draft the confirmed summary is the fallback for «Ваша задача»
+      // without a «problem» in the draft the confirmed summary is the fallback for the «Ідея» paragraph
       const noDraft = { ...input, facts: { ...input.facts, kpDraft: undefined } };
       assert.ok(renderKpHtml(noDraft).includes(c.bot.summary), "fallback: the confirmed summary");
     }

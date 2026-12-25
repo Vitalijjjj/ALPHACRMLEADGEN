@@ -2,7 +2,12 @@
 // maps onto the lead. NOTHING is written into the lead without the owner: every field is a suggestion — «Застосувати / Відхилити / Редагувати».
 
 export type PageBlock = { name: string; blocks: string[] };
-export type KpDraft = { problem?: string; solution?: string; structure?: string; timeline?: string; price?: string; paymentStages?: string };
+// КП-чернетка: усі поля — рядки (власник править їх як текст). Списки — через « | », пари «назва — опис».
+//   headline «Сайт, після якого хочеться їхати» · hook «заявки в Telegram» · concept «Сайт, що ловить момент» · audience — абзац
+//   steps «Спершу відчуття — Відео й кадри… | Потім довіра — … | Одразу дія — …» · blockNotes «Лікарі — фото й досвід… | …»
+//   feature «Програма: День 1 — Прибуття | День 2 — …» · extras «Каталог: окрема сторінка з усіма… | Фільтр | Картки»
+export type KpDraft = { problem?: string; solution?: string; structure?: string; timeline?: string; price?: string; paymentStages?: string; headline?: string; hook?: string; concept?: string; audience?: string; steps?: string; blockNotes?: string; feature?: string; extras?: string };
+export const KP_DRAFT_FIELDS = ["problem", "solution", "structure", "timeline", "price", "paymentStages", "headline", "hook", "concept", "audience", "steps", "blockNotes", "feature", "extras"] as const;
 export type Analysis = {
   needs?: string[]; niche?: string; siteType?: string; pages?: PageBlock[]; languages?: string[]; budget?: string; deadline?: string;
   objections?: string[]; competitors?: string[]; nextStep?: string; summary?: string; kpDraft?: KpDraft;
@@ -25,6 +30,24 @@ export const FIELD_TARGET: Record<AnalysisField, { column?: "niche" | "service" 
 const s = (v: unknown, max = 2000) => (typeof v === "string" ? v.replace(/\s+\n/g, "\n").trim().slice(0, max) : "");
 const list = (v: unknown, max = 30, len = 400) => (Array.isArray(v) ? v.map((x) => s(x, len)).filter(Boolean).slice(0, max) : typeof v === "string" && v.trim() ? [s(v, len)] : []);
 
+/** the bot may send a КП-draft list as an array / object: [{title,text}] · {name: text} · {title, items[]} → «a — b | c — d» */
+function joinDraft(v: unknown): unknown {
+  const pair = (x: unknown): string => {
+    if (typeof x === "string") return x.trim();
+    if (!x || typeof x !== "object") return "";
+    const o = x as Record<string, unknown>;
+    const a = String(o.title ?? o.name ?? o.t ?? "").trim(), b = String(o.text ?? o.desc ?? o.d ?? "").trim();
+    return a && b ? `${a} — ${b}` : a || b;
+  };
+  if (Array.isArray(v)) return v.map(pair).filter(Boolean).join(" | ");
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (Array.isArray(o.items)) { const head = [String(o.title ?? "").trim(), String(o.text ?? "").trim()].filter(Boolean).join(": "); const items = o.items.map(pair).filter(Boolean).join(" | "); return head ? `${head}${items ? ` | ${items}` : ""}`.replace(/^([^:|]+)$/, "$1:") : items; }
+    return Object.entries(o).map(([a, b]) => (typeof b === "string" && b.trim() ? `${a} — ${b.trim()}` : a)).join(" | ");
+  }
+  return v;
+}
+
 /** the bot's JSON → a clean Analysis + the list of problems (unknown keys are ignored, wrong types reported) */
 export function parseAnalysis(raw: unknown): { ok: true; data: Analysis; warnings: string[] } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "Очікується JSON-об'єкт з полями розбору" };
@@ -46,12 +69,14 @@ export function parseAnalysis(raw: unknown): { ok: true; data: Analysis; warning
   if (r.kpDraft && typeof r.kpDraft === "object") {
     const k = r.kpDraft as Record<string, unknown>;
     const kp: KpDraft = {};
-    for (const f of ["problem", "solution", "structure", "timeline", "price", "paymentStages"] as const) { const v = s(k[f], 2000); if (v) kp[f] = v; }
+    for (const f of KP_DRAFT_FIELDS) { const v = s(joinDraft(k[f]), 3000); if (v) kp[f] = v; }
     if (Object.keys(kp).length) d.kpDraft = kp;
   }
   if (!Object.keys(d).length) return { ok: false, error: "Жодного поля розбору: summary, needs, niche, siteType, pages, languages, budget, deadline, objections, competitors, nextStep, kpDraft" };
   return { ok: true, data: d, warnings: w };
 }
+
+export const KP_DRAFT_LABEL: Record<keyof KpDraft, string> = { problem: "Проблема", solution: "Рішення", structure: "Структура", timeline: "Терміни", price: "Ціна", paymentStages: "Етапи оплати", headline: "Заголовок", hook: "Фішка", concept: "Ідея", audience: "Аудиторія", steps: "Кроки", blockNotes: "Описи блоків", feature: "Фішка ніші", extras: "Далі, за потреби" };
 
 /** a value as the text the owner sees / edits */
 export function fieldText(f: AnalysisField, v: unknown): string {
@@ -59,7 +84,7 @@ export function fieldText(f: AnalysisField, v: unknown): string {
   if (f === "pages") return (v as PageBlock[]).map((p) => (p.blocks.length ? `${p.name}: ${p.blocks.join(", ")}` : p.name)).join("\n");
   if (f === "kpDraft") {
     const k = v as KpDraft;
-    const L: Record<keyof KpDraft, string> = { problem: "Проблема", solution: "Рішення", structure: "Структура", timeline: "Терміни", price: "Ціна", paymentStages: "Етапи оплати" };
+    const L = KP_DRAFT_LABEL;
     return (Object.keys(L) as (keyof KpDraft)[]).filter((x) => k[x]).map((x) => `${L[x]}: ${k[x]}`).join("\n");
   }
   if (Array.isArray(v)) return v.join("\n");
@@ -70,7 +95,7 @@ export function fieldFromText(f: AnalysisField, text: string): unknown {
   const t = text.trim();
   if (f === "pages") return t.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [n, b] = l.split(/:([^]*)/); return { name: n.trim(), blocks: (b ?? "").split(",").map((x) => x.trim()).filter(Boolean) }; });
   if (f === "kpDraft") {
-    const map: Record<string, keyof KpDraft> = { "проблема": "problem", "рішення": "solution", "структура": "structure", "терміни": "timeline", "ціна": "price", "етапи оплати": "paymentStages" };
+    const map = Object.fromEntries(Object.entries(KP_DRAFT_LABEL).map(([k, l]) => [l.toLowerCase(), k as keyof KpDraft])) as Record<string, keyof KpDraft>;
     const k: KpDraft = {};
     for (const l of t.split("\n")) { const [n, v] = l.split(/:([^]*)/); const key = map[n.trim().toLowerCase()]; if (key && v?.trim()) k[key] = v.trim(); }
     return k;

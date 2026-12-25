@@ -2,7 +2,8 @@
 // facts from the conversation are never translated — the card warns «частина даних не цією мовою».
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_KP, KP_LANGS, buildSlides, kpForeignFields, kpLangOf, kpPrice, renderKpHtml, siteLangOf, type KpInput, type KpLang } from "@/lib/kp";
+import { DEFAULT_KP, KP_LANGS, kpForeignFields, kpLangOf, kpPrice, siteLangOf, type KpInput, type KpLang } from "@/lib/kp";
+import { buildSlides, renderKpHtml } from "@/lib/kpDeck";
 
 test("the default language of the КП is the site page of the request, else Ukrainian; the owner's choice wins", () => {
   assert.equal(siteLangOf("https://www.alphadigitalua.com/pl/landing"), "pl");
@@ -27,24 +28,24 @@ const base = (lang: KpLang, facts: KpInput["facts"] = {}): KpInput => ({
   facts: { summary: "A landing page for a dental clinic.", needs: ["More bookings"], pages: [{ name: "Home", blocks: ["Hero", "Prices"] }], ...facts },
 });
 
-test("all 10 slides and the buttons exist in all 4 languages; no Ukrainian UI text leaks into pl / en", () => {
+test("КП v2: the slides and the buttons exist in all 4 languages; no Ukrainian UI text leaks into pl / en", () => {
   const want: Record<KpLang, string[]> = {
-    uk: ["Ваша задача", "Що входить", "Вартість і оплата", "Обговорити", "Подзвонити"],
-    pl: ["Twoje zadanie", "Co zawiera", "Cena i płatność", "Omówić", "Zadzwoń", "Zobacz więcej projektów"],
-    en: ["Your task", "What's included", "Price and payment", "Discuss", "Call", "See more projects"],
-    ru: ["Ваша задача", "Что входит", "Стоимость и оплата", "Обсудить", "Позвонить"],
+    uk: ["Пропозиція для", "Ідея", "Схожі проєкти", "Заявка прилітає в Telegram", "Чотири кроки", "Починаємо з 50 €", "Обговорити", "До 21 дня"],
+    pl: ["Oferta dla", "Pomysł", "Podobne projekty", "Zapytanie trafia na Telegram", "Cztery kroki", "Zaczynamy od 50 €", "Omówić", "Zobacz więcej projektów", "Do 21 dni"],
+    en: ["Proposal for", "Idea", "Similar projects", "Enquiries land in Telegram", "Four steps", "We start with €50", "Discuss", "See more projects", "Up to 21 days"],
+    ru: ["Предложение для", "Идея", "Похожие проекты", "Заявка прилетает в Telegram", "Четыре шага", "Начинаем с 50 €", "Обсудить", "До 21 дня"],
   };
   for (const lang of KP_LANGS) {
     const i = base(lang);
     const keys = buildSlides(i).map((s) => s.key);
-    assert.deepEqual(keys, ["cover", "task", "goal", "solution", "cases", "why", "includes", "process", "price", "next"], lang);
+    assert.deepEqual(keys, ["cover", "idea", "structure", "blocks", "cases", "leads", "why", "timeline", "price", "payment", "start"], lang);
     const html = renderKpHtml(i);
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     for (const w of want[lang]) assert.ok(html.includes(w.replace("'", "&#39;")) || html.includes(w), `${lang}: ${w}`);
   }
   for (const lang of ["pl", "en"] as const) {
     const html = renderKpHtml(base(lang));
-    const ui = html.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, "").replace(/<div class="cases">[\s\S]*?<\/div><a/g, "<a");
+    const ui = html.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, "").replace(/<a class="case"[\s\S]*?<\/a>/g, "");
     // the reviews and case names are real site content (kept verbatim); everything else is in the КП language
     assert.ok(!/[\u0400-\u04FF]/.test(ui.replace(/<script>[\s\S]*<\/script>/, "")), `${lang}: Cyrillic outside reviews / cases`);
   }

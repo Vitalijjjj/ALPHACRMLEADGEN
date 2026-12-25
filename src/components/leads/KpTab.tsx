@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Copy, Eye, KeyRound, Languages, Presentation, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, KeyRound, Languages, Presentation, RefreshCw, Trash2 } from "lucide-react";
 import { toast, toastError } from "@/components/ui/toast";
+import KpEditor from "@/components/leads/KpEditor";
 import { CLICK_LABEL, KP_LANGS, KP_LANG_LABEL, type KpLang } from "@/lib/kpLabels";
 
 type Kp = {
@@ -37,17 +38,10 @@ export default function KpTab({ leadId, canEdit, onChanged }: { leadId: string; 
     } catch (e) { toastError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   const s = kp?.stats;
-  // Вимикач КП (KP_PUBLISH_ENABLED): публікація на сайт — окремим етапом
-  if (q.data && q.data.enabled === false) return (
-    <div className="p-4 sm:p-6 max-w-3xl space-y-3">
-      <div className="flex items-center gap-2"><Presentation size={16} className="text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text)]">КП-презентація</h3></div>
-      <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-sm text-[var(--text-muted)]">Публікація КП на сайт — окремим етапом. Зараз перехід на стадію «Комерційна пропозиція» нічого не публікує.</p>
-      <a className={`${btn} w-fit`} href={`/api/leads/${leadId}/kp/preview`} target="_blank" rel="noopener noreferrer"><Eye size={13} /> Прев&apos;ю</a>
-    </div>
-  );
+  const enabled = q.data?.enabled !== false;
   const clicks = s ? Object.entries(s.clicks).map(([k, n]) => `${CLICK_LABEL[k] ?? k}${n > 1 ? ` ×${n}` : ""}`) : [];
   return (
-    <div className="p-4 sm:p-6 max-w-3xl space-y-4">
+    <div className="p-4 sm:p-6 max-w-5xl space-y-4">
       <div className="flex items-center gap-2"><Presentation size={16} className="text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text)]">КП-презентація</h3></div>
       {li && (
         <div className="space-y-2">
@@ -71,6 +65,12 @@ export default function KpTab({ leadId, canEdit, onChanged }: { leadId: string; 
           )}
         </div>
       )}
+      <KpEditor leadId={leadId} canEdit={canEdit}>
+        {enabled && canEdit && <button type="button" className={btn} disabled={busy} onClick={() => act({ action: "publish" }, "КП оновлено")}><RefreshCw size={13} /> {kp?.status === "published" ? "Оновити" : "Опублікувати"}</button>}
+        {enabled && kp?.status === "published" && kp.url && <button type="button" className={btn} onClick={() => { void navigator.clipboard.writeText(kp.url!); toast({ kind: "success", title: "КП", text: "Посилання скопійовано", duration: 1500 }); }}><Copy size={13} /> Скопіювати посилання</button>}
+      </KpEditor>
+      {!enabled && <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-xs text-[var(--text-muted)]">Публікація КП на сайт — окремим етапом (вимикач KP_PUBLISH_ENABLED). Зараз перехід на стадію «Комерційна пропозиція» нічого не публікує; редагувати, дивитися прев&apos;ю й скачувати PDF можна.</p>}
+      {enabled && <>
       {!kp && <p className="text-sm text-[var(--text-muted)]">КП збирається сама, коли лід переходить на стадію «КП» (налаштування → «Зв&apos;язок і КП»). Потрібні: ім&apos;я / назва, тип сайту, ціна, терміни й хоча б одне підтверджене поле з AI-розбору.</p>}
       {kp?.status === "blocked" && (kp.missing.length > 0 || kp.error) && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-2.5 text-xs text-amber-200">
@@ -91,11 +91,7 @@ export default function KpTab({ leadId, canEdit, onChanged }: { leadId: string; 
         <p className="text-[13px] text-[var(--text)]">Відкрито {s.opens} раз{s.opens % 10 >= 2 && s.opens % 10 <= 4 && (s.opens < 10 || s.opens > 20) ? "и" : ""}, востаннє {fmt(s.lastOpen!)}, догорнув до слайда {s.maxSlide} з {s.total}{s.priceSec ? `, на слайді «Вартість» — ${s.priceSec} с` : ""}{clicks.length ? `, клікнув ${clicks.join(", ")}` : ""}.</p>
       )}
       {s && kp?.status === "published" && s.opens === 0 && <p className="text-xs text-[var(--text-dim)]">Ще не відкривали.</p>}
-      <div className="flex flex-wrap gap-2">
-        <a className={btn} href={`/api/leads/${leadId}/kp/preview`} target="_blank" rel="noopener noreferrer"><Eye size={13} /> Прев&apos;ю</a>
-        {canEdit && <button type="button" className={btn} disabled={busy} onClick={() => act({ action: "publish" }, "КП оновлено")}><RefreshCw size={13} /> {kp?.status === "published" ? "Оновити КП" : "Опублікувати КП"}</button>}
-        {canEdit && kp?.status === "published" && <button type="button" className={`${btn} hover:!text-red-400`} disabled={busy} onClick={() => act({ action: "unpublish" }, "Знято з публікації")}><Trash2 size={13} /> Зняти з публікації</button>}
-      </div>
+      {canEdit && kp?.status === "published" && <div className="flex flex-wrap gap-2"><button type="button" className={`${btn} hover:!text-red-400`} disabled={busy} onClick={() => act({ action: "unpublish" }, "Знято з публікації")}><Trash2 size={13} /> Зняти з публікації</button></div>}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
           <KeyRound size={13} className="text-[var(--text-dim)]" />
@@ -110,6 +106,7 @@ export default function KpTab({ leadId, canEdit, onChanged }: { leadId: string; 
           </label>
         </div>
       )}
+      </>}
     </div>
   );
 }

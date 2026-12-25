@@ -1,0 +1,162 @@
+// КП v2 (структура Q Bureau, стиль alphadigitalua.com): порожній слайд не показується; суми оплати; відгуки не обрізані
+// посеред речення й без цін / «шаблону»; у HTML / PDF немає домену CRM і id ліда; правки власника зберігаються й не перетираються.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_KP, type KpInput } from "@/lib/kp";
+import { aiDeck, applyOp, buildSlides, deadlineDays, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
+
+const LEAD_ID = "cmz9leadid0000000000000a";
+const base = (o: Partial<KpInput> = {}, facts: KpInput["facts"] = {}): KpInput => ({
+  slug: "S".repeat(40), lang: "uk", date: new Date("2026-12-28T10:00:00Z"), settings: { ...DEFAULT_KP },
+  lead: { name: "Ірина", projectName: "Стоматологія «Усмішка»", amount: 450, currency: "EUR", service: "Лендинг", projectDeadline: "3 тижні", niche: "стоматологія" },
+  facts: { niche: "стоматологія", pages: [{ name: "Лендинг", blocks: ["Перший екран", "Ціни", "Лікарі", "Відгуки", "Форма запису"] }], kpDraft: { problem: "Записів мало", concept: "Довіра до лікаря — ще до візиту", steps: "Спершу спокій — фото | Потім ясність — ціни | Одразу запис — Telegram" }, ...facts },
+  ...o,
+});
+
+test("порожній слайд не показується; поле без значення не виводиться; «Хостинг» — лише з ціною в налаштуваннях", () => {
+  const keys = buildSlides(base()).map((s) => s.key);
+  for (const k of ["feature", "later", "hosting", "pages"]) assert.ok(!keys.includes(k as never), `no data → no «${k}»`);
+  assert.deepEqual(keys, ["cover", "idea", "structure", "blocks", "cases", "leads", "why", "timeline", "price", "payment", "start"]);
+  // the hosting slide appears only when the owner set a price
+  const withHosting = base({ settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, hostingPrice: "20" } } });
+  const hs = buildSlides(withHosting);
+  assert.ok(hs.some((s) => s.key === "hosting" && s.html.includes("20 €")));
+  // no deadline at all → no «Терміни:» with an empty value, the timeline slide is not shown
+  const noDl = base({ lead: { ...base().lead, projectDeadline: null } }, { pages: base().facts.pages });
+  const html = renderKpHtml(noDl);
+  assert.ok(!html.includes('data-key="timeline"'), "no timeline without a deadline");
+  assert.ok(!/Терміни:\s*</.test(html));
+  // an empty element is never printed outside the editor
+  assert.ok(!/<(strong|span|p|h2)( class="[^"]*")?><\/\1>/.test(renderKpHtml(base())), "no empty tags");
+  // the template switches a slide off by default
+  const off = base({ settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, off: ["leads"] } } });
+  assert.ok(!buildSlides(off).some((s) => s.key === "leads"));
+});
+
+test("суми оплати рахуються з ціни ліда (кілька цін): 50 € → показ → 50% − 50 € → 50%; A + B = ціна", () => {
+  assert.deepEqual(paymentPlan(350), { pre: 50, a: 175, b: 175, extra: 125 });
+  assert.deepEqual(paymentPlan(450), { pre: 50, a: 225, b: 225, extra: 175 });
+  assert.deepEqual(paymentPlan(1500), { pre: 50, a: 750, b: 750, extra: 700 });
+  assert.deepEqual(paymentPlan(999), { pre: 50, a: 500, b: 499, extra: 450 });
+  for (const p of [100, 350, 451, 999, 1500, 2750]) { const x = paymentPlan(p)!; assert.equal(x.a + x.b, p, `${p}: A + B = price`); assert.equal(x.extra, x.a - 50); }
+  assert.equal(paymentPlan(80), null, "below 100 € — no split");
+  const pay = buildSlides(base({ lead: { ...base().lead, amount: 350 } }), { ctx: { rate: { eur: 47.9354, date: "28.12.2026" } } }).find((s) => s.key === "payment")!.html;
+  assert.ok(pay.includes("175 € + 175 € = 350 €") || pay.includes("175\u00a0€ + 175\u00a0€ = 350\u00a0€"), "the summary line");
+  assert.ok(pay.includes("доплата 125 €"), "50% minus the 50 € prepayment");
+  assert.match(pay, /≈ 2\s400 ₴ за курсом НБУ на 28\.12\.2026/, "≈ X ₴ at the NBU rate of the day");
+  // no amount in the lead («від 450 €» from the draft) → percentages only, no invented sums
+  const from = buildSlides(base({ lead: { ...base().lead, amount: null } }, { ...base().facts, kpDraft: { price: "від 450 €" } })).find((s) => s.key === "payment")!.html;
+  assert.ok(from.includes("50%") && !from.includes(" = "), "no summary line without an exact price");
+  // a Polish КП: no hryvnia line
+  const pl = buildSlides(base({ lang: "pl" }), { ctx: { rate: { eur: 47.9, date: "28.12.2026" } } }).find((s) => s.key === "payment")!.html;
+  assert.ok(!pl.includes("₴"));
+});
+
+test("відгуки: не обрізані посеред речення; без цін, «шаблону», конкурентів і зауважень; 2–3 у КП", () => {
+  assert.equal(shortReview("Коротко і по суті."), "Коротко і по суті.");
+  const long = "Перше речення про роботу. " + "Друге речення трохи довше, щоб перевищити межу. ".repeat(6);
+  const cut = shortReview(long)!;
+  assert.ok(cut.length <= 220 && /[.!?…]$/.test(cut), "cut at the end of a sentence");
+  assert.equal(shortReview("Одне дуже довге речення без жодної крапки ".repeat(10)), null, "a first sentence over the limit → not used at all");
+  assert.equal(reviewOk({ rating: 5, text: "Зробили сайт за 500 дол., все супер, рекомендую всім друзям і знайомим." }), false, "a price");
+  assert.equal(reviewOk({ rating: 5, text: "Сайт на базі шаблонного рішення, але працює швидко і зручно для клієнтів." }), false, "«шаблон»");
+  assert.equal(reviewOk({ rating: 5, text: "Все добре, але хотілося б швидше отримати першу версію сайту від команди." }), false, "a remark");
+  assert.equal(reviewOk({ rating: 4, text: "Хороша команда, все зробили вчасно і якісно, рекомендую звертатися." }), false, "not 5 stars");
+  assert.equal(reviewOk({ rating: 5, text: "Чудова команда, зробили все вчасно і якісно, рекомендую звертатися." }), true);
+  const pool = kpReviewPool();
+  assert.ok(pool.length >= 10, "enough clean reviews to choose from");
+  for (const r of pool) { assert.ok(r.text.length <= 220, r.key); assert.ok(reviewOk({ rating: 5, text: r.text })); assert.ok(!/\d+\s*(дол|\$|€|грн)/i.test(r.text)); }
+  const picked = pickReviewsV2({ chosen: [], niche: "стоматологія", lang: "uk" });
+  assert.ok(picked.length >= 2 && picked.length <= 3);
+  // the owner's choice wins
+  const chosen = pickReviewsV2({ chosen: [pool[5].key, pool[7].key], niche: "", lang: "uk" });
+  assert.deepEqual(chosen.map((x) => x.d).sort(), [pool[5].text, pool[7].text].sort());
+});
+
+test("у HTML і в PDF-версії немає домену CRM, id ліда і назв полів CRM; кейси — лише зі справжніми скрінами сайту", () => {
+  process.env.APP_URL = "https://alphacrmleadgen.vercel.app";
+  const i = base();
+  for (const mode of ["site", "print", "preview"] as const) {
+    const html = renderKpHtml({ ...i, lead: { ...i.lead } }, { mode });
+    for (const bad of ["alphacrmleadgen", "vercel.app", LEAD_ID, "/api/leads", "customFields", "projectDeadline", "siteStructure"]) assert.equal(html.includes(bad), false, `${mode}: «${bad}»`);
+    assert.match(html, /<meta name="robots" content="noindex,nofollow/);
+  }
+  const cases = buildSlides(i).find((s) => s.key === "cases")!.html;
+  const imgs = [...cases.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(imgs.length, 3);
+  for (const src of imgs) assert.match(src, /^https:\/\/www\.alphadigitalua\.com\/images\/cases\/[\w-]+\.webp$/, "an absolute link to a real screenshot of the site");
+  assert.match(cases, /cases\?utm_source=kp&amp;utm_medium=proposal/);
+  // print = 16:9 pages
+  assert.match(renderKpHtml(i, { mode: "print" }), /@page\{size:1280px 720px;margin:0\}/);
+});
+
+test("редагування зберігається і не перетирається новим AI-розбором; «Скинути до AI-версії»; копія, порядок, вимкнення", () => {
+  const i = base();
+  let m = mergeDeck(null, aiDeck(i));
+  // edit the idea title and a block description
+  let r = applyOp(m, { op: "set", id: "idea", f: "title", v: "Мій заголовок ідеї" });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  r = applyOp(mergeDeck(r.doc, aiDeck(i)), { op: "set", id: "structure", f: "items.2.d", v: "Наші лікарі з досвідом 15 років" });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const stored = JSON.parse(JSON.stringify(r.doc)); // as it is in the database
+  // a NEW analysis changes the concept and the blocks → the owner's edited slides stay; they say «є новіша AI-версія»
+  const i2 = base({}, { ...i.facts, kpDraft: { ...i.facts.kpDraft, concept: "Новий AI-заголовок" }, pages: [{ name: "Лендинг", blocks: ["Перший екран", "Ціни", "Лікарі", "Відгуки", "Форма запису", "FAQ"] }] });
+  m = mergeDeck(stored, aiDeck(i2));
+  const idea = m.slides.find((s) => s.id === "idea")!;
+  assert.equal(idea.data.title, "Мій заголовок ідеї", "the owner's edit is not overwritten");
+  assert.equal(idea.aiNew, true, "«Оновити з нової розмови?»");
+  assert.ok(renderKpHtml(i2, { doc: stored }).includes("Наші лікарі з досвідом 15 років"));
+  // a slide the owner did not touch follows the new AI version
+  assert.ok(m.slides.find((s) => s.id === "cover")!.edited === false);
+  // keep mine → no more question; accept → the AI version
+  r = applyOp(m, { op: "keepMine", id: "idea" });
+  assert.ok(r.ok && !mergeDeck(r.doc, aiDeck(i2)).slides.find((s) => s.id === "idea")!.aiNew);
+  r = applyOp(m, { op: "reset", id: "idea" });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(mergeDeck(r.doc, aiDeck(i2)).slides.find((s) => s.id === "idea")!.data.title, "Новий AI-заголовок");
+  // duplicate, move, switch off; delete only a copy
+  let d = toStored(m);
+  r = applyOp(mergeDeck(d, aiDeck(i2)), { op: "dup", id: "why" }, () => "abcd");
+  assert.ok(r.ok); if (!r.ok) return; d = r.doc;
+  assert.ok(d.slides.some((s) => s.id === "why~abcd"));
+  r = applyOp(mergeDeck(d, aiDeck(i2)), { op: "move", id: "price", dir: -1 }); assert.ok(r.ok); if (!r.ok) return; d = r.doc;
+  const ids = d.slides.map((s) => s.id);
+  assert.ok(ids.indexOf("price") < ids.indexOf("timeline"), "moved up");
+  r = applyOp(mergeDeck(d, aiDeck(i2)), { op: "toggle", id: "leads", on: false }); assert.ok(r.ok); if (!r.ok) return; d = r.doc;
+  assert.ok(!buildSlides(i2, { doc: d }).some((s) => s.key === "leads"), "switched off → not in the page");
+  assert.equal(applyOp(mergeDeck(d, aiDeck(i2)), { op: "remove", id: "why" }).ok, false, "the main slide is switched off, not deleted");
+  assert.ok(applyOp(mergeDeck(d, aiDeck(i2)), { op: "remove", id: "why~abcd" }).ok);
+  // add / remove a block in the structure
+  r = applyOp(mergeDeck(d, aiDeck(i2)), { op: "addItem", id: "structure" }); assert.ok(r.ok); if (!r.ok) return;
+  assert.equal(r.doc.slides.find((s) => s.id === "structure")!.data.items!.length, 6);
+  // bad input
+  assert.equal(applyOp(m, { op: "set", id: "idea", f: "__proto__", v: "x" }).ok, false);
+  assert.equal(applyOp(m, { op: "set", id: "nope", f: "title", v: "x" }).ok, false);
+  assert.equal(applyOp(m, { op: "theme", theme: { kind: "brand", accent: "red" } }).ok, false);
+  assert.equal(applyOp(m, { op: "theme", theme: { kind: "brand", accent: "#B5532E", font: "Cormorant<script>" } }).ok, false);
+  const th = applyOp(m, { op: "theme", theme: { kind: "brand", accent: "#B5532E", font: "Cormorant Garamond" } });
+  assert.ok(th.ok);
+  if (th.ok) { const h = renderKpHtml(i, { doc: th.doc }); assert.ok(h.includes("--ac:#B5532E") && h.includes("family=Cormorant+Garamond")); }
+});
+
+test("терміни з ліда → дні й таймлайн; «Далі, за потреби» та фішка — лише з даних", () => {
+  assert.equal(deadlineDays("3 тижні, до кінця січня"), 21);
+  assert.equal(deadlineDays("до 7 днів"), 7);
+  assert.equal(deadlineDays("start w marcu", "4–5 tygodni"), 35);
+  assert.equal(deadlineDays("2 weeks"), 14);
+  assert.equal(deadlineDays("до кінця січня"), null);
+  assert.deepEqual(timelinePhases(7), ["1–2", "3–5", "6", "7"]);
+  assert.deepEqual(timelinePhases(21), ["1–5", "6–15", "16–20", "21"]);
+  assert.deepEqual(timelinePhases(4), ["1", "2", "3", "4"]);
+  assert.deepEqual(parseHeaded("Каталог: окрема сторінка з усіма напрямками | Фільтр | Картки"), { title: "Каталог", text: "окрема сторінка з усіма напрямками", items: [{ t: "Фільтр", d: "" }, { t: "Картки", d: "" }] });
+  assert.equal(parseHeaded("Програма: День 1 — Прибуття | День 2 — Медина").items.length, 2);
+  const withLater = buildSlides(base({}, { ...base().facts, kpDraft: { ...base().facts.kpDraft, extras: "Сторінки послуг: окремі сторінки під рекламу | Блог" } }));
+  const later = withLater.find((s) => s.key === "later")!;
+  assert.ok((later.foot ?? "").includes("Не входить у 450 €"), "«Не входить у {ціна}» in the footer, as in Q Bureau");
+  const all = aiDeck(base());
+  assert.ok(slideEmpty(all.find((s) => s.type === "feature")!, all));
+  assert.equal(visibleSlides(all).length, 11);
+});

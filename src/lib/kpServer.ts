@@ -11,7 +11,8 @@ import { getPeople, ownerOf } from "@/lib/botAuthServer";
 import { getOwnerBot, leadObj } from "@/lib/ownerBotServer";
 import { kpPublisher } from "@/lib/kpPublisher";
 import type { Prisma } from "@prisma/client";
-import { KP_LANG_FIELD, KP_SETTING_KEY, buildSlides, kpForeignFields, kpLangOf, kpMissing, kpStats, normalizeKp, renderKpHtml, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+import { KP_LANG_FIELD, KP_SETTING_KEY, kpForeignFields, kpLangOf, kpMissing, kpStats, normalizeKp, type KpEventRow, type KpFacts, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+import { SLIDE_LABEL, applyOp, buildSlides, deckOf, renderKpHtml, slideEmpty, type DeckCtx, type DeckOp, type KpDoc, type RenderMode } from "@/lib/kpDeck";
 import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
 
 let ready: Promise<void> | null = null;
@@ -31,6 +32,10 @@ export function ensureKpSchema(): Promise<void> {
       "kind" TEXT NOT NULL, "slide" INTEGER, "key" TEXT, "sec" INTEGER, "target" TEXT, "device" TEXT, "sid" TEXT,
       "at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
     await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "KpEvent_lead_idx" ON "KpEvent" ("leadId", "at")`);
+    // КП v2: the owner's edits of the deck (slides on/off, order, copies, edited texts, theme); the rest follows the AI version
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "KpDoc" (
+      "leadId" TEXT PRIMARY KEY REFERENCES "Lead"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      "doc" JSONB NOT NULL, "updatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
@@ -61,14 +66,74 @@ export async function setKpLang(leadId: string, lang: KpLang | null) {
   return true;
 }
 
-export async function kpInput(leadId: string, slug: string, now = new Date(), settings?: KpSettings): Promise<{ input: KpInput; confirmed: number } | null> {
+export async function kpInput(leadId: string, slug: string, now = new Date(), settings?: KpSettings): Promise<{ input: KpInput; confirmed: number; doc: KpDoc | null; ctx: DeckCtx } | null> {
   const lead = await db.lead.findUnique({ where: { id: leadId } });
   if (!lead) return null;
   const facts = (await leadFacts(leadId)) as KpFacts;
   return {
     input: { slug, lead, facts, lang: kpLangOf(lead.customFields).lang, date: now, settings: settings ?? (await getKpSettings()) },
     confirmed: Object.keys(facts).length,
+    doc: await getKpDoc(leadId),
+    ctx: { rate: await nbuEur(now) },
   };
+}
+
+// ── КП v2: the owner's deck ──
+export async function getKpDoc(leadId: string): Promise<KpDoc | null> {
+  await ensureKpSchema();
+  const row = (await db.$queryRaw<{ doc: KpDoc }[]>`SELECT "doc" FROM "KpDoc" WHERE "leadId" = ${leadId}`)[0];
+  return row?.doc && row.doc.v === 2 && Array.isArray(row.doc.slides) ? row.doc : null;
+}
+async function saveKpDoc(leadId: string, doc: KpDoc, now = new Date()) {
+  await db.$executeRaw`INSERT INTO "KpDoc" ("leadId","doc","updatedAt") VALUES (${leadId}, ${JSON.stringify(doc)}::jsonb, ${now})
+    ON CONFLICT ("leadId") DO UPDATE SET "doc" = EXCLUDED."doc", "updatedAt" = EXCLUDED."updatedAt"`;
+}
+/** the editor: every slide (also empty / off ones — they are not in the page), its state and «є новіша AI-версія» */
+export async function kpEditor(leadId: string, now = new Date()) {
+  const cur = await getKp(leadId);
+  const built = await kpInput(leadId, cur?.slug ?? newSlug(), now);
+  if (!built) return null;
+  const m = deckOf(built.input, built);
+  return {
+    theme: m.theme, lang: built.input.lang,
+    slides: m.slides.map((s) => ({ id: s.id, type: s.type, label: SLIDE_LABEL[s.type], on: s.on, edited: s.edited, aiNew: !!s.aiNew, hasAi: !!s.aiData || !s.edited, copy: s.id.includes("~"), empty: slideEmpty(s, m.slides), items: (s.type === "leads" ? s.data.rows : s.data.items)?.map((x) => x.t) ?? null })),
+  };
+}
+/** one editing operation; the owner's edits are kept, a new AI analysis never overwrites them */
+export async function editKp(leadId: string, op: DeckOp, now = new Date()) {
+  const cur = await getKp(leadId);
+  const built = await kpInput(leadId, cur?.slug ?? newSlug(), now);
+  if (!built) return { ok: false, status: 404, error: "Угоду не знайдено" } as const;
+  const r = applyOp(deckOf(built.input, built), op);
+  if (!r.ok) return { ok: false, status: 400, error: r.error } as const;
+  await saveKpDoc(leadId, r.doc, now);
+  return { ok: true } as const;
+}
+/** the page of a lead in a mode: site (published), preview, print (→ «Скачати PDF»), edit (one slide, in the editor) */
+export async function kpHtml(leadId: string, mode: RenderMode, only?: string, now = new Date()) {
+  const cur = await getKp(leadId);
+  const built = await kpInput(leadId, cur?.slug ?? newSlug(), now);
+  if (!built) return null;
+  return { html: renderKpHtml(built.input, { mode, doc: built.doc, ctx: built.ctx, only }), missing: kpMissing(built.input, built.confirmed) };
+}
+
+// the NBU EUR rate for «≈ X ₴» on the payment slide: once per day, never blocks (no rate → the line is not shown)
+let nbuCache: { day: string; v: { eur: number; date: string } | null } | null = null;
+let nbuOverride: { eur: number; date: string } | null | undefined;
+/** tests fix the rate (null = no rate) */
+export function setNbuRate(v: { eur: number; date: string } | null | undefined) { nbuOverride = v; nbuCache = null; }
+export async function nbuEur(now = new Date()): Promise<{ eur: number; date: string } | null> {
+  if (nbuOverride !== undefined) return nbuOverride;
+  if (process.env.TEST_DB === "1" || process.env.KP_NBU_OFF === "1") return null;
+  const day = now.toISOString().slice(0, 10);
+  if (nbuCache?.day === day) return nbuCache.v;
+  try {
+    const r = await fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=EUR&json", { signal: AbortSignal.timeout(3000), cache: "no-store" });
+    const j = (await r.json()) as { rate?: number; exchangedate?: string }[];
+    const rate = Number(j?.[0]?.rate);
+    nbuCache = { day, v: Number.isFinite(rate) && rate > 0 ? { eur: rate, date: String(j[0].exchangedate ?? "") } : null };
+  } catch { nbuCache = { day, v: null }; }
+  return nbuCache.v;
 }
 
 async function notifyOwner(type: string, leadId: string, extra: Record<string, unknown>, key: string, now: Date) {
@@ -112,8 +177,8 @@ export async function publishKp(leadId: string, o: { now?: Date; reason?: "stage
   }
   const ttl = cur?.ttlDays ?? settings.ttlDays;
   const expiresAt = new Date(now.getTime() + ttl * 86_400_000);
-  const html = renderKpHtml(built.input);
-  const slides = buildSlides(built.input).map((s) => s.key);
+  const html = renderKpHtml(built.input, { mode: "site", doc: built.doc, ctx: built.ctx });
+  const slides = buildSlides(built.input, { mode: "site", doc: built.doc, ctx: built.ctx }).map((s) => s.key);
   const meta = { v: 1, expiresAt: expiresAt.toISOString(), pin: cur?.pinHash ?? null, ck: randomBytes(24).toString("hex") };
   try {
     await kpPublisher().put(slug, { "index.html": html, "meta.json": JSON.stringify(meta) });
