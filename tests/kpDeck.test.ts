@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KP, type KpInput } from "@/lib/kp";
-import { aiDeck, applyOp, buildSlides, deadlineDays, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewLang, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
+import { aiDeck, applyOp, buildSlides, deadlineDays, deadlineRange, reviewPl, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewLang, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
 
 const LEAD_ID = "cmz9leadid0000000000000a";
 const base = (o: Partial<KpInput> = {}, facts: KpInput["facts"] = {}): KpInput => ({
@@ -28,8 +28,13 @@ test("порожній слайд не показується; поле без �
   // no deadline in the conversation → the preset's default (landing: 3 days, from the site's price table)
   const noDl = base({ lead: { ...base().lead, projectDeadline: null } }, { pages: base().facts.pages });
   assert.ok(renderKpHtml(noDl).includes('data-key="timeline"') && /До 3 днів/.test(renderKpHtml(noDl)), "preset term");
-  // and no deadline anywhere (multilingual has no default; the owner can clear one) → no timeline, no empty «Терміни:»
-  const noAny = base({ lead: { ...base().lead, projectDeadline: null, service: "Багатомовний сайт" } }, { pages: base().facts.pages });
+  // multilingual: 5–7 days by default (owner's decision 26.12.2026) — the range is shown as is, not «до 7»
+  const multi = renderKpHtml(base({ lead: { ...base().lead, projectDeadline: null, service: "Багатомовний сайт" } }, { pages: base().facts.pages }));
+  assert.ok(multi.includes('data-key="timeline"') && multi.includes("5–7 днів") && !multi.includes("До 7 днів"), "multilingual 5–7 days");
+  assert.ok(multi.includes("Запуск за 5–7 днів"), "«що входить» with the range");
+  // no deadline anywhere (the owner cleared the preset's term) → no timeline, no empty «Терміни:»
+  const cleared = { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, presets: { landing: { uk: { days: null } } } } };
+  const noAny = base({ settings: cleared, lead: { ...base().lead, projectDeadline: null } }, { pages: base().facts.pages });
   const html = renderKpHtml(noAny);
   assert.ok(!html.includes('data-key="timeline"'), "no timeline without a deadline");
   assert.ok(!/Терміни:\s*</.test(html));
@@ -202,7 +207,11 @@ test("заготовки «Шаблону КП»: тип за лідом, uk / p
   assert.equal(presetFor("landing", "ru")?.headline, DEFAULT_PRESETS.landing.uk.headline);
   // the owner's edits (normalized) win; an empty field keeps the standard text; days can be cleared
   const over = normalizePresets({ landing: { uk: { headline: "  Свій заголовок ", audience: "", days: "" } }, bogus: { uk: { headline: "x" } } });
-  assert.deepEqual(over, { landing: { uk: { headline: "Свій заголовок", days: null } } });
+  assert.deepEqual(over, { landing: { uk: { headline: "Свій заголовок", days: null, daysMin: null } } });
+  // a range «5–7»: days = the upper bound, daysMin = the lower; a lower bound that is not lower is dropped
+  assert.deepEqual(normalizePresets({ shop: { pl: { days: 7, daysMin: 5 } } }), { shop: { pl: { days: 7, daysMin: 5 } } });
+  assert.deepEqual(normalizePresets({ shop: { pl: { days: 7, daysMin: 9 } } }), { shop: { pl: { days: 7, daysMin: null } } });
+  assert.deepEqual(presetFor("multilingual", "pl") && { d: presetFor("multilingual", "pl")!.days, m: presetFor("multilingual", "pl")!.daysMin }, { d: 7, m: 5 });
   assert.equal(presetFor("landing", "uk", over)?.headline, "Свій заголовок");
   assert.equal(presetFor("landing", "uk", over)?.audience, DEFAULT_PRESETS.landing.uk.audience);
   assert.equal(presetFor("landing", "uk", over)?.days, null);
@@ -244,4 +253,36 @@ test("XSS: текст клієнта / AI (назва, потреби, стор�
     assert.ok(!/<img[^>]+onerror/i.test(html), "no injected handler");
     assert.ok(body.includes("&lt;script&gt;"), "shown as text");
   }
+});
+
+test("термін-діапазон із розмови: «5–7 днів» показується як є; «до 7 днів» — «До 7 днів»", () => {
+  assert.deepEqual(deadlineRange("5-7 днів"), { min: 5, max: 7 });
+  assert.deepEqual(deadlineRange("до 7 днів"), { min: 7, max: 7 });
+  assert.deepEqual(deadlineRange("2–3 тижні"), { min: 14, max: 21 });
+  const html = renderKpHtml(base({ lead: { ...base().lead, projectDeadline: "5–7 днів" } }));
+  assert.ok(html.includes("5–7 днів") && !html.includes("До 7 днів"));
+});
+
+test("pl-КП: відгуки не польською — в оригіналі, під ним переклад польською з позначкою «Tłumaczenie»; без перекладу (або текст змінився) — не показується", () => {
+  const pool = kpReviewPool();
+  const ua = pool.filter((r) => r.lang === "uk" && r.text.length <= 160 && reviewPl(r)).slice(0, 3);
+  assert.equal(ua.length, 3);
+  const picked = pickReviewsV2({ chosen: ua.map((r) => r.key), niche: "", lang: "pl" });
+  assert.equal(picked.length, 3);
+  for (const x of picked) { assert.ok(x.tr && !/[\u0400-\u04FF]/.test(x.tr), "Polish translation"); assert.ok(/[\u0400-\u04FF]/.test(x.d), "the original stays"); }
+  const html = renderKpHtml(base({ lang: "pl", settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, reviews: ua.map((r) => r.key) } } }));
+  assert.equal((html.match(/<small>Tłumaczenie<\/small>/g) ?? []).length, 3);
+  assert.ok(html.includes(picked[0].tr!.slice(0, 18)) && html.includes(picked[0].d.slice(0, 18)));
+  // the uk КП shows the same reviews without any translation
+  assert.ok(!renderKpHtml(base({ settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, reviews: ua.map((r) => r.key) } } })).includes("Tłumaczenie"));
+  // Polish reviews come first and get no translation
+  const auto = pickReviewsV2({ chosen: [], niche: "", lang: "pl" });
+  assert.ok(auto.every((x) => !x.tr) && auto.length === 3);
+  // a translation is bound to the exact text: another text with the same key → none
+  assert.equal(reviewPl({ key: ua[0].key, text: ua[0].text + " змінено" }), null);
+  // the translation is editable in the КП editor like any other text
+  const deck = aiDeck(base({ lang: "pl", settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, reviews: ua.map((r) => r.key) } } }));
+  const r = applyOp(mergeDeck(null, deck), { op: "set", id: "why", f: "items.0.tr", v: "Poprawione tłumaczenie" });
+  assert.ok(r.ok);
+  if (r.ok) assert.equal(r.doc.slides.find((x) => x.id === "why")!.data.items![0].tr, "Poprawione tłumaczenie");
 });

@@ -18,13 +18,21 @@ const FIELDS: { k: keyof KpPreset; label: string; hint: string; rows: number }[]
 export default function KpPresetsEditor({ value, onChange }: { value: PresetOverrides; onChange: (v: PresetOverrides) => void }) {
   const [type, setType] = useState<PresetType>("landing");
   const [lang, setLang] = useState<PresetLang>("uk");
+  // що людина набирає в полі терміну («5–» ще не збережено) — показуємо як є, доки поле у фокусі
+  const [daysDraft, setDaysDraft] = useState<string | null>(null);
   const base = DEFAULT_PRESETS[type][lang];
   const over = value[type]?.[lang] ?? {};
   const set = (k: keyof KpPreset, v: string) => {
     const next: Partial<KpPreset> = { ...over };
-    if (k === "days") { if (v === "") next.days = null; else if (/^\d{1,2}$/.test(v)) next.days = Number(v); }
-    else if (v.trim() === "" || v === base[k]) delete next[k]; else next[k] = v;
-    if (k === "days" && next.days === base.days) delete next.days;
+    // термін: «7» або діапазон «5–7» (дефіс чи тире); неповне введення («5–») просто не зберігається, доки не допишуть
+    if (k === "days") {
+      const m = /^\s*(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\s*$/.exec(v);
+      if (v.trim() === "") { next.days = null; next.daysMin = null; }
+      else if (m) { const hi = Number(m[2] ?? m[1]), lo = Number(m[1]); if (hi < 1 || hi > 90) return; next.days = hi; next.daysMin = m[2] && lo >= 1 && lo < hi ? lo : null; }
+      else return;
+    }
+    else if (v.trim() === "" || v === base[k]) delete next[k]; else next[k as "headline"] = v;
+    if (k === "days" && next.days === base.days && (next.daysMin ?? null) === (base.daysMin ?? null)) { delete next.days; delete next.daysMin; }
     const byLang = { ...(value[type] ?? {}), [lang]: next };
     if (!Object.keys(next).length) delete byLang[lang];
     const all = { ...value, [type]: byLang };
@@ -33,6 +41,8 @@ export default function KpPresetsEditor({ value, onChange }: { value: PresetOver
   };
   const edited = (t: PresetType) => Object.keys(value[t] ?? {}).length > 0;
   const days = "days" in over ? over.days : base.days;
+  const daysMin = "days" in over ? over.daysMin : base.daysMin;
+  const daysText = days == null ? "" : daysMin && daysMin < days ? `${daysMin}–${days}` : String(days);
   return (
     <div className="grid gap-2 text-xs">
       <div className="text-[var(--text-muted)]">Заготовки за типом сайту. КП бере їх, коли в розмові цього немає; AI підлаштовує заготовку під розмову. Без вигаданих фактів і гарантій.</div>
@@ -62,7 +72,7 @@ export default function KpPresetsEditor({ value, onChange }: { value: PresetOver
         </label>
       ))}
       <label className="flex items-center gap-2 text-[var(--text-muted)]">Термін за замовчуванням, днів
-        <input className={`${inp} w-20`} inputMode="numeric" value={days == null ? "" : String(days)} placeholder="—" onChange={(e) => set("days", e.target.value)} />
+        <input className={`${inp} w-20`} value={daysDraft ?? daysText} placeholder="5–7" aria-label="Термін, днів: число або діапазон" onChange={(e) => { setDaysDraft(e.target.value); set("days", e.target.value); }} onBlur={() => setDaysDraft(null)} />
         <span className="text-[var(--text-dim)]">порожньо — лише з розмови</span>
       </label>
     </div>

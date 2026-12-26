@@ -5,6 +5,7 @@
 // Rules: nothing invented — facts from the lead, its confirmed AI analysis and the site's data; an empty field is not shown,
 // a slide without data is not shown; the page never contains the CRM address or the lead id.
 import SITE from "@/lib/kpSiteData.json";
+import REVIEWS_PL from "@/lib/kpReviewsPl.json";
 import { kpDeadline, kpPrice, kpSiteType, kpTitle, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
 import { presetFor, presetTypeOf } from "@/lib/kpPresets";
 
@@ -16,8 +17,8 @@ export const SLIDE_LABEL: Record<SlideType, string> = {
   cases: "Схожі проєкти", leads: "Заявки в Telegram", why: "Чому AlphaDigital", timeline: "Терміни", price: "Вартість", payment: "Оплата",
   hosting: "Хостинг і підтримка", later: "Далі, за потреби", start: "Старт",
 };
-/** k — big number / amount, l — small label under it, img / href — a case screenshot and its link */
-export type Item = { t: string; d: string; k?: string; l?: string; img?: string; href?: string };
+/** k — big number / amount, l — small label under it, img / href — a case screenshot and its link, tr — a review's translation (pl КП) */
+export type Item = { t: string; d: string; k?: string; l?: string; img?: string; href?: string; tr?: string };
 export type SlideData = { kicker?: string; title?: string; text?: string; note?: string; big?: string; chips?: string[]; items?: Item[]; rows?: Item[]; part?: number };
 export type DeckSlide = { id: string; type: SlideType; on: boolean; edited: boolean; ai: string; data: SlideData };
 export type KpTheme = { kind: "alpha" | "brand"; accent: string; font: string };
@@ -193,14 +194,18 @@ export function parseHeaded(s: unknown): { title: string; text: string; items: I
 }
 /** «3 тижні», «до 7 днів», «4–5 tygodni», «2 weeks», «1 місяць» → days (the upper bound); no number → null */
 export function deadlineDays(...texts: unknown[]): number | null {
+  return deadlineRange(...texts)?.max ?? null;
+}
+/** «5–7 днів» → { min: 5, max: 7 }; «до 7 днів» → { min: 7, max: 7 }; тижні й місяці — у днях */
+export function deadlineRange(...texts: unknown[]): { min: number; max: number } | null {
   for (const raw of texts) {
     const t = clean(raw).toLowerCase();
     const m = /(\d+)(?:\s*[–-]\s*(\d+))?\s*(дн|день|дні|днів|дней|дня|dni|dzie|day|тиж|недел|tydz|tygod|week|міс|месяц|mies|month)/.exec(t);
     if (!m) continue;
-    const n = Number(m[2] ?? m[1]);
     const u = m[3];
-    const days = /тиж|недел|tydz|tygod|week/.test(u) ? n * 7 : /міс|месяц|mies|month/.test(u) ? n * 30 : n;
-    if (days > 0 && days <= 365) return days;
+    const k = /тиж|недел|tydz|tygod|week/.test(u) ? 7 : /міс|месяц|mies|month/.test(u) ? 30 : 1;
+    const max = Number(m[2] ?? m[1]) * k, min = Number(m[1]) * k;
+    if (max > 0 && max <= 365) return { min: min > 0 && min < max ? min : max, max };
   }
   return null;
 }
@@ -240,7 +245,7 @@ export const reviewKey = (r: { name: string; date: string }) => `${r.name}|${r.d
 /** reviews the owner may choose for КП (Settings → «Шаблон КП»): clean, shortened properly */
 /** the language a review is written in (the site has no field for it): Polish letters / words, Ukrainian і ї є ґ, Russian ы э ъ ё */
 export function reviewLang(text: string): KpLang {
-  if (/[ąćęłńśźż]/i.test(text) || /(?<!\p{L})(jest|bardzo|się|polecam|strona|stronę|dla|współpracy|dziękuję)(?!\p{L})/iu.test(text)) return "pl";
+  if (/[ąćęłńśźż]/i.test(text) || /(?<!\p{L})(jest|bardzo|się|polecam|strona|stronę|strony|dla|współpracy|dziękuję|zadowolony|zadowolona|wykonanie|realizacja|zgodnie|ustaleniami)(?!\p{L})/iu.test(text)) return "pl";
   if (!/[а-яіїєґё]/i.test(text)) return "en";
   // Cyrillic: letters only one language has, plus common words (a Russian review may have no ы / э at all)
   const hit = (re: RegExp) => (text.match(re) ?? []).length;
@@ -255,13 +260,24 @@ export function kpReviewPool() {
  * 2–3 reviews for a КП (owner's rule 26.12.2026): the owner's choice (else all clean ones) → first those written in the КП's
  * language (pl → Polish), then the same niche; names exactly as in the review. A pl / en КП never gets reviews in Cyrillic.
  */
+/** a review's text fingerprint: a translation applies only to the exact text it was made from (the site text changed → no translation) */
+export const reviewHash = (text: string) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+/** the Polish translation of a non-Polish review (prepared literally, src/lib/kpReviewsPl.json), only for the same text */
+export function reviewPl(r: { key: string; text: string }): string | null {
+  const x = (REVIEWS_PL as Record<string, { h: string; pl: string }>)[r.key];
+  return x && x.h === reviewHash(r.text) ? x.pl : null;
+}
 export function pickReviewsV2(o: { chosen: string[]; niche: string; lang: KpLang; n?: number }): Item[] {
   const pool = kpReviewPool();
   let list = o.chosen.length ? pool.filter((r) => o.chosen.includes(r.key)) : pool;
-  if (o.lang === "pl" || o.lang === "en") list = list.filter((r) => !/[\u0400-\u04FF]/.test(r.text));
+  // pl (owner's rule 26.12.2026): Polish reviews as they are; others — in the original with a literal Polish translation under it
+  // («Tłumaczenie»), and only if that translation exists and fits the card; en: never Cyrillic
+  if (o.lang === "pl") list = list.filter((r) => r.lang === "pl" || (reviewPl(r) && r.text.length <= 160));
+  else if (o.lang === "en") list = list.filter((r) => !/[\u0400-\u04FF]/.test(r.text));
   const words = clean(o.niche).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 4).map((w) => w.slice(0, 5));
   const score = (r: { text: string; lang: KpLang }) => (r.lang === o.lang ? 2 : 0) + (words.some((w) => r.text.toLowerCase().includes(w)) ? 1 : 0);
-  return [...list].map((r, i) => ({ r, s: score(r), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3).map(({ r }) => ({ t: r.name, d: r.text }));
+  return [...list].map((r, i) => ({ r, s: score(r), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3)
+    .map(({ r }) => { const tr = o.lang === "pl" && r.lang !== "pl" ? reviewPl(r) : null; return tr ? { t: r.name, d: r.text, tr } : { t: r.name, d: r.text }; });
 }
 export function googleRating() {
   const g = SITE.reviews.filter((r) => r.source === "google");
@@ -288,7 +304,10 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const price = kpPrice(i);
   // the «Шаблон КП» preset for this site type: the base where the conversation gave nothing (kpDraft always wins)
   const P = presetFor(presetTypeOf(kpSiteType(i), f.languages ?? []), lang, i.settings.template.presets);
-  const D = deadlineDays(f.deadline, d.timeline, i.lead.projectDeadline) ?? P?.days ?? null;
+  // термін: з розмови, інакше із заготовки («5–7 днів» — діапазон показується як є, «7» — «до 7 днів»)
+  const R = deadlineRange(f.deadline, d.timeline, i.lead.projectDeadline) ?? (P?.days ? { min: P.daysMin && P.daysMin < P.days ? P.daysMin : P.days, max: P.days } : null);
+  const D = R?.max ?? null;
+  const span = (txt: string, upTo: string) => (R && R.min < R.max ? `${R.min}–${txt}` : `${upTo}${upTo ? " " : ""}${txt}`);
   const daysTxt = (n: number) => `${n} ${plural(lang, n, DAYS)}`;
   const dl = kpDeadline(i);
   const out: DeckSlide[] = [];
@@ -298,7 +317,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const notes = new Map([...presetBlocks, ...parseItems(d.blockNotes)].map((x) => [x.t.toLowerCase(), x.d]));
   const noteOf = (b: string) => notes.get(b.toLowerCase()) ?? blockNote(b, lang);
 
-  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || clean(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? `${t.upTo.toLowerCase()} ${daysGen(lang, D)}` : dl, clean(d.hook)].filter(Boolean) }));
+  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || clean(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? span(daysGen(lang, D), t.upTo.toLowerCase()) : dl, clean(d.hook)].filter(Boolean) }));
   // the conversation first (kpDraft.steps, then the client's needs), the preset only when it said nothing
   const cap = (x: string) => x.charAt(0).toLocaleUpperCase(LOCALE[lang]) + x.slice(1);
   const steps = parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: cap(clean(n)), d: "" })) : parseItems(P?.steps);
@@ -330,7 +349,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   out.push(sl("why", "why", { kicker: t.why, title: t.whyTitle, items: pickReviewsV2({ chosen: i.settings.template.reviews, niche: String(f.niche ?? i.lead.niche ?? ""), lang }) }));
   const ph = D ? timelinePhases(D) : [];
   const tl: Item[] = [[t.t1, t.t1d], [t.t2, t.t2d], [t.t3, t.t3d], [t.t4, t.t4d]].map(([a, b], n) => ({ t: a, d: b, k: ph.length === 4 ? ph[n] : "", l: ph.length === 4 ? (ph[n].includes("–") ? UNIT_RANGE[lang] : UNIT_DAY[lang]) : "" }));
-  out.push(sl("timeline", "timeline", { kicker: t.timeline, title: D ? `${t.upTo} ${daysGen(lang, D)}` : dl, note: t.tNote, items: tl }));
+  out.push(sl("timeline", "timeline", { kicker: t.timeline, title: D ? (R && R.min < R.max ? span(daysGen(lang, D), "") : `${t.upTo} ${daysGen(lang, D)}`) : dl, note: t.tNote, items: tl }));
   // «що входить»: at most 9 lines (the slide holds 9), «Запуск за N днів» always last
   const inc: Item[] = [];
   if (main) inc.push({ t: `${main.name}: ${main.blocks.length} ${plural(lang, main.blocks.length, BLOCKS)}`, d: "" });
@@ -345,7 +364,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const said = pinc.map((x) => x.t.toLowerCase()).join(" ");
   for (const [txt, re] of [[t.incLeads, /telegram/], [t.incMobile, /телефон|mobil|phone/], [t.incSeo, /seo/]] as const) if (!re.test(said)) inc.push({ t: txt, d: "" });
   inc.splice(D ? 8 : 9);
-  if (D) inc.push({ t: `${t.incLaunch} ${lang === "pl" ? daysGen(lang, D) : daysTxt(D)}`, d: "" });
+  if (D) inc.push({ t: `${t.incLaunch} ${span(lang === "pl" ? daysGen(lang, D) : daysTxt(D), "")}`, d: "" });
   out.push(sl("price", "price", { kicker: t.price, big: price, text: t.priceSub, items: inc }));
   const amount = Number(i.lead.amount), cur = curSign(i.lead.currency);
   const plan = Number.isFinite(amount) && amount > 0 && cur !== "₴" ? paymentPlan(amount) : null;
@@ -367,7 +386,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   out.push(sl("hosting", "hosting", { kicker: t.hosting, big: hp ? `${hp} €` : "", text: hp ? t.perMonth : "", items: hp ? (i.settings.template.hostingItems.length ? i.settings.template.hostingItems.map((x) => ({ t: x, d: "" })) : HOSTING_ITEMS[lang]) : [] }));
   const ex = parseHeaded(d.extras);
   out.push(sl("later", "later", { kicker: t.later, title: ex.title, text: ex.text, items: ex.items, note: price ? `${t.notIncluded} ${price}` : "" }));
-  out.push(sl("start", "start", { kicker: t.start, title: t.startTitle, chips: [t.firstVar, D ? `${t.launchUpTo} ${daysGen(lang, D)}` : ""].filter(Boolean) }));
+  out.push(sl("start", "start", { kicker: t.start, title: t.startTitle, chips: [t.firstVar, D ? (R && R.min < R.max ? `${t.incLaunch.toLowerCase()} ${span(daysGen(lang, D), "")}` : `${t.launchUpTo} ${daysGen(lang, D)}`) : ""].filter(Boolean) }));
   return out.map((s) => ({ ...s, on: !i.settings.template.off.includes(s.type) }));
 }
 
@@ -412,7 +431,7 @@ export type DeckOp =
   | { op: "addItem"; id: string; at?: number }
   | { op: "delItem"; id: string; at: number }
   | { op: "theme"; theme: Partial<KpTheme> };
-const FIELD = /^(kicker|title|text|note|big)$|^chips\.(\d{1,2})$|^(items|rows)\.(\d{1,2})\.(t|d|k|l)$/;
+const FIELD = /^(kicker|title|text|note|big)$|^chips\.(\d{1,2})$|^(items|rows)\.(\d{1,2})\.(t|d|k|l|tr)$/;
 export function applyOp(m: { theme: KpTheme; slides: MergedSlide[] }, op: DeckOp, rnd = () => Math.random().toString(36).slice(2, 6)): { ok: true; doc: KpDoc } | { ok: false; error: string } {
   const slides = m.slides.map((s) => ({ ...s, data: structuredClone(s.data) }));
   const idx = "id" in op ? slides.findIndex((s) => s.id === op.id) : -1;
@@ -524,7 +543,7 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
     case "why": {
       const g = googleRating();
       const stats = `<div class="stats"><div><b>${esc(SITE.stats.sitesTotal)}</b><span>${esc(t.sites)} ${esc((SITE.stats.sitesPeriod as Record<string, string>)[r.lang] ?? SITE.stats.sitesPeriod.uk)}</span></div><div><b>${SITE.stats.since}</b><span>${esc(t.since)} ${SITE.stats.since}</span></div><div><b>${g.rating.toLocaleString(LOCALE[r.lang], { minimumFractionDigits: 1 })}</b><span>${esc(t.google)} · ${g.count} ${plural(r.lang, g.count, RATINGS)}</span></div></div>`;
-      return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
+      return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${x.tr ? `<div class="tr"><small>Tłumaczenie</small>${ed(r, id, `items.${j}.tr`, x.tr, "p", "", "Переклад")}</div>` : ""}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
     }
     case "timeline":
       return { dark: false, foot: ed(r, id, "note", d.note, "span", "", "Підпис унизу"), html: `${head}${h2("До N днів")}<hr><div class="row4">${items().map(({ x, j }) => `<div>${x.k?.trim() || r.mode === "edit" ? ed(r, id, `items.${j}.k`, x.k, "b", "big", "1–2") : `<b class="big">${pad2(j + 1)}</b>`}${ed(r, id, `items.${j}.l`, x.l, "span", "unit", "дні")}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Етап")}${ed(r, id, `items.${j}.d`, x.d, "span", "ds", "Що робимо")}</div>`).join("")}</div>` };
@@ -575,7 +594,7 @@ function css(theme: KpTheme): string {
 .tg{background:#E8ECF7;border-radius:max(14px,2.2cqw);padding:1.8cqw}.tg-h{display:flex;align-items:center;gap:1cqw;padding-bottom:1.3cqw;border-bottom:1px solid rgba(11,13,23,.08);margin-bottom:1.3cqw}.tg-h i{width:max(28px,3cqw);height:max(28px,3cqw);border-radius:50%;background:var(--ac)}.tg-h b{display:block;font-size:max(13px,1.3cqw)}.tg-h span{font-size:max(11px,.95cqw);color:var(--mut)}
 .tg-m{background:#fff;border-radius:max(10px,1.5cqw);padding:1.6cqw 1.8cqw;font-size:max(13px,1.2cqw);line-height:1.6;position:relative}.tg-m>b{display:block;margin-bottom:.6cqw}.tg-m p{margin:0}.tg-m .lb{color:var(--mut)}.tg-m time{display:block;text-align:right;font-size:max(10px,.9cqw);color:var(--dim)}.tg-n{margin:1.1cqw 0 0;font-size:max(11px,.98cqw);color:var(--mut)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4cqw;margin-bottom:1.6cqw}.stats div{background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.8cqw}.stats b{display:block;font:600 max(24px,3.2cqw)/1.05 var(--hf);color:var(--ac);letter-spacing:-.02em}.stats span{font-size:max(12px,1.05cqw);color:var(--mut)}
-.rv blockquote{margin:0;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.7cqw;display:flex;flex-direction:column;justify-content:space-between}.rv p{margin:0 0 .8cqw;font-size:max(12px,1.08cqw);line-height:1.5;color:#3A4152}.rv cite{font-style:normal;font-weight:600;font-size:max(12px,1.05cqw)}
+.rv blockquote{margin:0;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.7cqw;display:flex;flex-direction:column;justify-content:space-between}.rv p{margin:0 0 .8cqw;font-size:max(12px,1.08cqw);line-height:1.5;color:#3A4152}.rv cite{font-style:normal;font-weight:600;font-size:max(12px,1.05cqw)}.rv .tr{border-top:1px dashed var(--line);padding-top:.6cqw;margin:0 0 auto;padding-bottom:.8cqw}.rv .tr small{display:block;font-size:max(10px,.8cqw);color:#8A90A0;margin-bottom:.2cqw}.rv .tr p{margin:0;color:#5B6273;font-size:max(11px,1cqw)}
 hr{border:0;border-top:1px solid var(--line);margin:0 0 2.6cqw;width:100%}.f.d hr{border-color:rgba(255,255,255,.2)}
 .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.6cqw}.big{display:block;font:500 max(26px,4cqw)/1 var(--hf);color:var(--ac);letter-spacing:-.02em;margin-bottom:.5cqw}.unit{display:block;font:600 max(10px,.9cqw) Onest,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:1.4cqw}
 .sumline{margin-top:auto;border-top:1px solid var(--line);padding-top:1.6cqw;display:flex;align-items:baseline;gap:2cqw}.sumline b{font:500 max(18px,2.2cqw) var(--hf);letter-spacing:-.01em}.sumline span{font-size:max(12px,1.08cqw);color:var(--mut)}.fine{margin:.8cqw 0 0;font-size:max(11px,.95cqw);color:var(--dim)}

@@ -1,15 +1,15 @@
 // «Шаблон КП» → заготовки для 5 типів сайту (рішення власника 26.12.2026), uk і pl. Заготовка — основа КП, коли в розмові
 // чогось немає: заголовок-ідея, абзац про аудиторію, 3 кроки, типові блоки з описами, «що входить», термін за замовчуванням.
 // AI-бот отримує заготовку в transcript.ready (kpPreset) і підлаштовує її під розмову; те, що прийшло з розбору (kpDraft), важливіше.
-// «Що входить» і терміни — з таблиці цін сайту (alphadigitalua.com/prices); для багатомовного сайт каже «назвемо на консультації» →
-// терміну за замовчуванням немає. Власник редагує все в Налаштування → «Зв'язок і КП» → «Шаблон КП».
+// «Що входить» і терміни — з таблиці цін сайту (alphadigitalua.com/prices); для багатомовного — 5–7 днів (рішення власника 26.12.2026). Власник редагує все в Налаштування → «Зв'язок і КП» → «Шаблон КП».
 // Формат як у kpDraft: списки — «пункт — опис | пункт — опис».
 
 export const PRESET_TYPES = ["landing", "card", "corporate", "shop", "multilingual"] as const;
 export type PresetType = (typeof PRESET_TYPES)[number];
 export const PRESET_LANGS = ["uk", "pl"] as const;
 export type PresetLang = (typeof PRESET_LANGS)[number];
-export type KpPreset = { headline: string; audience: string; steps: string; blocks: string; includes: string; days: number | null };
+// days — термін (верхня межа, днів); daysMin — нижня межа діапазону «5–7 днів» (null — показувати «до N днів»)
+export type KpPreset = { headline: string; audience: string; steps: string; blocks: string; includes: string; days: number | null; daysMin?: number | null };
 export type PresetOverrides = Partial<Record<PresetType, Partial<Record<PresetLang, Partial<KpPreset>>>>>;
 export const PRESET_FIELDS = ["headline", "audience", "steps", "blocks", "includes", "days"] as const;
 
@@ -95,7 +95,8 @@ export const DEFAULT_PRESETS: Record<PresetType, Record<PresetLang, KpPreset>> =
       steps: "Знаходить — окрема адреса для кожної мови в Google | Читає — тексти й інтерфейс своєю мовою | Звертається — форма і контакти тією ж мовою",
       blocks: "Перший екран — пропозиція мовою відвідувача | Послуги — для кожного ринку | Про компанію — досвід і географія роботи | Відгуки — клієнтів з різних країн | Контакти — телефони, месенджери, форма | Перемикач мов — на кожній сторінці",
       includes: "Окрема адреса для кожної мови | Перемикач мов | Переклад інтерфейсу",
-      days: null,
+      days: 7,
+      daysMin: 5,
     },
     pl: {
       headline: "Jedna strona — i każdy klient czyta Cię w swoim języku",
@@ -103,7 +104,8 @@ export const DEFAULT_PRESETS: Record<PresetType, Record<PresetLang, KpPreset>> =
       steps: "Znajduje — osobny adres dla każdego języka w Google | Czyta — teksty i interfejs w swoim języku | Kontaktuje się — formularz i kontakt w tym samym języku",
       blocks: "Pierwszy ekran — oferta w języku odwiedzającego | Usługi — dla każdego rynku | O firmie — doświadczenie i zasięg działania | Opinie — klientów z różnych krajów | Kontakt — telefony, komunikatory, formularz | Przełącznik języków — na każdej podstronie",
       includes: "Osobny adres dla każdego języka | Przełącznik języków | Tłumaczenie interfejsu",
-      days: null,
+      days: 7,
+      daysMin: 5,
     },
   },
 };
@@ -145,8 +147,12 @@ export function normalizePresets(raw: unknown): PresetOverrides {
         if (typeof v === "string" && v.trim()) r[f] = v.trim().slice(0, f === "headline" ? 160 : 1500);
       }
       const d = (p as Record<string, unknown>).days;
-      if (d === null || d === "") r.days = null;
-      else if (d !== undefined && Number.isInteger(Number(d)) && Number(d) >= 1 && Number(d) <= 90) r.days = Number(d);
+      if (d === null || d === "") { r.days = null; r.daysMin = null; }
+      else if (d !== undefined && Number.isInteger(Number(d)) && Number(d) >= 1 && Number(d) <= 90) {
+        r.days = Number(d);
+        const lo = (p as Record<string, unknown>).daysMin;
+        r.daysMin = lo !== undefined && lo !== null && Number.isInteger(Number(lo)) && Number(lo) >= 1 && Number(lo) < r.days ? Number(lo) : null;
+      }
       if (Object.keys(r).length) (out[t] ??= {})[l] = r;
     }
   }
