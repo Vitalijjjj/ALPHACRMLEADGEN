@@ -22,6 +22,16 @@ export default function KpEditor({ leadId, canEdit, children }: { leadId: string
   const [html, setHtml] = useState("");
   const [busy, setBusy] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const loaded = !!q.data;
+  const [scale, setScale] = useState(0.5);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / 1280));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loaded]); // the box exists once the editor has loaded
   const slides = q.data?.slides ?? [];
   const cur = slides.find((s) => s.id === sel) ?? slides[0] ?? null;
   const curId = cur?.id ?? null;
@@ -125,9 +135,11 @@ export default function KpEditor({ leadId, canEdit, children }: { leadId: string
               <button type="button" className={btn} disabled={busy} onClick={() => op({ op: "keepMine", id: cur.id })}>Залишити мою</button>
             </div>
           )}
-          <div className="relative w-full overflow-hidden rounded-lg border border-white/[0.08] bg-[#E9ECF3]" style={{ aspectRatio: "16 / 9" }}>
-            {/* sandboxed: scripts for in-place editing only, no access to the CRM page */}
-            <iframe ref={frame} title="Слайд КП" sandbox="allow-scripts" srcDoc={html} className="absolute inset-0 h-full w-full border-0" />
+          <div ref={box} className="relative w-full overflow-hidden rounded-lg border border-white/[0.08] bg-[#E9ECF3]" style={{ aspectRatio: "16 / 9" }}>
+            {/* the slide is laid out at 1280×720 (its PDF / desktop size) and scaled to the box — a narrow box must not switch it to
+                the phone layout. Sandboxed: scripts for in-place editing only, no access to the CRM page */}
+            <iframe ref={frame} title="Слайд КП" sandbox="allow-scripts" srcDoc={html} className="absolute left-0 top-0 border-0 origin-top-left"
+              style={{ width: 1280, height: 720, transform: `scale(${scale})` }} />
           </div>
           {cur && canEdit && cur.items && LIST_TYPES.includes(cur.type) && (
             <div className="flex flex-wrap items-center gap-1.5">
