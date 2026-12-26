@@ -34,7 +34,7 @@ test("КП: not published without the required data; published once all is there
     // 1. nothing yet → blocked, the card says what is missing, the owner gets a push
     const r1 = await K.afterKpStage({ id: lead.id, status: "PROPOSAL" });
     assert.ok(r1 && !r1.ok && "missing" in r1);
-    assert.deepEqual((r1 as { missing: string[] }).missing, ["тип сайту", "ціна (сума в ліді або «від …»)", "терміни", "хоча б одне підтверджене поле з AI-розбору розмови"]);
+    assert.deepEqual((r1 as { missing: string[] }).missing, ["тип сайту", "ціна (сума в ліді або «від …»)", "хоча б одне підтверджене поле з AI-розбору розмови"]);
     assert.equal((await K.getKp(lead.id))?.status, "blocked");
     assert.equal(existsSync(join(root, "kp")), false, "no files on the hosting");
     assert.match((await db.activity.findFirstOrThrow({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" } })).content, /^КП не створено: бракує тип сайту/);

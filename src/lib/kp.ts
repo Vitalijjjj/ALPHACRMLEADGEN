@@ -97,7 +97,7 @@ export function kpMissing(i: Pick<KpInput, "lead" | "facts">, confirmedCount: nu
   if (!kpTitle(i.lead)) m.push("назва / ім'я клієнта");
   if (!kpSiteType(i)) m.push("тип сайту");
   if (!kpPrice(i)) m.push("ціна (сума в ліді або «від …»)");
-  if (!kpDeadline(i)) m.push("терміни");
+  // термін більше не потрібен окремо: він береться з типу сайту, як на сайті (kpPresets.siteTerm)
   if (confirmedCount < 1) m.push("хоча б одне підтверджене поле з AI-розбору розмови");
   return m;
 }

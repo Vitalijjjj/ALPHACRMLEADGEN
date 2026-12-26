@@ -123,12 +123,20 @@ export function presetTypeOf(siteType: string, languages: string[] = []): Preset
 }
 
 /** the preset for a type and КП language (uk / pl; ru → uk, en → none) with the owner's edits on top */
+/** термін типу сайту, як на alphadigitalua.com/prices (візитка й лендинг 3, корпоративний 5, магазин 7, багатомовний 5–7 днів);
+ * власник може змінити його в «Шаблоні КП» (uk / pl) — це теж підтверджений термін. Для en — як для uk. */
+export function siteTerm(type: PresetType, lang: string, over: PresetOverrides = {}): { min: number; max: number } | null {
+  const p = presetFor(type, lang === "pl" ? "pl" : "uk", over);
+  if (!p?.days) return null;
+  return { min: p.daysMin && p.daysMin < p.days ? p.daysMin : p.days, max: p.days };
+}
+
 export function presetFor(type: PresetType, lang: string, over: PresetOverrides = {}): KpPreset | null {
   const pl: PresetLang | null = lang === "pl" ? "pl" : lang === "uk" || lang === "ru" ? "uk" : null;
   if (!pl) return null;
   const o = over[type]?.[pl] ?? {};
   const base = DEFAULT_PRESETS[type][pl];
-  return { ...base, ...Object.fromEntries(Object.entries(o).filter(([k, v]) => k === "days" ? v === null || typeof v === "number" : typeof v === "string" && v.trim())) } as KpPreset;
+  return { ...base, ...Object.fromEntries(Object.entries(o).filter(([k, v]) => k === "days" || k === "daysMin" ? v === null || typeof v === "number" : typeof v === "string" && v.trim())) } as KpPreset;
 }
 
 /** settings: keep only known types / languages / fields, trimmed; days 1–90 or null */

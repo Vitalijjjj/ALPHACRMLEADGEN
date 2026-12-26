@@ -122,13 +122,20 @@ let nbuCache: { day: string; v: { eur: number; date: string } | null } | null = 
 let nbuOverride: { eur: number; date: string } | null | undefined;
 /** tests fix the rate (null = no rate) */
 export function setNbuRate(v: { eur: number; date: string } | null | undefined) { nbuOverride = v; nbuCache = null; }
+/** the КП's day in Kyiv, never later than today: «2026-12-26» */
+export function nbuDay(now: Date, today = new Date()): string {
+  const kyiv = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  const a = kyiv(now), b = kyiv(today);
+  return a < b ? a : b;
+}
 export async function nbuEur(now = new Date()): Promise<{ eur: number; date: string } | null> {
   if (nbuOverride !== undefined) return nbuOverride;
   if (process.env.TEST_DB === "1" || process.env.KP_NBU_OFF === "1") return null;
-  const day = now.toISOString().slice(0, 10);
+  // курс — на дату створення КП (за Києвом), ніколи не майбутній: НБУ після обіду вже публікує курс на завтра
+  const day = nbuDay(now);
   if (nbuCache?.day === day) return nbuCache.v;
   try {
-    const r = await fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=EUR&json", { signal: AbortSignal.timeout(3000), cache: "no-store" });
+    const r = await fetch(`https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=EUR&date=${day.replace(/-/g, "")}&json`, { signal: AbortSignal.timeout(3000), cache: "no-store" });
     const j = (await r.json()) as { rate?: number; exchangedate?: string }[];
     const rate = Number(j?.[0]?.rate);
     nbuCache = { day, v: Number.isFinite(rate) && rate > 0 ? { eur: rate, date: String(j[0].exchangedate ?? "") } : null };

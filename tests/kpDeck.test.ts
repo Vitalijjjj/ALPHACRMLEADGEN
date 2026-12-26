@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KP, type KpInput } from "@/lib/kp";
-import { aiDeck, applyOp, buildSlides, deadlineDays, deadlineRange, reviewPl, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewLang, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
+import { aiDeck, applyOp, buildSlides, deadlineDays, deadlineRange, reviewPl, kpReviewPool, latinName, TEAM_NAME, clientName, clientSentence, fixSpacing, blockNote, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewLang, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
 
 const LEAD_ID = "cmz9leadid0000000000000a";
 const base = (o: Partial<KpInput> = {}, facts: KpInput["facts"] = {}): KpInput => ({
@@ -92,7 +92,7 @@ test("відгуки: не обрізані посеред речення; бе�
   assert.ok(polishInPool.length >= 1, "the site has Polish reviews");
   assert.equal(pl[0] && reviewLang(pl[0].d), "pl", "a Polish review comes first");
   assert.equal(pl.filter((x) => reviewLang(x.d) === "pl").length, Math.min(3, polishInPool.length), "all Polish ones before others");
-  for (const x of pl) { assert.ok(!/[\u0400-\u04FF]/.test(x.d)); assert.ok(pool.some((r) => r.name === x.t && r.text === x.d), "name as in the review"); }
+  for (const x of pl) { assert.ok(!/[\u0400-\u04FF]/.test(x.d)); assert.ok(pool.some((r) => latinName(r.name) === x.t && r.text === x.d), "the review's name, in Latin letters"); assert.ok(!/[\u0400-\u04FF]/.test(x.t), "a Latin name in a pl КП"); }
 });
 
 test("у HTML і в PDF-версії немає домену CRM, id ліда і назв полів CRM; кейси — лише зі справжніми скрінами сайту", () => {
@@ -173,8 +173,11 @@ test("терміни з ліда → дні й таймлайн; «Далі, з�
   assert.equal(deadlineDays("start w marcu", "4–5 tygodni"), 35);
   assert.equal(deadlineDays("2 weeks"), 14);
   assert.equal(deadlineDays("до кінця січня"), null);
-  assert.deepEqual(timelinePhases(7), ["1–2", "3–5", "6", "7"]);
-  assert.deepEqual(timelinePhases(21), ["1–5", "6–15", "16–20", "21"]);
+  // day 1 = the day of payment (the first variant), then the whole site, the enquiries, the launch on the last day
+  assert.deepEqual(timelinePhases(7), ["1", "2–4", "5–6", "7"]);
+  assert.deepEqual(timelinePhases(5), ["1", "2–3", "4", "5"]);
+  assert.deepEqual(timelinePhases(3), ["1", "2", "3", "3"]);
+  assert.deepEqual(timelinePhases(21), ["1", "2–13", "14–20", "21"]);
   assert.deepEqual(timelinePhases(4), ["1", "2", "3", "4"]);
   assert.deepEqual(parseHeaded("Каталог: окрема сторінка з усіма напрямками | Фільтр | Картки"), { title: "Каталог", text: "окрема сторінка з усіма напрямками", items: [{ t: "Фільтр", d: "" }, { t: "Картки", d: "" }] });
   assert.equal(parseHeaded("Програма: День 1 — Прибуття | День 2 — Медина").items.length, 2);
@@ -222,14 +225,14 @@ test("заготовки «Шаблону КП»: тип за лідом, uk / p
   assert.equal(by("cover").title, DEFAULT_PRESETS.shop.uk.headline);
   assert.equal(by("idea").text, DEFAULT_PRESETS.shop.uk.audience);
   assert.equal(by("idea").items!.length, 3);
-  assert.ok(by("structure").items!.some((x) => x.t === "Каталог" && /фільтри/.test(x.d)));
+  assert.ok(by("structure").items!.some((x) => x.t === "Каталог" && /фільтри/i.test(x.d)));
   assert.ok(by("price").items!.some((x) => x.t === "Доставка Новою поштою"));
   assert.equal(by("price").items!.filter((x) => /telegram/i.test(x.t)).length, 1, "no duplicate of the standard Telegram item");
   assert.match(by("timeline").title!, /7 днів/);
   // the conversation wins over the preset
   const talked = aiDeck(base({}, { kpDraft: { headline: "Свій заголовок з розмови", audience: "Пацієнти району" } }));
   assert.equal(talked.find((x) => x.type === "cover")!.data.title, "Свій заголовок з розмови");
-  assert.equal(talked.find((x) => x.type === "idea")!.data.text, "Пацієнти району");
+  assert.equal(talked.find((x) => x.type === "idea")!.data.text, "Пацієнти району.", "a full sentence");
   // «що входить» fits the slide: ≤ 9 lines, launch last, a page name is not repeated as an item
   const shopPages = [{ name: "Головна", blocks: ["Перший екран", "Новинки", "Категорії"] }, { name: "Каталог", blocks: ["Фільтри"] }, { name: "Товар", blocks: ["Фото"] }, { name: "Кошик", blocks: ["Оформлення"] }, { name: "Доставка", blocks: [] }, { name: "Контакти", blocks: [] }, { name: "Блог", blocks: [] }];
   const busy = aiDeck(base({ lead: { ...base().lead, service: "Інтернет-магазин" } }, { pages: shopPages, languages: ["uk", "en"] })).find((x) => x.type === "price")!.data.items!;
@@ -285,4 +288,97 @@ test("pl-КП: відгуки не польською — в оригіналі,
   const r = applyOp(mergeDeck(null, deck), { op: "set", id: "why", f: "items.0.tr", v: "Poprawione tłumaczenie" });
   assert.ok(r.ok);
   if (r.ok) assert.equal(r.doc.slides.find((x) => x.id === "why")!.data.items![0].tr, "Poprawione tłumaczenie");
+});
+
+test("терміни як на сайті (візитка / лендинг 3, корпоративний 5, магазин 7, багатомовний 5–7); більший термін з ліда; AI не впливає", () => {
+  const term = (service: string, projectDeadline: string | null = null, languages?: string[]) => {
+    const d = aiDeck(base({ lead: { ...base().lead, service, projectDeadline } }, { languages, deadline: "2 місяці", kpDraft: { timeline: "6 тижнів" } }));
+    return d.find((s) => s.type === "timeline")!.data;
+  };
+  assert.equal(term("Сайт-візитка").title, "До 3 днів");
+  assert.equal(term("Лендинг").title, "До 3 днів", "the AI deadline («2 місяці», «6 тижнів») does not change the term");
+  assert.equal(term("Корпоративний сайт").title, "До 5 днів");
+  assert.equal(term("Інтернет-магазин").title, "До 7 днів");
+  assert.equal(term("Багатомовний сайт").title, "5–7 днів");
+  assert.equal(term("Лендинг", "3 тижні").title, "До 21 дня", "a longer term the owner put on the lead");
+  assert.equal(term("Інтернет-магазин", "3 дні").title, "До 7 днів", "a shorter term on the lead never shortens the site's term");
+  // day 1 = the day of payment, the first variant
+  const tl = term("Інтернет-магазин");
+  assert.equal(tl.items![0].k, "1");
+  assert.equal(tl.items![0].l, "день оплати");
+  assert.match(tl.items![0].d, /^У день оплати/);
+  const start = aiDeck(base()).find((s) => s.type === "start")!.data;
+  assert.ok(start.chips!.includes("перший варіант — у день оплати"));
+});
+
+test("схожі проєкти: та сама ніша → тип сайту → країна → найсвіжіші", async () => {
+  const { pickCasesV2 } = await import("@/lib/kpDeck");
+  const names = (type: string, niche: string, lang: "uk" | "pl" = "uk") => pickCasesV2(type, niche, 3, lang).map((x) => x.t);
+  assert.deepEqual(names("Корпоративний сайт", "будівництво").slice(0, 2), ["Львівміськбуд", "Status House"]);
+  assert.deepEqual(names("Сайт-візитка", "салон краси").slice(0, 2), ["DICTATOR", "AxiomEU"]);
+  assert.deepEqual(names("Лендинг", "стоматологія").slice(0, 2), ["Unique Orthodontics", "Innova Medical"]);
+  // never another niche ahead of the same one
+  for (const n of names("Корпоративний сайт", "будівництво")) assert.ok(!/DICTATOR|AxiomEU|L’Aura/.test(n), `${n}: beauty for construction`);
+  for (const n of names("Strona firmowa", "logistyka", "pl")) assert.ok(!/marketing/i.test(pickCasesV2("Strona firmowa", "logistyka", 3, "pl").find((x) => x.t === n)!.d), `${n}: marketing for logistics`);
+});
+
+test("відгуки: рейтинг — одна функція по всіх оцінках; без імен команди; pl — латиницею", async () => {
+  const { siteRating } = await import("@/lib/kpDeck");
+  const SITE = (await import("@/lib/kpSiteData.json")).default as { reviews: { rating?: number }[] };
+  const rated = SITE.reviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
+  const g = siteRating();
+  assert.equal(g.count, rated.length);
+  assert.ok(g.rating > 4 && g.rating <= 5);
+  const why = buildSlides(base()).find((s) => s.key === "why")!.html;
+  assert.ok(why.includes(`на основі ${g.count} відгук`), "«на основі N відгуків», not «у Google · N»");
+  assert.ok(!/Google ·/.test(why));
+  for (const n of ["Артур", "Віталій К.", "Аліна", "Artur", "Vitalii"]) assert.ok(TEAM_NAME.test(n), n);
+  assert.ok(!TEAM_NAME.test("Мартина"));
+  for (const lang of ["uk", "pl"] as const) for (const r of pickReviewsV2({ chosen: [], niche: "", lang, n: 3 })) assert.ok(!TEAM_NAME.test(r.t), `${lang}: ${r.t}`);
+  assert.equal(latinName("Кароліна"), "Karolina");
+  assert.equal(latinName("Мартина"), "Martyna");
+  assert.equal(latinName("Пауліна С."), "Paulina S.");
+  assert.equal(latinName("Tomasz"), "Tomasz");
+});
+
+test("клієнтський текст: без внутрішніх приміток і жаргону, повні речення, пробіли, магазин — «фото товару», заявка під тип", () => {
+  assert.equal(clientSentence("роки роботи, кількість об'єктів, бригади — лише те, що підтвердите", "uk", "Цифри компанії"), "Ваші реальні цифри: роки роботи, кількість об'єктів, бригади.");
+  assert.equal(clientSentence("Цифри — роки, об'єкти, бригади — лише те, що підтвердите", "uk"), "Ваші реальні цифри: роки, об'єкти, бригади.");
+  assert.equal(clientSentence("lata, floty — tylko to, co potwierdzisz", "pl", "Liczby"), "Twoje prawdziwe liczby: lata, floty.");
+  assert.equal(clientSentence("окрема сторінка під кожну", "uk"), "Окрема сторінка під кожну.");
+  assert.equal(clientSentence("Великий hero з кнопкою (уточнити)", "uk"), "Великий перший екран з кнопкою.");
+  assert.equal(clientName("Hero", "uk"), "Перший екран");
+  assert.equal(clientName("Hero", "pl"), "Pierwszy ekran");
+  assert.equal(clientName("FAQ dla kierowców", "pl"), "Częste pytania dla kierowców");
+  assert.equal(fixSpacing("Kalkulator transportu:Gdy zapytań"), "Kalkulator transportu: Gdy zapytań");
+  assert.equal(fixSpacing("Сайт,після якого"), "Сайт, після якого");
+  assert.equal(fixSpacing("14:02 і 1,5 км"), "14:02 і 1,5 км", "numbers stay");
+  assert.match(blockNote("Фото", "uk", true), /^Фото товару/);
+  assert.match(blockNote("Роботи", "uk"), /фото робіт/);
+  const shop = aiDeck(base({ lead: { ...base().lead, service: "Інтернет-магазин", niche: "одяг" } }, { niche: "одяг", needs: ["фото робіт"], kpDraft: undefined, pages: [{ name: "Головна", blocks: ["Hero", "Фото", "Кошик"] }] }));
+  const st = shop.find((s) => s.type === "structure")!.data.items!;
+  assert.deepEqual(st.map((x) => x.t), ["Перший екран", "Фото", "Кошик"]);
+  assert.match(st[1].d, /^Фото товару/);
+  assert.ok(!JSON.stringify(shop).includes("фото робіт"));
+  const leads = (s: KpInput) => aiDeck(s).find((x) => x.type === "leads")!.data;
+  assert.equal(leads(base({ lead: { ...base().lead, service: "Інтернет-магазин", niche: "одяг" } }, { niche: "одяг" })).big, "Нове замовлення");
+  assert.deepEqual(leads(base({ lead: { ...base().lead, service: "Інтернет-магазин", niche: "одяг" } }, { niche: "одяг" })).rows!.map((r) => r.t), ["Товар", "Розмір", "Доставка", "Телефон"]);
+  const salon = leads(base({ lead: { ...base().lead, service: "Сайт-візитка", niche: "салон краси", projectName: "Салон «Ліля»" } }, { niche: "салон краси" }));
+  assert.equal(salon.big, "Новий запис");
+  assert.deepEqual(salon.rows!.slice(0, 2).map((r) => r.t), ["Послуга", "Час"]);
+  assert.ok(buildSlides(base({ lead: { ...base().lead, service: "Інтернет-магазин", niche: "одяг" } }, { niche: "одяг" })).find((s) => s.key === "leads")!.html.includes("<b>Нове замовлення</b>"));
+});
+
+test("скрипт-перевірка текстів: 5 демо-КП без злиплих слів, обрізаних фраз, приміток і жаргону; ловить старі помилки", async () => {
+  const { checkText, checkSentence } = await import("@/lib/kpTextQa");
+  const { demoIssues } = await import("../scripts/qa/kp-texts");
+  for (const [name, list] of Object.entries(demoIssues())) assert.deepEqual(list, [], name);
+  assert.ok(checkText("x", "Kalkulator transportuGdy zapytań").some((i) => i.kind === "glued"));
+  assert.ok(checkText("x", "Сайт,після якого").some((i) => i.kind === "space"));
+  assert.ok(checkText("x", "Покажемо об'єкти, ціни та").some((i) => i.kind === "cut"));
+  assert.ok(checkText("x", "Цифри — лише те, що підтвердите").some((i) => i.kind === "internal"));
+  assert.ok(checkText("x", "Hero").some((i) => i.kind === "jargon"));
+  assert.equal(checkSentence("x", "окрема сторінка")[0]?.kind, "lowercase");
+  assert.deepEqual(checkText("x", "Пишіть у WhatsApp о 14:02, сайт alphadigitalua.com"), []);
+  assert.deepEqual(checkText("x", "Пропозиція для БудМайстер Груп", ["БудМайстер Груп"]), []);
 });

@@ -7,7 +7,7 @@
 import SITE from "@/lib/kpSiteData.json";
 import REVIEWS_PL from "@/lib/kpReviewsPl.json";
 import { kpDeadline, kpPrice, kpSiteType, kpTitle, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
-import { presetFor, presetTypeOf } from "@/lib/kpPresets";
+import { presetFor, presetTypeOf, siteTerm } from "@/lib/kpPresets";
 
 // ── document ──
 export const SLIDE_TYPES = ["cover", "idea", "structure", "blocks", "pages", "feature", "cases", "leads", "why", "timeline", "price", "payment", "hosting", "later", "start"] as const;
@@ -36,14 +36,14 @@ const L: Record<KpLang, Dict> = {
     pages: "Структура · інші сторінки", pagesTitle: "Інші сторінки", page: "Сторінка", feature: "Фішка", cases: "Схожі проєкти", casesTitle: "Сайти, які ми вже зробили", more: "Переглянути більше проєктів",
     leads: "Заявки", leadsTitle: "Заявка прилітає в Telegram", leadsText: "Клієнт залишає ім'я й контакт, а ви одразу отримуєте повідомлення в чат. Ніякої пошти й таблиць: відповідаєте, поки людина ще зацікавлена.",
     botName: "Заявки з сайту", botSub: "бот · онлайн", newLead: "Нова заявка", fake: "Приклад повідомлення, дані вигадані.",
-    why: "Чому AlphaDigital", whyTitle: "Робимо сайти, що приводять заявки", sites: "сайтів", since: "студія з", google: "у Google",
-    timeline: "Терміни", upTo: "До", t1: "Перший варіант", t1d: "Стиль і перші блоки на показ.", t2: "Весь сайт", t2d: "Усі блоки й сторінки, тексти й фото.", t3: "Заявки", t3d: "Підключаємо Telegram і перевіряємо.", t4: "Запуск", t4d: "Правки, здача, сайт у мережі.", tNote: "Відлік іде від передоплати й матеріалів",
+    why: "Чому AlphaDigital", whyTitle: "Робимо сайти, що приводять заявки", sites: "сайтів", since: "студія з", based: "на основі",
+    timeline: "Терміни", upTo: "До", t1: "Перший варіант", t1d: "У день оплати показуємо стиль і перші блоки.", t2: "Весь сайт", t2d: "Усі блоки й сторінки, тексти й фото.", t3: "Заявки", t3d: "Підключаємо Telegram і перевіряємо.", t4: "Запуск", t4d: "Правки, здача, сайт у мережі.", tNote: "Відлік іде від передоплати й матеріалів",
     price: "Вартість", priceSub: "за сайт під ключ, разом", incLeads: "Заявки в Telegram", incMobile: "Зручно з телефона", incSeo: "SEO-база: структура, мета-теги, карта сайту", incLaunch: "Запуск за", incLangs: "Мови", more1: "ще", homePage: "Головна", pagesLabel: "Сторінки",
     payment: "Оплата", payTitle: "Чотири кроки", pre: "Передоплата", preT: "Старт", preD: "за курсом НБУ на", preD2: "оплата — за курсом на день оплати.", show: "Показ", showT: "Перший варіант", showD: "Показуємо перші блоки сайту, ви бачите стиль.",
     half: "Половина", halfT: "До роботи", halfD: "З урахуванням 50 € передоплати: доплата", half2: "Друга половина", half2T: "Після здачі", half2D: "Робимо все, ви приймаєте сайт і оплачуєте решту.", halfPct: "50% мінус 50 € передоплати.", half2Pct: "50% після здачі сайту.",
     noHidden: "без прихованих доплат", mono: "Можна «Покупкою частинами» від monobank.",
     hosting: "Хостинг і підтримка", perMonth: "на місяць: хостинг і підтримка в одному пакеті, ми беремо все на себе.", later: "Далі, за потреби", notIncluded: "Не входить у",
-    start: "Старт", startTitle: "Починаємо з 50 €", firstVar: "перший варіант сайту", launchUpTo: "запуск до",
+    start: "Старт", startTitle: "Починаємо з 50 €", firstVar: "перший варіант — у день оплати", payDay: "день оплати", launchUpTo: "запуск до",
     discuss: "Обговорити", call: "Подзвонити", name: "Ім'я", phone: "Телефон", sent: "Дякуємо! Зв'яжемося найближчим часом.", err: "Не вдалося надіслати — подзвоніть нам, будь ласка.", slide: "Слайд",
   },
   ru: {
@@ -51,14 +51,14 @@ const L: Record<KpLang, Dict> = {
     pages: "Структура · другие страницы", pagesTitle: "Другие страницы", page: "Страница", feature: "Фишка", cases: "Похожие проекты", casesTitle: "Сайты, которые мы уже сделали", more: "Посмотреть больше проектов",
     leads: "Заявки", leadsTitle: "Заявка прилетает в Telegram", leadsText: "Клиент оставляет имя и контакт, а вы сразу получаете сообщение в чат. Никакой почты и таблиц: отвечаете, пока человек ещё заинтересован.",
     botName: "Заявки с сайта", botSub: "бот · онлайн", newLead: "Новая заявка", fake: "Пример сообщения, данные вымышлены.",
-    why: "Почему AlphaDigital", whyTitle: "Делаем сайты, которые приводят заявки", sites: "сайтов", since: "студия с", google: "в Google",
-    timeline: "Сроки", upTo: "До", t1: "Первый вариант", t1d: "Стиль и первые блоки на показ.", t2: "Весь сайт", t2d: "Все блоки и страницы, тексты и фото.", t3: "Заявки", t3d: "Подключаем Telegram и проверяем.", t4: "Запуск", t4d: "Правки, сдача, сайт в сети.", tNote: "Отсчёт идёт от предоплаты и материалов",
+    why: "Почему AlphaDigital", whyTitle: "Делаем сайты, которые приводят заявки", sites: "сайтов", since: "студия с", based: "на основе",
+    timeline: "Сроки", upTo: "До", t1: "Первый вариант", t1d: "В день оплаты показываем стиль и первые блоки.", t2: "Весь сайт", t2d: "Все блоки и страницы, тексты и фото.", t3: "Заявки", t3d: "Подключаем Telegram и проверяем.", t4: "Запуск", t4d: "Правки, сдача, сайт в сети.", tNote: "Отсчёт идёт от предоплаты и материалов",
     price: "Стоимость", priceSub: "за сайт под ключ, всё вместе", incLeads: "Заявки в Telegram", incMobile: "Удобно с телефона", incSeo: "SEO-база: структура, мета-теги, карта сайта", incLaunch: "Запуск за", incLangs: "Языки", more1: "ещё", homePage: "Главная", pagesLabel: "Страницы",
     payment: "Оплата", payTitle: "Четыре шага", pre: "Предоплата", preT: "Старт", preD: "по курсу НБУ на", preD2: "оплата — по курсу на день оплаты.", show: "Показ", showT: "Первый вариант", showD: "Показываем первые блоки сайта, вы видите стиль.",
     half: "Половина", halfT: "До работы", halfD: "С учётом 50 € предоплаты: доплата", half2: "Вторая половина", half2T: "После сдачи", half2D: "Делаем всё, вы принимаете сайт и оплачиваете остаток.", halfPct: "50% минус 50 € предоплаты.", half2Pct: "50% после сдачи сайта.",
     noHidden: "без скрытых доплат", mono: "Можно «Покупкой частями» от monobank.",
     hosting: "Хостинг и поддержка", perMonth: "в месяц: хостинг и поддержка в одном пакете, мы берём всё на себя.", later: "Дальше, по необходимости", notIncluded: "Не входит в",
-    start: "Старт", startTitle: "Начинаем с 50 €", firstVar: "первый вариант сайта", launchUpTo: "запуск до",
+    start: "Старт", startTitle: "Начинаем с 50 €", firstVar: "первый вариант — в день оплаты", payDay: "день оплаты", launchUpTo: "запуск до",
     discuss: "Обсудить", call: "Позвонить", name: "Имя", phone: "Телефон", sent: "Спасибо! Свяжемся в ближайшее время.", err: "Не удалось отправить — позвоните нам, пожалуйста.", slide: "Слайд",
   },
   pl: {
@@ -66,14 +66,14 @@ const L: Record<KpLang, Dict> = {
     pages: "Struktura · pozostałe strony", pagesTitle: "Pozostałe strony", page: "Strona", feature: "Wyróżnik", cases: "Podobne projekty", casesTitle: "Strony, które już zrobiliśmy", more: "Zobacz więcej projektów",
     leads: "Zapytania", leadsTitle: "Zapytanie trafia na Telegram", leadsText: "Klient zostawia imię i kontakt, a Ty od razu dostajesz wiadomość na czacie. Bez maili i tabel: odpowiadasz, póki klient jest jeszcze zainteresowany.",
     botName: "Zapytania ze strony", botSub: "bot · online", newLead: "Nowe zapytanie", fake: "Przykładowa wiadomość, dane zmyślone.",
-    why: "Dlaczego AlphaDigital", whyTitle: "Robimy strony, które przynoszą zapytania", sites: "stron", since: "studio od", google: "w Google",
-    timeline: "Terminy", upTo: "Do", t1: "Pierwsza wersja", t1d: "Styl i pierwsze bloki do wglądu.", t2: "Cała strona", t2d: "Wszystkie bloki i podstrony, teksty i zdjęcia.", t3: "Zapytania", t3d: "Podłączamy Telegram i sprawdzamy.", t4: "Start", t4d: "Poprawki, odbiór, strona w sieci.", tNote: "Odliczanie od przedpłaty i materiałów",
+    why: "Dlaczego AlphaDigital", whyTitle: "Robimy strony, które przynoszą zapytania", sites: "stron", since: "studio od", based: "na podstawie",
+    timeline: "Terminy", upTo: "Do", t1: "Pierwsza wersja", t1d: "W dniu płatności pokazujemy styl i pierwsze bloki.", t2: "Cała strona", t2d: "Wszystkie bloki i podstrony, teksty i zdjęcia.", t3: "Zapytania", t3d: "Podłączamy Telegram i sprawdzamy.", t4: "Start", t4d: "Poprawki, odbiór, strona w sieci.", tNote: "Odliczanie od przedpłaty i materiałów",
     price: "Cena", priceSub: "za stronę pod klucz, łącznie", incLeads: "Zapytania na Telegram", incMobile: "Wygodna na telefonie", incSeo: "Podstawy SEO: struktura, meta tagi, mapa strony", incLaunch: "Start w ciągu", incLangs: "Języki", more1: "jeszcze", homePage: "Strona główna", pagesLabel: "Podstrony",
     payment: "Płatność", payTitle: "Cztery kroki", pre: "Przedpłata", preT: "Start", preD: "po kursie NBU z", preD2: "płatność — po kursie z dnia płatności.", show: "Pokaz", showT: "Pierwsza wersja", showD: "Pokazujemy pierwsze bloki strony, widzisz styl.",
     half: "Połowa", halfT: "Przed pracą", halfD: "Po odliczeniu 50 € przedpłaty: dopłata", half2: "Druga połowa", half2T: "Po odbiorze", half2D: "Robimy wszystko, odbierasz stronę i płacisz resztę.", halfPct: "50% minus 50 € przedpłaty.", half2Pct: "50% po odbiorze strony.",
     noHidden: "bez ukrytych dopłat", mono: "Możliwe raty monobank.",
     hosting: "Hosting i wsparcie", perMonth: "miesięcznie: hosting i wsparcie w jednym pakiecie, bierzemy wszystko na siebie.", later: "Dalej, w razie potrzeby", notIncluded: "Nie wchodzi w cenę",
-    start: "Start", startTitle: "Zaczynamy od 50 €", firstVar: "pierwsza wersja strony", launchUpTo: "start do",
+    start: "Start", startTitle: "Zaczynamy od 50 €", firstVar: "pierwsza wersja — w dniu płatności", payDay: "dzień płatności", launchUpTo: "start do",
     discuss: "Omówić", call: "Zadzwoń", name: "Imię", phone: "Telefon", sent: "Dziękujemy! Skontaktujemy się wkrótce.", err: "Nie udało się wysłać — prosimy zadzwonić.", slide: "Slajd",
   },
   en: {
@@ -81,14 +81,14 @@ const L: Record<KpLang, Dict> = {
     pages: "Structure · other pages", pagesTitle: "Other pages", page: "Page", feature: "Highlight", cases: "Similar projects", casesTitle: "Websites we have already built", more: "See more projects",
     leads: "Enquiries", leadsTitle: "Enquiries land in Telegram", leadsText: "A visitor leaves a name and a contact, and you get a chat message right away. No e-mail, no spreadsheets: you reply while they are still interested.",
     botName: "Website enquiries", botSub: "bot · online", newLead: "New enquiry", fake: "Sample message, the data is made up.",
-    why: "Why AlphaDigital", whyTitle: "We build websites that bring enquiries", sites: "websites", since: "studio since", google: "on Google",
-    timeline: "Timeline", upTo: "Up to", t1: "First version", t1d: "The style and the first blocks to review.", t2: "Whole site", t2d: "All blocks and pages, texts and photos.", t3: "Enquiries", t3d: "We connect Telegram and test it.", t4: "Launch", t4d: "Revisions, handover, the site goes live.", tNote: "The countdown starts with the prepayment and materials",
+    why: "Why AlphaDigital", whyTitle: "We build websites that bring enquiries", sites: "websites", since: "studio since", based: "based on",
+    timeline: "Timeline", upTo: "Up to", t1: "First version", t1d: "On the payment day we show the style and the first blocks.", t2: "Whole site", t2d: "All blocks and pages, texts and photos.", t3: "Enquiries", t3d: "We connect Telegram and test it.", t4: "Launch", t4d: "Revisions, handover, the site goes live.", tNote: "The countdown starts with the prepayment and materials",
     price: "Price", priceSub: "for a turnkey website, all in", incLeads: "Enquiries in Telegram", incMobile: "Easy to use on phones", incSeo: "SEO basics: structure, meta tags, sitemap", incLaunch: "Launch in", incLangs: "Languages", more1: "more", homePage: "Home", pagesLabel: "Pages",
     payment: "Payment", payTitle: "Four steps", pre: "Prepayment", preT: "Start", preD: "at the NBU rate of", preD2: "paid at the rate of the payment day.", show: "Preview", showT: "First version", showD: "We show the first blocks, you see the style.",
     half: "Half", halfT: "Before work", halfD: "Minus the €50 prepayment: you pay", half2: "Second half", half2T: "After handover", half2D: "We finish everything, you accept the site and pay the rest.", halfPct: "50% minus the €50 prepayment.", half2Pct: "50% after handover.",
     noHidden: "no hidden extras", mono: "monobank instalments are possible.",
     hosting: "Hosting and support", perMonth: "per month: hosting and support in one package, we take care of everything.", later: "Later, if needed", notIncluded: "Not included in",
-    start: "Start", startTitle: "We start with €50", firstVar: "first version of the site", launchUpTo: "launch within",
+    start: "Start", startTitle: "We start with €50", firstVar: "first version — on the payment day", payDay: "payment day", launchUpTo: "launch within",
     discuss: "Discuss", call: "Call", name: "Name", phone: "Phone", sent: "Thank you! We'll get in touch soon.", err: "Could not send — please call us.", slide: "Slide",
   },
 };
@@ -97,6 +97,8 @@ const LANG_SHORT: Record<string, string> = { uk: "UA", ru: "RU", pl: "PL", en: "
 const LANG_NAME: Record<string, string> = { uk: "Українська", ru: "Русский", pl: "Polski", en: "English", de: "Deutsch" };
 
 /** 1 / few / many: «1 день, 2 дні, 5 днів»; «1 dzień, 2 dni, 5 dni» */
+// «на основі 55 відгуків» — як у блоці відгуків на сайті
+const BASED_N: Record<KpLang, [string, string, string]> = { uk: ["відгуку", "відгуків", "відгуків"], ru: ["отзыва", "отзывов", "отзывов"], pl: ["opinii", "opinii", "opinii"], en: ["review", "reviews", "reviews"] };
 function plural(lang: KpLang, n: number, forms: Record<KpLang, [string, string, string]>) {
   const [one, few, many] = forms[lang];
   if (lang === "en") return n === 1 ? one : many;
@@ -106,7 +108,6 @@ function plural(lang: KpLang, n: number, forms: Record<KpLang, [string, string, 
 }
 const DAYS: Record<KpLang, [string, string, string]> = { uk: ["день", "дні", "днів"], ru: ["день", "дня", "дней"], pl: ["dzień", "dni", "dni"], en: ["day", "days", "days"] };
 const BLOCKS: Record<KpLang, [string, string, string]> = { uk: ["блок", "блоки", "блоків"], ru: ["блок", "блока", "блоков"], pl: ["blok", "bloki", "bloków"], en: ["block", "blocks", "blocks"] };
-const RATINGS: Record<KpLang, [string, string, string]> = { uk: ["оцінка", "оцінки", "оцінок"], ru: ["оценка", "оценки", "оценок"], pl: ["ocena", "oceny", "ocen"], en: ["rating", "ratings", "ratings"] };
 const PAGES_MORE: Record<KpLang, [string, string, string]> = { uk: ["сторінка", "сторінки", "сторінок"], ru: ["страница", "страницы", "страниц"], pl: ["strona", "strony", "stron"], en: ["page", "pages", "pages"] };
 /** «до 21 дня», «до 7 днів», «do 21 dni», «up to 21 days» */
 function daysGen(lang: KpLang, n: number) {
@@ -148,7 +149,64 @@ const BLOCK_NOTES: [RegExp, Record<KpLang, string>][] = [
   [/як працюємо|jak pracujemy|как работаем|how we work|етап/i, { uk: "Від першого дзвінка до результату — по кроках.", ru: "От первого звонка до результата — по шагам.", pl: "Od pierwszego telefonu do efektu — krok po kroku.", en: "From the first call to the result, step by step." }],
   [/процес|як це|process|jak to|как это/i, { uk: "Прості кроки: від заявки до результату.", ru: "Простые шаги: от заявки до результата.", pl: "Proste kroki: od zapytania do efektu.", en: "Simple steps: from enquiry to result." }],
 ];
-export function blockNote(name: string, lang: KpLang): string { return BLOCK_NOTES.find(([re]) => re.test(name))?.[1][lang] ?? ""; }
+// a shop shows products, not «works»: the photo block of a shop speaks of the goods
+const SHOP_PHOTO: Record<KpLang, string> = { uk: "Фото товару з усіх боків: покупець бачить, що отримає.", ru: "Фото товара со всех сторон: покупатель видит, что получит.", pl: "Zdjęcia produktu z każdej strony: klient widzi, co dostanie.", en: "Product photos from every side: buyers see what they get." };
+export function blockNote(name: string, lang: KpLang, shop = false): string {
+  const hit = BLOCK_NOTES.find(([re]) => re.test(name));
+  if (shop && hit && /фото|photo|zdj|galer|галере/i.test(name) && /робіт|работ|realizac|the work/i.test(hit[1][lang])) return SHOP_PHOTO[lang];
+  return hit?.[1][lang] ?? "";
+}
+
+// ── client text: no jargon, no notes meant for us, full sentences ──
+/** block names the client would not understand → the words of the site */
+const JARGON: [RegExp, Record<KpLang, string>][] = [
+  [/^hero(\s*(block|блок|sekcja|section|екран|screen))?$/i, { uk: "Перший екран", ru: "Первый экран", pl: "Pierwszy ekran", en: "First screen" }],
+  [/^(cta|call to action)(\s*(block|блок|sekcja))?$/i, { uk: "Кнопка заявки", ru: "Кнопка заявки", pl: "Przycisk zapytania", en: "Enquiry button" }],
+  [/^footer$/i, { uk: "Контакти внизу сторінки", ru: "Контакты внизу страницы", pl: "Stopka z kontaktami", en: "Footer with contacts" }],
+  [/^header$/i, { uk: "Шапка сайту", ru: "Шапка сайта", pl: "Nagłówek strony", en: "Site header" }],
+  [/^usp$/i, { uk: "Переваги", ru: "Преимущества", pl: "Zalety", en: "Advantages" }],
+  [/^lead ?magnet$/i, { uk: "Подарунок за заявку", ru: "Подарок за заявку", pl: "Prezent za zapytanie", en: "A gift for an enquiry" }],
+];
+const JARGON_INLINE: [RegExp, Record<KpLang, string>][] = [
+  [/\bhero\b/gi, { uk: "перший екран", ru: "первый экран", pl: "pierwszy ekran", en: "first screen" }],
+  [/\bCTA\b/g, { uk: "кнопка заявки", ru: "кнопка заявки", pl: "przycisk zapytania", en: "enquiry button" }],
+  [/\bfooter\b/gi, { uk: "низ сторінки", ru: "низ страницы", pl: "stopka", en: "footer" }],
+];
+const FAQ: Record<KpLang, string> = { uk: "Часті питання", ru: "Частые вопросы", pl: "Częste pytania", en: "FAQ" };
+/** a block / page name in the client's words: «Hero» → «Перший екран», «FAQ dla kierowców» → «Częste pytania dla kierowców» */
+export function clientName(name: string, lang: KpLang): string {
+  const v = fixSpacing(name.trim());
+  const j = JARGON.find(([re]) => re.test(v));
+  if (j) return j[1][lang];
+  if (lang !== "en" && /^faq\b/i.test(v)) return v.replace(/^faq\b/i, FAQ[lang]);
+  return v;
+}
+/** notes meant for us («лише те, що підтвердите», «уточнити») — never in the client's text */
+const INTERNAL_TAIL = /\s*[—–-]?\s*\(?\s*(?:лише|тільки|только|tylko|only)\s+(?:те|то|to|what)[,\s]+(?:що|что|co|you)\s+(?:підтвердите|підтвердить клієнт|подтвердите|potwierdzisz|potwierdzicie|confirm)\s*\)?\s*[.!]?$/i;
+const INTERNAL_BITS = /\s*\((?:уточнити|уточнить|do ustalenia|tbd|todo|перевірити|проверить)[^)]*\)|\s*[—–-]\s*(?:уточнити|уточнить|do ustalenia|tbd|todo)\b.*$/gi;
+const REAL: Record<KpLang, string> = { uk: "Ваші реальні", ru: "Ваши реальные", pl: "Twoje prawdziwe", en: "Your real" };
+/** spaces: «транспорту:Gdy» → «транспорту: Gdy», «Сайт,після» → «Сайт, після», double spaces → one */
+export function fixSpacing(s: string): string {
+  return s.replace(/([,;:!?])(?=[\p{L}«„"(])/gu, "$1 ").replace(/(\p{Ll}{2})\.(?=\p{Lu}\p{Ll})/gu, "$1. ").replace(/[ \t]{2,}/g, " ").trim();
+}
+/** a description as the client reads it: no internal notes, no jargon, a full sentence */
+export function clientSentence(s: string, lang: KpLang, name = ""): string {
+  let v = fixSpacing(s);
+  if (!v) return "";
+  if (INTERNAL_TAIL.test(v)) {
+    v = v.replace(INTERNAL_TAIL, "").trim();
+    // «Цифри компанії — роки роботи, кількість об'єктів, бригади» → «Ваші реальні цифри: роки роботи, кількість об'єктів, бригади»
+    const m = /^([^—–:]{2,40}?)(?:\s+(?:компанії|компании|firmy|of the company))?\s*[—–:]\s*(.+)$/u.exec(v);
+    const nm = name.replace(/\s+(?:компанії|компании|firmy|of the company)$/iu, "").trim();
+    v = m ? `${REAL[lang]} ${m[1].toLocaleLowerCase(LOCALE[lang])}: ${m[2]}` : nm ? `${REAL[lang]} ${nm.toLocaleLowerCase(LOCALE[lang])}: ${v}` : `${REAL[lang]} ${v.charAt(0).toLocaleLowerCase(LOCALE[lang])}${v.slice(1)}`;
+  }
+  v = v.replace(INTERNAL_BITS, "").trim();
+  for (const [re, w] of JARGON_INLINE) v = v.replace(re, w[lang]);
+  v = v.replace(/[\s,;:—–-]+$/u, "");
+  if (!v) return "";
+  v = v.charAt(0).toLocaleUpperCase(LOCALE[lang]) + v.slice(1);
+  return /[.!?…»"”)]$/.test(v) ? v : `${v}.`;
+}
 
 // ── the Telegram mock-up of an enquiry, per niche (made-up data, labelled as such) ──
 type Mock = { service: Record<KpLang, string>; comment: Record<KpLang, string> };
@@ -164,6 +222,19 @@ const MOCKS: [RegExp, Mock][] = [
 ];
 const MOCK_GENERIC: Mock = { service: { uk: "Консультація", ru: "Консультация", pl: "Konsultacja", en: "Consultation" }, comment: { uk: "Передзвоніть після 17:00", ru: "Перезвоните после 17:00", pl: "Proszę oddzwonić po 17:00", en: "Please call back after 5 pm" } };
 const MOCK_LABELS: Record<KpLang, [string, string, string, string]> = { uk: ["Послуга", "Ім'я", "Телефон", "Коментар"], ru: ["Услуга", "Имя", "Телефон", "Комментарий"], pl: ["Usługa", "Imię", "Telefon", "Komentarz"], en: ["Service", "Name", "Phone", "Comment"] };
+// the enquiry mock-up follows the site type: a shop gets an order, a salon / clinic a booking
+const ORDER: Record<KpLang, { head: string; item: string; size: string; qty: string; delivery: string; L: [string, string, string, string, string] }> = {
+  uk: { head: "Нове замовлення", item: "Пальто вовняне, графіт", size: "M", qty: "2 шт.", delivery: "Нова пошта, Львів, відділення 12", L: ["Товар", "Розмір", "Кількість", "Доставка", "Телефон"] },
+  ru: { head: "Новый заказ", item: "Пальто шерстяное, графит", size: "M", qty: "2 шт.", delivery: "Новая почта, Львов, отделение 12", L: ["Товар", "Размер", "Количество", "Доставка", "Телефон"] },
+  pl: { head: "Nowe zamówienie", item: "Płaszcz wełniany, grafit", size: "M", qty: "2 szt.", delivery: "InPost, paczkomat", L: ["Produkt", "Rozmiar", "Ilość", "Dostawa", "Telefon"] },
+  en: { head: "New order", item: "Wool coat, graphite", size: "M", qty: "2 pcs", delivery: "Next-day courier", L: ["Product", "Size", "Quantity", "Delivery", "Phone"] },
+};
+const BOOKING: Record<KpLang, { head: string; time: string; L: [string, string] }> = {
+  uk: { head: "Новий запис", time: "Пт, 18:30", L: ["Послуга", "Час"] }, ru: { head: "Новая запись", time: "Пт, 18:30", L: ["Услуга", "Время"] },
+  pl: { head: "Nowa rezerwacja", time: "Pt, 18:30", L: ["Usługa", "Termin"] }, en: { head: "New booking", time: "Fri, 6:30 pm", L: ["Service", "Time"] },
+};
+const BOOKED = /салон|б'?юті|beauty|krasy|uroda|космет|kosmet|манік|manicur|перукар|barber|фризjer|fryzj|стомат|дент|dental|stomat|клінік|clinic|klinik|медиц|medic|масаж|masaż|spa/i;
+const CLOTHES = /одяг|одежд|cloth|odzie|взутт|обув|obuw|fashion|мода/i;
 const MOCK_PERSON: Record<KpLang, [string, string]> = { uk: ["Олена", "+380 67 000 00 00"], ru: ["Елена", "+380 67 000 00 00"], pl: ["Anna", "+48 500 000 000"], en: ["Emma", "+44 7700 900000"] };
 
 const HOSTING_ITEMS: Record<KpLang, Item[]> = {
@@ -210,13 +281,13 @@ export function deadlineRange(...texts: unknown[]): { min: number; max: number }
   return null;
 }
 /** the 4 phases of the timeline for D days: 7 → 1–2 · 3–5 · 6 · 7 */
+/** the 4 phases of the timeline for D days; the first version is always on day 1 — the payment day: 7 → 1 · 2–4 · 5–6 · 7 */
 export function timelinePhases(D: number): string[] {
-  if (D < 4) return Array.from({ length: D }, (_, i) => String(i + 1));
-  const a = Math.max(1, Math.round(D * 0.25));
-  let b = Math.max(a + 1, Math.round(D * 0.7));
+  if (D <= 3) return ["1", String(Math.min(2, D)), String(D), String(D)];
+  let b = Math.max(2, Math.round(D * 0.6));
   if (b >= D - 1) b = D - 2;
   const r = (x: number, y: number) => (x === y ? String(x) : `${x}–${y}`);
-  return [r(1, a), r(a + 1, b), r(b + 1, D - 1), String(D)];
+  return ["1", r(2, b), r(b + 1, D - 1), String(D)];
 }
 const PREPAY = 50;
 /** the 4 payment amounts from the price: 50 € → show → 50% − 50 € → 50%; A + B = price */
@@ -254,7 +325,7 @@ export function reviewLang(text: string): KpLang {
   return ru > uk ? "ru" : "uk";
 }
 export function kpReviewPool() {
-  return SITE.reviews.filter(reviewOk).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
+  return SITE.reviews.filter((r) => reviewOk(r) && !TEAM_NAME.test(r.name.trim())).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
 }
 /**
  * 2–3 reviews for a КП (owner's rule 26.12.2026): the owner's choice (else all clean ones) → first those written in the КП's
@@ -277,19 +348,65 @@ export function pickReviewsV2(o: { chosen: string[]; niche: string; lang: KpLang
   const words = clean(o.niche).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 4).map((w) => w.slice(0, 5));
   const score = (r: { text: string; lang: KpLang }) => (r.lang === o.lang ? 2 : 0) + (words.some((w) => r.text.toLowerCase().includes(w)) ? 1 : 0);
   return [...list].map((r, i) => ({ r, s: score(r), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3)
-    .map(({ r }) => { const tr = o.lang === "pl" && r.lang !== "pl" ? reviewPl(r) : null; return tr ? { t: r.name, d: r.text, tr } : { t: r.name, d: r.text }; });
+    .map(({ r }) => { const tr = o.lang === "pl" && r.lang !== "pl" ? reviewPl(r) : null; const t = o.lang === "pl" || o.lang === "en" ? latinName(r.name) : r.name; return tr ? { t, d: r.text, tr } : { t, d: r.text }; });
 }
-export function googleRating() {
-  const g = SITE.reviews.filter((r) => r.source === "google");
+/** the rating as the site shows it: the average of ALL reviews that have a rating (any source), and their count — one function for every КП */
+export function siteRating() {
+  const g = SITE.reviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
   return { count: g.length, rating: g.length ? Math.round((g.reduce((s, r) => s + (r.rating ?? 0), 0) / g.length) * 10) / 10 : 0 };
 }
-/** 3 site cases closest to the lead (same type, then niche), only with a real screenshot (a path on the site) */
+/** the team's own names never sign a review in a КП (Артур, Віталій, Аліна — in any spelling) */
+export const TEAM_NAME = /^(?:артур|віталій|виталий|vitalii|vitaliy|witalij|аліна|алина|alina|artur|arthur)(?!\p{L})/iu;
+const PL_TR: Record<string, string> = { а: "a", б: "b", в: "w", г: "h", ґ: "g", д: "d", е: "e", є: "je", ж: "ż", з: "z", и: "y", і: "i", ї: "ji", й: "j", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "ch", ц: "c", ч: "cz", ш: "sz", щ: "szcz", ь: "", ю: "ju", я: "ja", ё: "jo", ы: "y", э: "e", ъ: "", "’": "", "'": "" };
+/** a Cyrillic name in Latin letters the Polish way (Крістіна П. → Kristina P., Даніела → Daniela); Latin names stay as they are */
+export function latinName(name: string): string {
+  if (!/[\u0400-\u04FF]/.test(name)) return name;
+  return name.replace(/[\u0400-\u04FF’']/g, (ch) => { const lo = ch.toLowerCase(); const t = PL_TR[lo] ?? ch; return ch !== lo && t ? t[0].toUpperCase() + t.slice(1) : t; });
+}
+// ніші кейсів сайту (поле niche в cases.js) і слова, за якими лід до них належить (uk / ru / pl / en)
+const NICHE_WORDS: [string, RegExp][] = [
+  ["Будівництво й ремонт", /буд(ів|ов)|ремонт|budow|remont|construct|renovat|покрів|кровл|дах|фасад|підлог|floor|epox|сонячн|solar|бригад/],
+  ["Медицина", /стомат|dental|dentyst|stomat|ортодон|клінік|клиник|klinik|clinic|медиц|medyc|medic|лікар|врач|lekarz|гінек/],
+  ["Б’юті", /салон|красот|краси|beauty|urod|kosmet|косметол|манік|маник|nail|перукар|парикмах|fryzjer|barber|барбер|spa\b|брів|бров|вій|ресниц|skin|епіляц/],
+  ["Авто", /авто|auto|samoch|car\b|cars\b|шиномонт|детейл|логіст|логист|logist|transport|перевез|вантаж|груз|spedy/],
+  ["Магазини та виробництво", /магазин|одяг|одежд|sklep|odzież|odzie|shop|store|товар|виробн|производ|produkc|меблі|мебел|meble/],
+  ["Туризм та івенти", /тур(изм|из)|подорож|путешеств|podróż|travel|event|івент|ивент|весіл|свадьб|wesel/],
+  ["Нерухомість", /нерухом|недвиж|nieruchom|real estate|realty|котедж|коттедж|апартамент|apartament/],
+  ["Послуги для бізнесу", /маркетинг|marketing|агенц|agenc|консалт|consult|юрид|юрист|prawn|бухгалт|księg|легаліз|legaliz|бренд|продакшн/],
+  ["Особистий бренд", /блогер|bloger|музик|muzyk|artist|коуч|coach|експерт|ekspert/],
+];
+// країна / місто кейсу (з підпису) → мова КП, для якої він «свій»
+const CASE_PLACE: Record<string, RegExp> = {
+  pl: /польщ|вроцлав|люблін|варшав|краків|гданськ|познань|pol|wroc/i,
+  uk: /україн|київ|львів|дніпр|одес|харків|карпат|київська/i,
+  ru: /україн|київ|львів|дніпр|одес|харків|карпат|київська/i,
+  en: /британ|сша|нью-йорк|дубай|іспан|європ|амстердам|португал|барселон|берлін|німеч|чехі/i,
+};
+const caseType = (t: string) => /магазин|shop|sklep|каталог|e-?commerce/.test(t) ? "Інтернет-магазин" : /корпор|corporate|firmow|багатомов|многояз|wielojęz|multiling/.test(t) ? "Корпоративний сайт" : /редизайн|redesign/.test(t) ? "Редизайн" : /візитк|визитк|wizytów|business card|ленд|landing/.test(t) ? "Лендинг" : "";
+/**
+ * 3 site cases closest to the lead (owner's rule 26.12.2026), only with a real screenshot: the same niche (and the same narrow
+ * niche, e.g. «Будівництво» before «Сонячні електростанції») → the same site type → the КП's country / language → the newest
+ * (the site lists them newest first).
+ */
 export function pickCasesV2(siteType: string, niche: string, n = 3, lang: KpLang = "uk"): Item[] {
   const t = siteType.toLowerCase(), ni = niche.toLowerCase();
-  const wantType = /магазин|shop|sklep|каталог/.test(t) ? "інтернет-магазин" : /корпор|corporate|firmow|багатомов|wielojęz|multiling/.test(t) ? "корпоративний сайт" : /редизайн|redesign/.test(t) ? "редизайн" : /ленд|landing/.test(t) ? "лендинг" : "";
-  const nicheKey = (c: (typeof SITE.cases)[number]) => c.niche.toLowerCase();
-  const nicheHit = (c: (typeof SITE.cases)[number]) => !!ni && (nicheKey(c).includes(ni.slice(0, 5)) || ni.includes(nicheKey(c).split(/[\s’']/)[0].slice(0, 5)) || (/стомат|клінік|медиц|dental|lekar|stomat/.test(ni) && /медицин/.test(nicheKey(c))) || (/логіст|logist|transport/.test(ni) && /послуги для бізнесу/.test(nicheKey(c))));
-  const score = (c: (typeof SITE.cases)[number]) => (wantType && c.type.toLowerCase() === wantType ? 2 : 0) + (nicheHit(c) ? 3 : 0);
+  const wantNiche = NICHE_WORDS.find(([, re]) => re.test(ni))?.[0] ?? "";
+  const wantType = caseType(t);
+  const stem = (w: string) => w.toLowerCase().replace(/[^\p{L}]/gu, "").slice(0, 5);
+  const words = ni.split(/[^\p{L}]+/u).filter((w) => w.length >= 4).map(stem);
+  const score = (c: (typeof SITE.cases)[number]) => {
+    const sub = c.label.split("·")[0].trim();
+    const narrow = sub.toLowerCase() !== c.niche.toLowerCase() && words.some((w) => stem(sub) === w || sub.toLowerCase().split(/\s+/).some((x) => stem(x) === w));
+    // опис кейсу: про ту саму нішу — плюс (барбершоп для салону; відбілювання зубів для стоматології — навіть з іншої категорії),
+    // про іншу нішу — мінус (відбілювання зубів у категорії «Б’юті» не підходить салону)
+    const desc = c.desc.toLowerCase();
+    const wantRe = NICHE_WORDS.find(([k]) => k === wantNiche)?.[1];
+    const descHit = !!wantRe && wantRe.test(desc);
+    const descOther = NICHE_WORDS.some(([k, re]) => k !== wantNiche && k !== c.niche && re.test(desc));
+    const inNiche = !!wantNiche && c.niche === wantNiche;
+    return (inNiche ? 100 : descHit ? 60 : 0) + (inNiche && descHit ? 30 : 0) + (inNiche && descOther && !descHit ? -15 : 0)
+      + (narrow ? 50 : 0) + (wantType && c.type === wantType ? 10 : 0) + (CASE_PLACE[lang]?.test(c.label) ? 3 : 0);
+  };
   return SITE.cases.filter((c) => c.img).map((c, i) => ({ c, s: score(c), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n)
     .map(({ c }) => ({ t: c.name, d: (lang !== "uk" ? (c.labels as Record<string, string> | undefined)?.[lang] : "") || c.label, img: c.img, href: c.href }));
 }
@@ -305,26 +422,37 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   // the «Шаблон КП» preset for this site type: the base where the conversation gave nothing (kpDraft always wins)
   const P = presetFor(presetTypeOf(kpSiteType(i), f.languages ?? []), lang, i.settings.template.presets);
   // термін: з розмови, інакше із заготовки («5–7 днів» — діапазон показується як є, «7» — «до 7 днів»)
-  const R = deadlineRange(f.deadline, d.timeline, i.lead.projectDeadline) ?? (P?.days ? { min: P.daysMin && P.daysMin < P.days ? P.daysMin : P.days, max: P.days } : null);
+  // термін (правило власника 26.12.2026): як на сайті для цього типу сайту (або змінений власником у «Шаблоні КП»);
+  // термін з картки ліда (його вписує людина) — лише якщо він більший; термін із розбору розмови AI на КП не впливає
+  const ST = siteTerm(presetTypeOf(kpSiteType(i), f.languages ?? []), lang, i.settings.template.presets);
+  const LT = deadlineRange(i.lead.projectDeadline);
+  const R = ST && LT ? (LT.max > ST.max ? LT : ST) : ST ?? LT;
   const D = R?.max ?? null;
   const span = (txt: string, upTo: string) => (R && R.min < R.max ? `${R.min}–${txt}` : `${upTo}${upTo ? " " : ""}${txt}`);
   const daysTxt = (n: number) => `${n} ${plural(lang, n, DAYS)}`;
   const dl = kpDeadline(i);
   const out: DeckSlide[] = [];
+  const shop = presetTypeOf(kpSiteType(i), f.languages ?? []) === "shop";
+  // a shop sells goods: «фото робіт» → «фото товару»
+  const goods = (x: string) => (shop ? x.replace(/фото\s+(?:наших\s+)?робіт(?:\s+майстрів)?/giu, "фото товару").replace(/фото\s+работ/giu, "фото товара").replace(/zdjęcia\s+realizacji/giu, "zdjęcia produktów").replace(/photos of (?:the )?work/giu, "product photos") : x);
   const presetBlocks = parseItems(P?.blocks);
-  const pages = f.pages?.length ? f.pages : presetBlocks.length ? [{ name: t.homePage, blocks: presetBlocks.map((x) => x.t) }] : [];
+  const rawPages = f.pages?.length ? f.pages : presetBlocks.length ? [{ name: t.homePage, blocks: presetBlocks.map((x) => x.t) }] : [];
+  const notes = new Map([...presetBlocks, ...parseItems(d.blockNotes)].map((x) => [clientName(x.t, lang).toLowerCase(), { raw: x.t, d: x.d }]));
+  const pages = rawPages.map((p) => ({ ...p, name: clientName(p.name, lang), blocks: p.blocks.map((b) => goods(clientName(b, lang))) }));
   const main = pages[0];
-  const notes = new Map([...presetBlocks, ...parseItems(d.blockNotes)].map((x) => [x.t.toLowerCase(), x.d]));
-  const noteOf = (b: string) => notes.get(b.toLowerCase()) ?? blockNote(b, lang);
+  const noteOf = (b: string) => { const n = notes.get(b.toLowerCase()); return goods(clientSentence(n?.d || blockNote(b, lang, shop), lang, n?.raw ?? b)); };
+  const txt = (x: unknown) => goods(clientSentence(clean(x), lang));
+  const ttl = (x: unknown) => { let v = fixSpacing(clean(x)); for (const [re, w] of JARGON_INLINE) v = v.replace(re, w[lang]); return goods(v); };
+  const items2 = (list: Item[]) => list.map((x) => ({ ...x, t: goods(clientName(x.t, lang)), d: x.d ? txt(x.d) : "" }));
 
-  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || clean(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? span(daysGen(lang, D), t.upTo.toLowerCase()) : dl, clean(d.hook)].filter(Boolean) }));
+  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: ttl(d.headline) || ttl(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? span(daysGen(lang, D), t.upTo.toLowerCase()) : dl, ttl(d.hook)].filter(Boolean) }));
   // the conversation first (kpDraft.steps, then the client's needs), the preset only when it said nothing
   const cap = (x: string) => x.charAt(0).toLocaleUpperCase(LOCALE[lang]) + x.slice(1);
-  const steps = parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: cap(clean(n)), d: "" })) : parseItems(P?.steps);
+  const steps = items2(parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: cap(fixSpacing(clean(n))), d: "" })) : parseItems(P?.steps));
   // the idea needs a title: the conversation's concept, else the preset's headline when the cover already has another one
   const coverTitle = out[0].data.title;
-  const ideaTitle = clean(d.concept) || clean(d.solution) || (P && clean(P.headline) !== coverTitle ? clean(P.headline) : "");
-  out.push(sl("idea", "idea", { kicker: t.idea, title: ideaTitle, text: clean(d.audience) || clean(d.problem) || clean(f.summary) || clean(P?.audience), items: steps.slice(0, 4) }));
+  const ideaTitle = ttl(d.concept) || ttl(d.solution) || (P && ttl(P.headline) !== coverTitle ? ttl(P.headline) : "");
+  out.push(sl("idea", "idea", { kicker: t.idea, title: ideaTitle, text: txt(clean(d.audience) || clean(d.problem) || clean(f.summary) || clean(P?.audience)), items: steps.slice(0, 4) }));
   if (main) {
     const items = main.blocks.map((b) => ({ t: b, d: noteOf(b) }));
     out.push(sl("structure", "structure", { kicker: pages.length > 1 ? `${t.structurePage} 1` : t.structure, title: `${main.name}: ${items.length} ${plural(lang, items.length, BLOCKS)}`, items }));
@@ -338,17 +466,23 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
     if (p.blocks.length >= 4) out.push(sl(`page-${n + 2}`, "pages", { kicker: `${t.structurePage} ${n + 2}`, title: `${t.page}: ${p.name}`, items: p.blocks.map((b) => ({ t: b, d: noteOf(b) })) }));
   });
   const small = rest.filter((p) => p.blocks.length < 4);
-  if (small.length) out.push(sl("pages", "pages", { kicker: t.pages, title: t.pagesTitle, items: small.map((p) => ({ t: p.name, d: p.blocks.join(", ") || noteOf(p.name) })) }));
+  if (small.length) out.push(sl("pages", "pages", { kicker: t.pages, title: t.pagesTitle, items: small.map((p) => ({ t: p.name, d: p.blocks.length ? txt(p.blocks.join(", ")) : noteOf(p.name) })) }));
   const feat = parseHeaded(d.feature);
-  out.push(sl("feature", "feature", { kicker: t.feature, title: feat.title, text: feat.text, items: feat.items }));
+  out.push(sl("feature", "feature", { kicker: t.feature, title: ttl(feat.title), text: txt(feat.text), items: items2(feat.items) }));
   out.push(sl("cases", "cases", { kicker: t.cases, title: t.casesTitle, items: pickCasesV2(kpSiteType(i), String(f.niche ?? i.lead.niche ?? ""), 3, lang) }));
   const nicheText = `${f.niche ?? ""} ${i.lead.niche ?? ""} ${kpSiteType(i)} ${client}`;
   const mock = MOCKS.find(([re]) => re.test(nicheText))?.[1] ?? MOCK_GENERIC;
   const [lS, lN, lP, lC] = MOCK_LABELS[lang], [pn, pp] = MOCK_PERSON[lang];
-  out.push(sl("leads", "leads", { kicker: t.leads, title: t.leadsTitle, text: t.leadsText, note: t.fake, rows: [{ t: lS, d: mock.service[lang] }, { t: lN, d: pn }, { t: lP, d: pp }, { t: lC, d: mock.comment[lang] }] }));
+  const o = ORDER[lang], b = BOOKING[lang];
+  const mk = shop
+    ? { big: o.head, rows: [{ t: o.L[0], d: o.item }, CLOTHES.test(nicheText) ? { t: o.L[1], d: o.size } : { t: o.L[2], d: o.qty }, { t: o.L[3], d: o.delivery }, { t: o.L[4], d: pp }] }
+    : BOOKED.test(nicheText)
+      ? { big: b.head, rows: [{ t: b.L[0], d: mock.service[lang] }, { t: b.L[1], d: b.time }, { t: lN, d: pn }, { t: lP, d: pp }] }
+      : { big: "", rows: [{ t: lS, d: mock.service[lang] }, { t: lN, d: pn }, { t: lP, d: pp }, { t: lC, d: mock.comment[lang] }] };
+  out.push(sl("leads", "leads", { kicker: t.leads, title: t.leadsTitle, text: t.leadsText, note: t.fake, ...mk }));
   out.push(sl("why", "why", { kicker: t.why, title: t.whyTitle, items: pickReviewsV2({ chosen: i.settings.template.reviews, niche: String(f.niche ?? i.lead.niche ?? ""), lang }) }));
   const ph = D ? timelinePhases(D) : [];
-  const tl: Item[] = [[t.t1, t.t1d], [t.t2, t.t2d], [t.t3, t.t3d], [t.t4, t.t4d]].map(([a, b], n) => ({ t: a, d: b, k: ph.length === 4 ? ph[n] : "", l: ph.length === 4 ? (ph[n].includes("–") ? UNIT_RANGE[lang] : UNIT_DAY[lang]) : "" }));
+  const tl: Item[] = [[t.t1, t.t1d], [t.t2, t.t2d], [t.t3, t.t3d], [t.t4, t.t4d]].map(([a, b], n) => ({ t: a, d: b, k: ph.length === 4 ? ph[n] : "", l: ph.length === 4 ? (n === 0 ? t.payDay : ph[n].includes("–") ? UNIT_RANGE[lang] : UNIT_DAY[lang]) : "" }));
   out.push(sl("timeline", "timeline", { kicker: t.timeline, title: D ? (R && R.min < R.max ? span(daysGen(lang, D), "") : `${t.upTo} ${daysGen(lang, D)}`) : dl, note: t.tNote, items: tl }));
   // «що входить»: at most 9 lines (the slide holds 9), «Запуск за N днів» always last
   const inc: Item[] = [];
@@ -385,7 +519,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const hp = i.settings.template.hostingPrice;
   out.push(sl("hosting", "hosting", { kicker: t.hosting, big: hp ? `${hp} €` : "", text: hp ? t.perMonth : "", items: hp ? (i.settings.template.hostingItems.length ? i.settings.template.hostingItems.map((x) => ({ t: x, d: "" })) : HOSTING_ITEMS[lang]) : [] }));
   const ex = parseHeaded(d.extras);
-  out.push(sl("later", "later", { kicker: t.later, title: ex.title, text: ex.text, items: ex.items, note: price ? `${t.notIncluded} ${price}` : "" }));
+  out.push(sl("later", "later", { kicker: t.later, title: ttl(ex.title), text: txt(ex.text), items: items2(ex.items), note: price ? `${t.notIncluded} ${price}` : "" }));
   out.push(sl("start", "start", { kicker: t.start, title: t.startTitle, chips: [t.firstVar, D ? (R && R.min < R.max ? `${t.incLaunch.toLowerCase()} ${span(daysGen(lang, D), "")}` : `${t.launchUpTo} ${daysGen(lang, D)}`) : ""].filter(Boolean) }));
   return out.map((s) => ({ ...s, on: !i.settings.template.off.includes(s.type) }));
 }
@@ -539,10 +673,10 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
       return { dark: false, html: `${head}${h2()}<div class="grid g3 cases">${items().map(({ x, j }) => `<a class="case" ${x.href && r.mode !== "edit" ? `href="${esc(x.href)}" target="_blank" rel="noopener"` : ""} data-click="case">${x.img ? `<img src="${esc(imgSrc(r, x.img))}" alt="${esc(x.t)}" loading="${r.mode === "print" ? "eager" : "lazy"}" decoding="async" width="1200" height="750">` : ""}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Ніша · місто")}</a>`).join("")}</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-click="more_projects">${esc(t.more)} →</a>` };
     }
     case "leads":
-      return { dark: false, html: `<div class="two mid"><div>${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}</div><div class="tg"><div class="tg-h"><i></i><div><b>${esc(t.botName)}</b><span>${esc(t.botSub)}</span></div></div><div class="tg-m"><b>${esc(t.newLead)}</b>${items("rows").map(({ x, j }) => `<p>${ed(r, id, `rows.${j}.t`, x.t, "span", "lb", "Поле")}: ${ed(r, id, `rows.${j}.d`, x.d, "span", "", "значення")}</p>`).join("")}<time>14:02</time></div>${ed(r, id, "note", d.note, "p", "tg-n", "Підпис")}</div></div>` };
+      return { dark: false, html: `<div class="two mid"><div>${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}</div><div class="tg"><div class="tg-h"><i></i><div><b>${esc(t.botName)}</b><span>${esc(t.botSub)}</span></div></div><div class="tg-m">${r.mode === "edit" ? ed(r, id, "big", d.big, "b", "", t.newLead) : `<b>${esc(d.big?.trim() || t.newLead)}</b>`}${items("rows").map(({ x, j }) => `<p>${ed(r, id, `rows.${j}.t`, x.t, "span", "lb", "Поле")}: ${ed(r, id, `rows.${j}.d`, x.d, "span", "", "значення")}</p>`).join("")}<time>14:02</time></div>${ed(r, id, "note", d.note, "p", "tg-n", "Підпис")}</div></div>` };
     case "why": {
-      const g = googleRating();
-      const stats = `<div class="stats"><div><b>${esc(SITE.stats.sitesTotal)}</b><span>${esc(t.sites)} ${esc((SITE.stats.sitesPeriod as Record<string, string>)[r.lang] ?? SITE.stats.sitesPeriod.uk)}</span></div><div><b>${SITE.stats.since}</b><span>${esc(t.since)} ${SITE.stats.since}</span></div><div><b>${g.rating.toLocaleString(LOCALE[r.lang], { minimumFractionDigits: 1 })}</b><span>${esc(t.google)} · ${g.count} ${plural(r.lang, g.count, RATINGS)}</span></div></div>`;
+      const g = siteRating();
+      const stats = `<div class="stats"><div><b>${esc(SITE.stats.sitesTotal)}</b><span>${esc(t.sites)} ${esc((SITE.stats.sitesPeriod as Record<string, string>)[r.lang] ?? SITE.stats.sitesPeriod.uk)}</span></div><div><b>${SITE.stats.since}</b><span>${esc(t.since)} ${SITE.stats.since}</span></div><div><b>${g.rating.toLocaleString(LOCALE[r.lang], { minimumFractionDigits: 1 })}</b><span>${esc(t.based)} ${g.count} ${esc(plural(r.lang, g.count, BASED_N))}</span></div></div>`;
       return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${x.tr ? `<div class="tr"><small>Tłumaczenie</small>${ed(r, id, `items.${j}.tr`, x.tr, "p", "", "Переклад")}</div>` : ""}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
     }
     case "timeline":
