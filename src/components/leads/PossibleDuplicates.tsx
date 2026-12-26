@@ -5,9 +5,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Merge, UserX, Phone, Send, Loader2, Check } from "lucide-react";
+import { ArrowLeft, Merge, UserX, Phone, Send, Loader2, Check, Undo2 } from "lucide-react";
 import { useCrmSettings } from "@/lib/useCrmSettings";
-import type { GroupView } from "@/lib/possibleDuplicates";
+import type { GroupView, MergedView } from "@/lib/possibleDuplicates";
 
 const KEY = ["possible-duplicates"];
 const day = (iso: string) => new Date(iso).toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Kyiv" });
@@ -22,15 +22,21 @@ async function post(url: string, body: unknown) {
 export default function PossibleDuplicates() {
   const qc = useQueryClient();
   const { settings } = useCrmSettings();
-  const q = useQuery({ queryKey: KEY, queryFn: async (): Promise<{ groups: GroupView[] }> => { const r = await fetch("/api/leads/possible-duplicates"); if (!r.ok) throw new Error(String(r.status)); return r.json(); } });
+  const q = useQuery({ queryKey: KEY, queryFn: async (): Promise<{ groups: GroupView[]; merged: MergedView[] }> => { const r = await fetch("/api/leads/possible-duplicates"); if (!r.ok) throw new Error(String(r.status)); return r.json(); } });
   const [main, setMain] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const drop = (key: string) => qc.setQueryData<{ groups: GroupView[] }>(KEY, (d) => (d ? { groups: d.groups.filter((g) => g.key !== key) } : d));
+  const drop = (key: string) => qc.setQueryData<{ groups: GroupView[]; merged: MergedView[] }>(KEY, (d) => (d ? { ...d, groups: d.groups.filter((g) => g.key !== key) } : d));
+  const [undoAsk, setUndoAsk] = useState<string | null>(null);
   const merge = useMutation({
     mutationFn: (g: GroupView) => post("/api/leads/possible-duplicates/merge", { mainId: main[g.key] ?? g.suggested, ids: g.leads.map((l) => l.id), confirm: true }),
-    onSuccess: (_r, g) => { const m = g.leads.find((l) => l.id === (main[g.key] ?? g.suggested)); setDone(`Об’єднано в #${m?.number}`); setConfirm(null); drop(g.key); qc.invalidateQueries({ queryKey: ["leads"] }); },
+    onSuccess: (_r, g) => { const m = g.leads.find((l) => l.id === (main[g.key] ?? g.suggested)); setDone(`Об’єднано в #${m?.number}. Скасувати можна 30 днів — нижче, в «Об’єднані».`); setConfirm(null); drop(g.key); qc.invalidateQueries({ queryKey: KEY }); qc.invalidateQueries({ queryKey: ["leads"] }); },
   });
+  const undo = useMutation({
+    mutationFn: (id: string) => post("/api/leads/possible-duplicates/undo", { id }),
+    onSuccess: (r) => { setDone(`Об’єднання скасовано: повернуто лідів — ${r.restored}`); setUndoAsk(null); qc.invalidateQueries({ queryKey: KEY }); qc.invalidateQueries({ queryKey: ["leads"] }); },
+  });
+  const merged = q.data?.merged ?? [];
   const dismiss = useMutation({
     mutationFn: (g: GroupView) => post("/api/leads/possible-duplicates/dismiss", { ids: g.leads.map((l) => l.id) }),
     onMutate: (g) => { const prev = qc.getQueryData(KEY); drop(g.key); return { prev }; },
@@ -49,7 +55,7 @@ export default function PossibleDuplicates() {
         <h1 className="text-lg font-semibold">Можливі дублі</h1>
         {q.isSuccess && <span className="text-sm text-[var(--text-muted)]">{groups.length ? `${groups.length} груп` : ""}</span>}
       </div>
-      <p className="text-sm text-[var(--text-muted)]">Ліди з однаковим телефоном або Telegram. Нічого не зливається саме: оберіть основний лід і натисніть «Об’єднати» — історія, розмови, чати, КП і оплати перейдуть до нього, інші ліди буде видалено (запис у журналі змін). «Це різні люди» — група більше не показується.</p>
+      <p className="text-sm text-[var(--text-muted)]">Ліди з однаковим телефоном або Telegram. Нічого не зливається саме: оберіть основний лід і натисніть «Об’єднати» — історія, розмови, чати, КП і оплати перейдуть до нього, інші ліди підуть в архів на 30 днів (їх можна повернути) і запис у журналі змін. «Це різні люди» — група більше не показується.</p>
       {done && <div className="text-sm flex items-center gap-2 text-[#4ade80]"><Check size={14} /> {done}</div>}
       {q.isLoading && <div className="text-sm text-[var(--text-muted)] flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Шукаю…</div>}
       {q.isError && <div className="text-sm text-[#f87171]">Не вдалося завантажити</div>}
@@ -83,7 +89,7 @@ export default function PossibleDuplicates() {
             </div>
             {confirm === g.key ? (
               <div className="rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-3 space-y-2 text-sm">
-                <div>Об’єднати в <b>#{g.leads.find((l) => l.id === chosen)?.number}</b>? Ліди {others.map((l) => `#${l.number}`).join(", ")} буде <b>видалено</b>, їхні історію, розмови, чати, КП, справи й оплати — перенесено в основний. Порожні поля основного доповняться, телефони об’єднаються. Скасувати це не можна.</div>
+                <div>Об’єднати в <b>#{g.leads.find((l) => l.id === chosen)?.number}</b>? Ліди {others.map((l) => `#${l.number}`).join(", ")} піде <b>в архів на 30 днів</b> (потім — остаточно), їхні історію, розмови, чати, КП, справи й оплати — перенесено в основний. Порожні поля основного доповняться, телефони об’єднаються. Скасувати можна протягом 30 днів.</div>
                 {merge.isError && merge.variables?.key === g.key && <div className="text-[#f87171]">{(merge.error as Error).message}</div>}
                 <div className="flex gap-2">
                   <button type="button" disabled={busy} onClick={() => merge.mutate(g)} className="px-3 py-2 rounded-lg bg-[#f87171] text-black font-medium cursor-pointer disabled:opacity-50 flex items-center gap-1.5">{busy ? <Loader2 size={14} className="animate-spin" /> : <Merge size={14} />} Так, об’єднати</button>
@@ -100,6 +106,28 @@ export default function PossibleDuplicates() {
           </section>
         );
       })}
+
+      {merged.length > 0 && (
+        <section className="space-y-2 pt-2" aria-label="Об’єднані">
+          <h2 className="text-sm font-semibold">Об’єднані <span className="font-normal text-[var(--text-muted)]">— в архіві 30 днів, потім видаляються остаточно</span></h2>
+          {merged.map((m) => (
+            <div key={m.id} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{m.numbers.map((n, i) => `#${n} ${m.names[i] ?? ""}`).join(", ")} → <Link href={`/leads/${m.mainNumber}`} className="hover:underline">#{m.mainNumber} {m.mainName}</Link></span>
+              <span className="text-xs text-[var(--text-dim)]">об’єднано з #{m.mainNumber} · {day(m.at)} · {m.actor} · видалиться {day(m.purgeAt)}</span>
+              {undoAsk === m.id ? (
+                <span className="ml-auto flex items-center gap-2">
+                  <span className="text-xs">Повернути ліди й перенесені записи?</span>
+                  <button type="button" disabled={undo.isPending} onClick={() => undo.mutate(m.id)} className="px-2.5 py-1.5 rounded-md text-xs cursor-pointer disabled:opacity-50" style={{ background: "var(--accent)" }}>{undo.isPending ? <Loader2 size={12} className="animate-spin" /> : "Так, скасувати"}</button>
+                  <button type="button" onClick={() => setUndoAsk(null)} className="px-2.5 py-1.5 rounded-md text-xs border border-[var(--border)] cursor-pointer">Ні</button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => { setDone(null); setUndoAsk(m.id); }} className="ml-auto px-2.5 py-1.5 rounded-md text-xs border border-[var(--border)] flex items-center gap-1.5 cursor-pointer hover:bg-white/[0.05]"><Undo2 size={12} /> Скасувати об’єднання</button>
+              )}
+              {undo.isError && undo.variables === m.id && <span className="w-full text-xs text-[#f87171]">{(undo.error as Error).message}</span>}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

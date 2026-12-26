@@ -17,11 +17,11 @@ const SESSION = [
   "chat/file/[id]", "chat/me", "chat/media", "chat/message/[id]", "chat/message/[id]/reaction", "chat/telegram-app",
   "chat/unlinked", "chat/unread", "dashboard/analytics",
   "leads/[id]/analysis", "leads/[id]/analysis/[aid]", "leads/[id]/calls", "leads/[id]/calls/[callId]", "leads/[id]/contact",
-  "leads/[id]/feed", "leads/possible-duplicates", "leads/possible-duplicates/merge", "leads/possible-duplicates/dismiss", "leads/[id]/kp", "leads/[id]/kp/doc", "leads/[id]/kp/preview", "leads/[id]", "leads/[id]/wipe", "leads",
+  "leads/[id]/feed", "leads/possible-duplicates", "leads/possible-duplicates/merge", "leads/possible-duplicates/dismiss", "leads/possible-duplicates/undo", "leads/[id]/kp", "leads/[id]/kp/doc", "leads/[id]/kp/preview", "leads/[id]", "leads/[id]/wipe", "leads",
   "settings/contact-templates", "settings/kp",
 ];
 // server to server: their own secret / token, never the session
-const SECRET = ["chat/worker/file", "chat/worker/file/[id]", "chat/worker/known", "chat/worker/sync", "voice/worker/sync", "kp/track", "bot/conversations/[id]", "bot/conversations/[id]/analysis"];
+const SECRET = ["chat/worker/file", "chat/worker/file/[id]", "chat/worker/known", "chat/worker/sync", "voice/worker/sync", "kp/track", "leads/possible-duplicates/purge", "bot/conversations/[id]", "bot/conversations/[id]/analysis"];
 // public on purpose: a signed link (checked inside) — no session
 const PUBLIC = ["chat/share/[id]"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;

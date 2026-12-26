@@ -110,3 +110,5 @@ export type GroupView = {
   key: string; by: ("phone" | "telegram")[]; suggested: string;
   leads: { id: string; number: number; name: string; phone: string | null; telegram: string | null; email: string | null; status: string; funnelId: string | null; createdAt: string; closed: boolean; payments: number; messages: number; calls: number; canMerge: boolean }[];
 };
+
+export type MergedView = { id: string; mainId: string; mainNumber: number | null; mainName: string | null; numbers: number[]; names: string[]; actor: string; at: string; purgeAt: string };

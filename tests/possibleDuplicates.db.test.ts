@@ -19,9 +19,10 @@ test("можливі дублі: групи, об'єднання з перено
   await (await import("@/lib/duplicatesSchema")).ensureDuplicatesSchema();
   const { ensureAudit } = await import("@/lib/auditLogServer");
   await ensureAudit();
-  const { ensureDupDismissSchema } = await import("@/lib/possibleDuplicatesServer");
+  const { ensureDupDismissSchema, ensureMergeArchive, purgeMerges } = await import("@/lib/possibleDuplicatesServer");
   await ensureDupDismissSchema();
-  await db.$executeRawUnsafe(`TRUNCATE "Lead", "Setting", "Activity", "Transaction", "PaymentStage", "Task", "ChatMessage", "ChatAccount", "AuditLog", "LeadDupDismiss" CASCADE`);
+  await ensureMergeArchive();
+  await db.$executeRawUnsafe(`TRUNCATE "Lead", "Setting", "Activity", "Transaction", "PaymentStage", "Task", "ChatMessage", "ChatAccount", "AuditLog", "LeadDupDismiss", "LeadMerge" CASCADE`);
   const { getCrmSettings } = await import("@/lib/crmSettingsServer");
   const settings = await getCrmSettings();
   const F = settings.funnels[0].id;
@@ -36,6 +37,7 @@ test("можливі дублі: групи, об'єднання з перено
   const list = await import("@/app/api/leads/possible-duplicates/route");
   const merge = await import("@/app/api/leads/possible-duplicates/merge/route");
   const dismiss = await import("@/app/api/leads/possible-duplicates/dismiss/route");
+  const undo = await import("@/app/api/leads/possible-duplicates/undo/route");
   const post = async (mod: { POST: (r: InstanceType<typeof NextRequest>) => Promise<Response | undefined> }, body: unknown): Promise<Response> =>
     (await mod.POST(new NextRequest("http://crm.test/api/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })))!;
   const groups = async () => (await (await list.GET())!.json()).groups as { key: string; suggested: string; leads: { id: string; payments: number; messages: number; calls: number; canMerge: boolean }[] }[];
@@ -138,5 +140,52 @@ test("можливі дублі: групи, об'єднання з перено
   assert.equal(await db.lead.count({ where: { id: { in: [D.id, E.id] } } }), 2, "ліди не змінились");
   const F2 = await mk({ name: "Ігор третій", phone: "+380 67 123 45 67" });
   assert.deepEqual((await groups())[0]?.leads.map((l) => l.id).sort(), [D.id, E.id, F2.id].sort(), "новий лід з тим самим номером → група знову видна");
+
+  // ── «Скасувати об'єднання» (архів 30 днів) ──
+  const listed = (await (await list.GET())!.json()).merged as { id: string; numbers: number[]; mainNumber: number }[];
+  assert.equal(listed.length, 1);
+  assert.deepEqual([...listed[0].numbers].sort(), [B.number, C.number].sort());
+  assert.equal(res.mergeId, listed[0].id);
+  who = "stranger";
+  assert.equal((await post(undo, { id: res.mergeId })).status, 403);
+  who = "owner";
+  await db.lead.update({ where: { id: A.id }, data: { niche: "квіти й декор" } }); // поле, змінене після об'єднання, не відкочується
+  const u = await post(undo, { id: res.mergeId });
+  assert.equal(u.status, 200, await u.clone().text());
+  const b2 = await db.lead.findUniqueOrThrow({ where: { id: B.id } }), c2 = await db.lead.findUniqueOrThrow({ where: { id: C.id } });
+  assert.equal(b2.number, B.number); assert.equal(b2.phone, B.phone); assert.deepEqual(c2.tags, C.tags); assert.equal(c2.telegram, C.telegram);
+  assert.equal((await db.deal.findUniqueOrThrow({ where: { id: deal.id } })).leadId, B.id);
+  assert.equal(await db.transaction.count({ where: { leadId: B.id } }), 1);
+  assert.equal(await db.paymentStage.count({ where: { leadId: B.id } }), 1);
+  assert.equal(await db.task.count({ where: { leadId: C.id } }), 1);
+  assert.equal(await db.chatMessage.count({ where: { dealId: C.id } }), 3);
+  assert.equal(await db.activity.count({ where: { leadId: B.id, content: "нотатка B" } }), 1);
+  assert.equal(await db.activity.count({ where: { content: { startsWith: "Об'єднано з" } } }), 0, "нотатку про об'єднання прибрано");
+  assert.equal(await n`SELECT count(*) AS n FROM "LeadCall" WHERE "leadId" = ${B.id}`, 1);
+  assert.equal(await n`SELECT count(*) AS n FROM "KpEvent" WHERE "leadId" = ${B.id}`, 1);
+  assert.equal((await db.$queryRaw<{ slug: string }[]>`SELECT "slug" FROM "KpPage" WHERE "leadId" = ${B.id}`)[0]?.slug, "kp-b", "КП B, що лишалось у знімку, повернулось");
+  assert.equal((await db.$queryRaw<{ slug: string }[]>`SELECT "slug" FROM "KpPage" WHERE "leadId" = ${A.id}`)[0]?.slug, "kp-a");
+  assert.equal(await n`SELECT count(*) AS n FROM "KpDoc" WHERE "leadId" = ${C.id}`, 1);
+  assert.equal(await n`SELECT count(*) AS n FROM "LeadRelation" WHERE "leadId" = ${B.id} AND "mainId" = ${A.id}`, 1, "зв'язок усередині групи повернувся");
+  assert.equal(await n`SELECT count(*) AS n FROM "LeadRelation" WHERE "leadId" = ${C.id} AND "mainId" = ${D.id}`, 1);
+  assert.equal(await n`SELECT count(*) AS n FROM "AuditLog" WHERE "leadId" = ${B.id} AND "summary" = 'стара правка B'`, 1);
+  const x2 = await db.lead.findUniqueOrThrow({ where: { id: X.id } });
+  assert.equal(x2.sourceLeadId, B.id); assert.deepEqual(x2.links, [C.id]);
+  const a2 = await db.lead.findUniqueOrThrow({ where: { id: A.id } });
+  assert.equal(a2.phone, "+380501112233");
+  assert.equal(a2.telegram, null); assert.equal(a2.niche, "квіти й декор", "змінене після об'єднання лишається");
+  assert.equal((await post(undo, { id: res.mergeId })).status, 409, "вдруге — ні");
+  assert.ok(((await (await list.GET())!.json()).groups as unknown[]).length >= 1, "група знову видна");
+
+  // ── 30 днів: після строку скасувати не можна, нічна задача видаляє архів ──
+  const r2 = await post(merge, { mainId: A.id, ids: [A.id, B.id, C.id], confirm: true });
+  assert.equal(r2.status, 200);
+  const id2 = (await r2.json()).mergeId as string;
+  await db.$executeRaw`UPDATE "LeadMerge" SET "purgeAt" = now() - interval '1 minute' WHERE "id" = ${id2}`;
+  assert.equal((await post(undo, { id: id2 })).status, 410);
+  assert.ok(!((await (await list.GET())!.json()).merged as { id: string }[]).some((m) => m.id === id2), "прострочене не показується");
+  assert.equal(await purgeMerges(), 1, "прострочене — видалено остаточно");
+  assert.equal(await n`SELECT count(*) AS n FROM "LeadMerge"`, 1, "скасоване (ще в межах 30 днів) лишається до свого строку");
+  assert.equal(await db.lead.count({ where: { id: { in: [B.id, C.id] } } }), 0);
   setAccessForTests(null);
 });
