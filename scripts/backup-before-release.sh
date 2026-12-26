@@ -12,8 +12,27 @@
 #   (pg_restore not older than the pg_dump that made it — Homebrew libpq; a newer pg_dump on an older server may print one
 #    harmless «SET transaction_timeout» error)
 # Needs: pg_dump ≥ the server version (Homebrew libpq or Docker), gpg (brew install gnupg libpq).
+#
+# NIGHTLY mode (launchd, 03:30, scripts/com.crm-alpha.nightly-backup.plist — prepared, NOT enabled):
+#   scripts/backup-before-release.sh nightly
+#   Nobody types a passphrase at night, so the dump is encrypted to the OWNER's gpg PUBLIC key (BACKUP_GPG_RECIPIENT): making
+#   a backup needs no secret, restoring needs the owner's private key. The URL and the recipient come from BACKUP_ENV_FILE
+#   (default ~/.config/crm-alpha/backup.env, chmod 600, lines BACKUP_DATABASE_URL=… and BACKUP_GPG_RECIPIENT=…).
+#   The dump is checked BEFORE encryption (pg_restore --list must read its table of contents), the result — by its gpg packets.
+#   Keeps the newest BACKUP_KEEP (14) nightly archives; a line per run in nightly.log (no URL, no secrets).
+#   Restore: gpg -d crm-<db>-nightly-….dump.gpg | pg_restore --no-owner --no-acl -d "$TARGET_URL"
 set -euo pipefail
 umask 077
+MODE="${1:-release}"
+if [ "$MODE" = nightly ]; then
+  ENV_FILE="${BACKUP_ENV_FILE:-$HOME/.config/crm-alpha/backup.env}"
+  if [ -f "$ENV_FILE" ]; then
+    # only owner-readable files: a group / world readable env file is refused
+    [ -z "$(find "$ENV_FILE" -perm -044 2>/dev/null)" ] || { echo "Файл $ENV_FILE читають інші — chmod 600" >&2; exit 1; }
+    while IFS='=' read -r k v; do case "$k" in BACKUP_DATABASE_URL|BACKUP_GPG_RECIPIENT|BACKUP_DIR|BACKUP_KEEP) export "$k=$v" ;; esac; done < <(grep -E '^(BACKUP_DATABASE_URL|BACKUP_GPG_RECIPIENT|BACKUP_DIR|BACKUP_KEEP)=' "$ENV_FILE")
+  fi
+  [ -n "${BACKUP_GPG_RECIPIENT:-}" ] || { echo "Нічний бекап: немає BACKUP_GPG_RECIPIENT (ключ gpg власника) у $ENV_FILE" >&2; exit 1; }
+fi
 
 OUT_DIR="${BACKUP_DIR:-$HOME/Documents/AlphaDigital-AI/crm/backups}"
 case "$OUT_DIR" in "$HOME/Desktop"*) echo "Не на Робочий стіл: BACKUP_DIR у ~/Documents/AlphaDigital-AI/…" >&2; exit 1 ;; esac
@@ -56,14 +75,7 @@ echo "База: «${BK_D}» на ${BK_H}$([ "$LOCAL" = 1 ] && echo ' (локал
 mkdir -p "$OUT_DIR"; chmod 700 "$OUT_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="${OUT_DIR}/crm-${BK_D}-${STAMP}.dump.gpg"
-
-# the passphrase: typed by the owner twice (from the terminal; a pipe works too, for an automated check)
-read_secret() { local v; if [ -t 0 ]; then IFS= read -rs -p "$1" v; echo >&2; else IFS= read -r v; fi; printf '%s' "$v"; }
-PASS="$(read_secret 'Пароль для шифрування (мін. 12 символів): ')"
-PASS2="$(read_secret 'Ще раз: ')"
-[ "$PASS" = "$PASS2" ] || { echo "Паролі не збігаються" >&2; exit 1; }
-[ "${#PASS}" -ge 12 ] || { echo "Пароль коротший за 12 символів" >&2; exit 1; }
-unset PASS2
+[ "$MODE" = nightly ] && OUT="${OUT_DIR}/crm-${BK_D}-nightly-${STAMP}.dump.gpg"
 
 dump() {
   if [ -n "$PGBIN" ]; then
@@ -74,6 +86,41 @@ dump() {
       sh -c "cp /pgpass /tmp/p && chmod 600 /tmp/p && PGPASSFILE=/tmp/p pg_dump -h '$h' -p '$BK_P' -U '$BK_U' -d '$BK_D' -Fc --no-owner --no-acl -Z 6"
   else echo "Немає pg_dump: brew install libpq (або Docker)" >&2; return 1; fi
 }
+lister() { if [ -n "$PGBIN" ]; then "$PGBIN/pg_restore" --list; else docker run --rm -i postgres:17-alpine pg_restore --list; fi; }
+
+if [ "$MODE" = nightly ]; then
+  LOG="$OUT_DIR/nightly.log"; KEEP="${BACKUP_KEEP:-14}"
+  gpg --batch --list-keys "$BACKUP_GPG_RECIPIENT" >/dev/null 2>&1 || { echo "$(date '+%F %T') ПОМИЛКА: ключа gpg «$BACKUP_GPG_RECIPIENT» немає" >> "$LOG"; echo "Немає ключа gpg власника" >&2; exit 1; }
+  T0=$(date +%s)
+  # one pass: the dump goes to gpg and, at the same time, to pg_restore --list (the archive's table of contents must read)
+  mkfifo "$TMP/check"
+  # pg_restore --list stops after the table of contents — the rest of the stream is drained, so tee never hits a closed pipe
+  ( { lister > "$TMP/list" 2>/dev/null || true; cat > /dev/null; } < "$TMP/check" ) & CHECK=$!
+  if ! dump | tee "$TMP/check" | gpg --batch --yes --quiet --trust-model always --encrypt --recipient "$BACKUP_GPG_RECIPIENT" -o "$OUT"; then
+    wait "$CHECK" || true; rm -f "$OUT"; echo "$(date '+%F %T') ПОМИЛКА: дамп не вдався (база ${BK_D})" >> "$LOG"; exit 1
+  fi
+  wait "$CHECK" || true
+  TABLES=$(grep -c " TABLE DATA " "$TMP/list" || true)
+  # encrypted to a public key (not a passphrase) — the packets say so without decrypting
+  if [ "${TABLES:-0}" -le 0 ] || ! gpg --batch --list-packets "$OUT" 2>/dev/null | grep -q "pubkey enc packet"; then
+    rm -f "$OUT"; echo "$(date '+%F %T') ПОМИЛКА: архів не пройшов перевірку (таблиць: ${TABLES:-0})" >> "$LOG"; exit 1
+  fi
+  ( cd "$OUT_DIR" && shasum -a 256 "$(basename "$OUT")" > "$(basename "$OUT").sha256" ); chmod 600 "$OUT" "$OUT.sha256"
+  # rotation: the newest $KEEP nightly archives of this database stay
+  ls -1t "$OUT_DIR"/crm-"${BK_D}"-nightly-*.dump.gpg 2>/dev/null | tail -n +"$((KEEP + 1))" | while IFS= read -r old; do rm -f "$old" "$old.sha256"; done
+  echo "$(date '+%F %T') ok ${BK_D}: $(basename "$OUT") $(du -h "$OUT" | cut -f1 | tr -d ' '), таблиць ${TABLES}, $(( $(date +%s) - T0 )) с, зберігаю ${KEEP}" >> "$LOG"
+  echo "Нічний бекап готовий: $OUT (таблиць з даними: $TABLES)"
+  exit 0
+fi
+
+# the passphrase: typed by the owner twice (from the terminal; a pipe works too, for an automated check)
+read_secret() { local v; if [ -t 0 ]; then IFS= read -rs -p "$1" v; echo >&2; else IFS= read -r v; fi; printf '%s' "$v"; }
+PASS="$(read_secret 'Пароль для шифрування (мін. 12 символів): ')"
+PASS2="$(read_secret 'Ще раз: ')"
+[ "$PASS" = "$PASS2" ] || { echo "Паролі не збігаються" >&2; exit 1; }
+[ "${#PASS}" -ge 12 ] || { echo "Пароль коротший за 12 символів" >&2; exit 1; }
+unset PASS2
+
 
 echo "Знімаю дамп і шифрую…"
 T0=$(date +%s)
