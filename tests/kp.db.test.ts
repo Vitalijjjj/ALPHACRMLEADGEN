@@ -66,8 +66,10 @@ test("КП: not published without the required data; published once all is there
     assert.match(html, /650 €/);
     assert.match(html, /utm_source=kp&amp;utm_medium=proposal/);
     assert.match(html, /fetch\('\/api\/kp-track'/);
-    // КП v2: cover, idea, structure, blocks, pages, cases, leads, why, timeline, price, payment, start (feature / hosting / later — no data → not shown)
-    assert.equal((html.match(/<section /g) ?? []).length, 12, "12 slides with data");
+    // КП v2: cover, idea, structure (3 blocks → described right there, no «Блоки детально»), pages, cases, leads, why, timeline, price,
+    // payment, start (feature / hosting / later — no data → not shown)
+    assert.equal((html.match(/<section /g) ?? []).length, 11, "11 slides with data");
+    assert.ok(!html.includes('data-key="blocks'), "≤ 6 blocks: no separate «Блоки детально»");
     assert.equal(html.includes('data-key="hosting"'), false, "no hosting price in the settings → no «Хостинг» slide");
     const meta = JSON.parse(unguard(readFileSync(join(root, "kp", r2.slug, "meta.php"), "utf8")));
     assert.equal(meta.pin, null);

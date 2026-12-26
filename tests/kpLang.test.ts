@@ -38,7 +38,7 @@ test("КП v2: the slides and the buttons exist in all 4 languages; no Ukrainian
   for (const lang of KP_LANGS) {
     const i = base(lang);
     const keys = buildSlides(i).map((s) => s.key);
-    assert.deepEqual(keys, ["cover", "idea", "structure", "blocks", "cases", "leads", "why", "timeline", "price", "payment", "start"], lang);
+    assert.deepEqual(keys, ["cover", "idea", "structure", "cases", "leads", "why", "timeline", "price", "payment", "start"], lang);
     const html = renderKpHtml(i);
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     for (const w of want[lang]) assert.ok(html.includes(w.replace("'", "&#39;")) || html.includes(w), `${lang}: ${w}`);

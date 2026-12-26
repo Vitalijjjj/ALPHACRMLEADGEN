@@ -131,7 +131,7 @@ test("AI-розбір: 2 розмови → «Пропозиції AI» → бе
       const html = unguard(readFileSync(join(root, "kp", (pub as { slug: string }).slug, "page.php"), "utf8"));
       assert.match(html, new RegExp(`<html lang="${c.lang}">`));
       assert.ok(html.includes(c.projectName), "the company in the title");
-      for (const n of c.bot.needs) assert.ok(html.includes(n), `need «${n}»`);
+      for (const n of c.bot.needs) assert.ok(html.includes(n) || html.includes(n.charAt(0).toLocaleUpperCase("uk") + n.slice(1)), `need «${n}»`);
       for (const p of c.bot.pages) assert.ok(html.includes(p.name), `page «${p.name}»`);
       assert.ok(html.includes(c.lang === "uk" ? ">Ідея<" : ">Pomysł<"), "the «Ідея» slide (КП v2)");
       if (c.lang === "uk") {

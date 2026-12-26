@@ -37,7 +37,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Заявки з сайту", botSub: "бот · онлайн", newLead: "Нова заявка", fake: "Приклад повідомлення, дані вигадані.",
     why: "Чому AlphaDigital", whyTitle: "Робимо сайти, що приводять заявки", sites: "сайтів", since: "студія з", google: "у Google",
     timeline: "Терміни", upTo: "До", t1: "Перший варіант", t1d: "Стиль і перші блоки на показ.", t2: "Весь сайт", t2d: "Усі блоки й сторінки, тексти й фото.", t3: "Заявки", t3d: "Підключаємо Telegram і перевіряємо.", t4: "Запуск", t4d: "Правки, здача, сайт у мережі.", tNote: "Відлік іде від передоплати й матеріалів",
-    price: "Вартість", priceSub: "за сайт під ключ, разом", incLeads: "Заявки в Telegram", incMobile: "Зручно з телефона", incSeo: "SEO-база: структура, мета-теги, карта сайту", incLaunch: "Запуск за", incLangs: "Мови", more1: "ще", homePage: "Головна",
+    price: "Вартість", priceSub: "за сайт під ключ, разом", incLeads: "Заявки в Telegram", incMobile: "Зручно з телефона", incSeo: "SEO-база: структура, мета-теги, карта сайту", incLaunch: "Запуск за", incLangs: "Мови", more1: "ще", homePage: "Головна", pagesLabel: "Сторінки",
     payment: "Оплата", payTitle: "Чотири кроки", pre: "Передоплата", preT: "Старт", preD: "за курсом НБУ на", preD2: "оплата — за курсом на день оплати.", show: "Показ", showT: "Перший варіант", showD: "Показуємо перші блоки сайту, ви бачите стиль.",
     half: "Половина", halfT: "До роботи", halfD: "З урахуванням 50 € передоплати: доплата", half2: "Друга половина", half2T: "Після здачі", half2D: "Робимо все, ви приймаєте сайт і оплачуєте решту.", halfPct: "50% мінус 50 € передоплати.", half2Pct: "50% після здачі сайту.",
     noHidden: "без прихованих доплат", mono: "Можна «Покупкою частинами» від monobank.",
@@ -52,7 +52,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Заявки с сайта", botSub: "бот · онлайн", newLead: "Новая заявка", fake: "Пример сообщения, данные вымышлены.",
     why: "Почему AlphaDigital", whyTitle: "Делаем сайты, которые приводят заявки", sites: "сайтов", since: "студия с", google: "в Google",
     timeline: "Сроки", upTo: "До", t1: "Первый вариант", t1d: "Стиль и первые блоки на показ.", t2: "Весь сайт", t2d: "Все блоки и страницы, тексты и фото.", t3: "Заявки", t3d: "Подключаем Telegram и проверяем.", t4: "Запуск", t4d: "Правки, сдача, сайт в сети.", tNote: "Отсчёт идёт от предоплаты и материалов",
-    price: "Стоимость", priceSub: "за сайт под ключ, всё вместе", incLeads: "Заявки в Telegram", incMobile: "Удобно с телефона", incSeo: "SEO-база: структура, мета-теги, карта сайта", incLaunch: "Запуск за", incLangs: "Языки", more1: "ещё", homePage: "Главная",
+    price: "Стоимость", priceSub: "за сайт под ключ, всё вместе", incLeads: "Заявки в Telegram", incMobile: "Удобно с телефона", incSeo: "SEO-база: структура, мета-теги, карта сайта", incLaunch: "Запуск за", incLangs: "Языки", more1: "ещё", homePage: "Главная", pagesLabel: "Страницы",
     payment: "Оплата", payTitle: "Четыре шага", pre: "Предоплата", preT: "Старт", preD: "по курсу НБУ на", preD2: "оплата — по курсу на день оплаты.", show: "Показ", showT: "Первый вариант", showD: "Показываем первые блоки сайта, вы видите стиль.",
     half: "Половина", halfT: "До работы", halfD: "С учётом 50 € предоплаты: доплата", half2: "Вторая половина", half2T: "После сдачи", half2D: "Делаем всё, вы принимаете сайт и оплачиваете остаток.", halfPct: "50% минус 50 € предоплаты.", half2Pct: "50% после сдачи сайта.",
     noHidden: "без скрытых доплат", mono: "Можно «Покупкой частями» от monobank.",
@@ -67,7 +67,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Zapytania ze strony", botSub: "bot · online", newLead: "Nowe zapytanie", fake: "Przykładowa wiadomość, dane zmyślone.",
     why: "Dlaczego AlphaDigital", whyTitle: "Robimy strony, które przynoszą zapytania", sites: "stron", since: "studio od", google: "w Google",
     timeline: "Terminy", upTo: "Do", t1: "Pierwsza wersja", t1d: "Styl i pierwsze bloki do wglądu.", t2: "Cała strona", t2d: "Wszystkie bloki i podstrony, teksty i zdjęcia.", t3: "Zapytania", t3d: "Podłączamy Telegram i sprawdzamy.", t4: "Start", t4d: "Poprawki, odbiór, strona w sieci.", tNote: "Odliczanie od przedpłaty i materiałów",
-    price: "Cena", priceSub: "za stronę pod klucz, łącznie", incLeads: "Zapytania na Telegram", incMobile: "Wygodna na telefonie", incSeo: "Podstawy SEO: struktura, meta tagi, mapa strony", incLaunch: "Start w ciągu", incLangs: "Języki", more1: "jeszcze", homePage: "Strona główna",
+    price: "Cena", priceSub: "za stronę pod klucz, łącznie", incLeads: "Zapytania na Telegram", incMobile: "Wygodna na telefonie", incSeo: "Podstawy SEO: struktura, meta tagi, mapa strony", incLaunch: "Start w ciągu", incLangs: "Języki", more1: "jeszcze", homePage: "Strona główna", pagesLabel: "Podstrony",
     payment: "Płatność", payTitle: "Cztery kroki", pre: "Przedpłata", preT: "Start", preD: "po kursie NBU z", preD2: "płatność — po kursie z dnia płatności.", show: "Pokaz", showT: "Pierwsza wersja", showD: "Pokazujemy pierwsze bloki strony, widzisz styl.",
     half: "Połowa", halfT: "Przed pracą", halfD: "Po odliczeniu 50 € przedpłaty: dopłata", half2: "Druga połowa", half2T: "Po odbiorze", half2D: "Robimy wszystko, odbierasz stronę i płacisz resztę.", halfPct: "50% minus 50 € przedpłaty.", half2Pct: "50% po odbiorze strony.",
     noHidden: "bez ukrytych dopłat", mono: "Możliwe raty monobank.",
@@ -82,7 +82,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Website enquiries", botSub: "bot · online", newLead: "New enquiry", fake: "Sample message, the data is made up.",
     why: "Why AlphaDigital", whyTitle: "We build websites that bring enquiries", sites: "websites", since: "studio since", google: "on Google",
     timeline: "Timeline", upTo: "Up to", t1: "First version", t1d: "The style and the first blocks to review.", t2: "Whole site", t2d: "All blocks and pages, texts and photos.", t3: "Enquiries", t3d: "We connect Telegram and test it.", t4: "Launch", t4d: "Revisions, handover, the site goes live.", tNote: "The countdown starts with the prepayment and materials",
-    price: "Price", priceSub: "for a turnkey website, all in", incLeads: "Enquiries in Telegram", incMobile: "Easy to use on phones", incSeo: "SEO basics: structure, meta tags, sitemap", incLaunch: "Launch in", incLangs: "Languages", more1: "more", homePage: "Home",
+    price: "Price", priceSub: "for a turnkey website, all in", incLeads: "Enquiries in Telegram", incMobile: "Easy to use on phones", incSeo: "SEO basics: structure, meta tags, sitemap", incLaunch: "Launch in", incLangs: "Languages", more1: "more", homePage: "Home", pagesLabel: "Pages",
     payment: "Payment", payTitle: "Four steps", pre: "Prepayment", preT: "Start", preD: "at the NBU rate of", preD2: "paid at the rate of the payment day.", show: "Preview", showT: "First version", showD: "We show the first blocks, you see the style.",
     half: "Half", halfT: "Before work", halfD: "Minus the €50 prepayment: you pay", half2: "Second half", half2T: "After handover", half2D: "We finish everything, you accept the site and pay the rest.", halfPct: "50% minus the €50 prepayment.", half2Pct: "50% after handover.",
     noHidden: "no hidden extras", mono: "monobank instalments are possible.",
@@ -133,6 +133,18 @@ const BLOCK_NOTES: [RegExp, Record<KpLang, string>][] = [
   [/флот|автопарк|fleet|flot/i, { uk: "Ваш автопарк: що возите і якими машинами.", ru: "Ваш автопарк: что возите и на каких машинах.", pl: "Twoja flota: co wozisz i jakimi autami.", en: "Your fleet: what you carry and with which vehicles." }],
   [/кар'?єр|ваканс|career|karier|ofert\w* pracy|oferty/i, { uk: "Вакансії й умови: людям легко відгукнутися.", ru: "Вакансии и условия: людям легко откликнуться.", pl: "Oferty i warunki: łatwo aplikować.", en: "Openings and terms: easy to apply." }],
   [/про нас|about|o nas|о нас/i, { uk: "Хто ви і чому вам можна довіряти.", ru: "Кто вы и почему вам можно доверять.", pl: "Kim jesteś i dlaczego można Ci zaufać.", en: "Who you are and why people can trust you." }],
+  [/новинк|new arrival|nowości|новинки/i, { uk: "Що з'явилося нового: людина повертається, щоб подивитися.", ru: "Что появилось нового: человек возвращается, чтобы посмотреть.", pl: "Co nowego: klient wraca, żeby zobaczyć.", en: "What's new: people come back to look." }],
+  [/хіт|бестсел|bestsel|popularn|хит/i, { uk: "Те, що купують найчастіше: вибір без довгих роздумів.", ru: "То, что покупают чаще всего: выбор без долгих раздумий.", pl: "To, co kupują najczęściej: wybór bez długiego namysłu.", en: "What people buy most: an easy choice." }],
+  [/категор|kategori|categor/i, { uk: "Головні розділи магазину: до потрібного товару — в один дотик.", ru: "Главные разделы магазина: к нужному товару — в одно касание.", pl: "Główne działy sklepu: do produktu jednym dotknięciem.", en: "The main sections: one tap to the right product." }],
+  [/фільтр|filtr|filter|фильтр/i, { uk: "Фільтри за ціною, розміром і кольором: менше гортання.", ru: "Фильтры по цене, размеру и цвету: меньше листания.", pl: "Filtry według ceny, rozmiaru i koloru: mniej przewijania.", en: "Filters by price, size and colour: less scrolling." }],
+  [/каталог|catalog|katalog/i, { uk: "Усі товари з фото й цінами, зручно з телефона.", ru: "Все товары с фото и ценами, удобно с телефона.", pl: "Wszystkie produkty ze zdjęciami i cenami, wygodnie na telefonie.", en: "All products with photos and prices, easy on a phone." }],
+  [/картк\w* товар|product card|karta produktu|карточк\w* товар/i, { uk: "Фото, ціна, опис і кнопка «У кошик» — усе, щоб вирішити.", ru: "Фото, цена, описание и кнопка «В корзину» — всё, чтобы решить.", pl: "Zdjęcia, cena, opis i przycisk „Do koszyka” — wszystko, by zdecydować.", en: "Photos, price, description and «Add to cart»." }],
+  [/розмір|size|rozmiar|размер/i, { uk: "Розмірна сітка й заміри: менше повернень і питань.", ru: "Размерная сетка и замеры: меньше возвратов и вопросов.", pl: "Tabela rozmiarów i wymiary: mniej zwrotów i pytań.", en: "Size chart and measurements: fewer returns and questions." }],
+  [/кошик|cart|koszyk|корзин|оформлен|checkout|zamówieni/i, { uk: "Кілька полів і вибір доставки — замовлення за хвилину.", ru: "Несколько полей и выбор доставки — заказ за минуту.", pl: "Kilka pól i wybór dostawy — zamówienie w minutę.", en: "A few fields and delivery choice — ordered in a minute." }],
+  [/доставк|оплат|delivery|dostaw|płatn|payment/i, { uk: "Умови доставки й оплати простими словами.", ru: "Условия доставки и оплаты простыми словами.", pl: "Warunki dostawy i płatności prostym językiem.", en: "Delivery and payment terms in plain words." }],
+  [/об'?єкт|obiekt|объект/i, { uk: "Виконані об'єкти з фото: що, де і за який час.", ru: "Выполненные объекты с фото: что, где и за какое время.", pl: "Zrealizowane obiekty ze zdjęciami: co, gdzie i w jakim czasie.", en: "Finished projects with photos: what, where, how long." }],
+  [/майстр|master|stylist|mistrz/i, { uk: "Майстри з фото і досвідом: до кого записатися.", ru: "Мастера с фото и опытом: к кому записаться.", pl: "Specjaliści ze zdjęciem i doświadczeniem: do kogo się zapisać.", en: "Specialists with photo and experience: who to book." }],
+  [/як працюємо|jak pracujemy|как работаем|how we work|етап/i, { uk: "Від першого дзвінка до результату — по кроках.", ru: "От первого звонка до результата — по шагам.", pl: "Od pierwszego telefonu do efektu — krok po kroku.", en: "From the first call to the result, step by step." }],
   [/процес|як це|process|jak to|как это/i, { uk: "Прості кроки: від заявки до результату.", ru: "Простые шаги: от заявки до результата.", pl: "Proste kroki: od zapytania do efektu.", en: "Simple steps: from enquiry to result." }],
 ];
 export function blockNote(name: string, lang: KpLang): string { return BLOCK_NOTES.find(([re]) => re.test(name))?.[1][lang] ?? ""; }
@@ -229,9 +241,12 @@ export const reviewKey = (r: { name: string; date: string }) => `${r.name}|${r.d
 /** the language a review is written in (the site has no field for it): Polish letters / words, Ukrainian і ї є ґ, Russian ы э ъ ё */
 export function reviewLang(text: string): KpLang {
   if (/[ąćęłńśźż]/i.test(text) || /(?<!\p{L})(jest|bardzo|się|polecam|strona|stronę|dla|współpracy|dziękuję)(?!\p{L})/iu.test(text)) return "pl";
-  if (/[іїєґ]/i.test(text)) return "uk";
-  if (/[ыэъё]/i.test(text)) return "ru";
-  return /[а-я]/i.test(text) ? "uk" : "en";
+  if (!/[а-яіїєґё]/i.test(text)) return "en";
+  // Cyrillic: letters only one language has, plus common words (a Russian review may have no ы / э at all)
+  const hit = (re: RegExp) => (text.match(re) ?? []).length;
+  const ru = hit(/[ыэъё]/gi) * 2 + hit(/(?<!\p{L})(что|это|спасибо|очень|всё|все|получилось|огромное|сделали|нам|как|если|только|теперь)(?!\p{L})/giu);
+  const uk = hit(/[іїєґ]/gi) * 2 + hit(/(?<!\p{L})(що|це|дякую|дуже|усе|вийшло|зробили|нам|як|якщо|тільки|тепер)(?!\p{L})/giu);
+  return ru > uk ? "ru" : "uk";
 }
 export function kpReviewPool() {
   return SITE.reviews.filter(reviewOk).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
@@ -285,13 +300,18 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
 
   out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || clean(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? `${t.upTo.toLowerCase()} ${daysGen(lang, D)}` : dl, clean(d.hook)].filter(Boolean) }));
   // the conversation first (kpDraft.steps, then the client's needs), the preset only when it said nothing
-  const steps = parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: n, d: "" })) : parseItems(P?.steps);
-  out.push(sl("idea", "idea", { kicker: t.idea, title: clean(d.concept) || clean(d.solution), text: clean(d.audience) || clean(d.problem) || clean(f.summary) || clean(P?.audience), items: steps.slice(0, 4) }));
+  const cap = (x: string) => x.charAt(0).toLocaleUpperCase(LOCALE[lang]) + x.slice(1);
+  const steps = parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: cap(clean(n)), d: "" })) : parseItems(P?.steps);
+  // the idea needs a title: the conversation's concept, else the preset's headline when the cover already has another one
+  const coverTitle = out[0].data.title;
+  const ideaTitle = clean(d.concept) || clean(d.solution) || (P && clean(P.headline) !== coverTitle ? clean(P.headline) : "");
+  out.push(sl("idea", "idea", { kicker: t.idea, title: ideaTitle, text: clean(d.audience) || clean(d.problem) || clean(f.summary) || clean(P?.audience), items: steps.slice(0, 4) }));
   if (main) {
     const items = main.blocks.map((b) => ({ t: b, d: noteOf(b) }));
     out.push(sl("structure", "structure", { kicker: pages.length > 1 ? `${t.structurePage} 1` : t.structure, title: `${main.name}: ${items.length} ${plural(lang, items.length, BLOCKS)}`, items }));
     // balanced: 7 → 4 + 3, 8 → 4 + 4, 13 → 5 + 4 + 4 (never a slide with one lonely block)
-    const chunks = Math.ceil(items.length / 6), per = Math.ceil(items.length / Math.max(1, chunks));
+    // up to 6 blocks: the structure slide itself shows them with descriptions (no «Блоки детально» repeating the same names)
+    const chunks = items.length <= 6 ? 0 : Math.ceil(items.length / 6), per = Math.ceil(items.length / Math.max(1, chunks));
     for (let k = 0; k < chunks; k++) out.push(sl(`blocks-${k + 1}`, "blocks", { kicker: `${main.name} · ${t.blocksOf} ${k * per + 1}–${Math.min(items.length, k * per + per)}`, title: [t.g1, t.g2, t.g3][Math.min(k, 2)], part: k }));
   }
   const rest = pages.slice(1);
@@ -311,18 +331,20 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const ph = D ? timelinePhases(D) : [];
   const tl: Item[] = [[t.t1, t.t1d], [t.t2, t.t2d], [t.t3, t.t3d], [t.t4, t.t4d]].map(([a, b], n) => ({ t: a, d: b, k: ph.length === 4 ? ph[n] : "", l: ph.length === 4 ? (ph[n].includes("–") ? UNIT_RANGE[lang] : UNIT_DAY[lang]) : "" }));
   out.push(sl("timeline", "timeline", { kicker: t.timeline, title: D ? `${t.upTo} ${daysGen(lang, D)}` : dl, note: t.tNote, items: tl }));
+  // «що входить»: at most 9 lines (the slide holds 9), «Запуск за N днів» always last
   const inc: Item[] = [];
   if (main) inc.push({ t: `${main.name}: ${main.blocks.length} ${plural(lang, main.blocks.length, BLOCKS)}`, d: "" });
-  rest.slice(0, 4).forEach((p) => inc.push({ t: p.name, d: "" }));
-  if (rest.length > 4) inc.push({ t: `+ ${t.more1} ${rest.length - 4} ${plural(lang, rest.length - 4, PAGES_MORE)}`, d: "" });
+  if (rest.length) inc.push({ t: `${t.pagesLabel}: ${rest.slice(0, 4).map((p) => p.name).join(" · ")}${rest.length > 4 ? ` + ${t.more1} ${rest.length - 4} ${plural(lang, rest.length - 4, PAGES_MORE)}` : ""}`, d: "" });
   const langs = f.languages ?? [];
   if (langs.length > 1) inc.push({ t: `${t.incLangs}: ${langs.map((l) => LANG_SHORT[l] ?? l.toUpperCase()).join(" · ")}`, d: "" });
   else if (langs.length === 1) inc.push({ t: `${t.incLangs}: ${LANG_NAME[langs[0]] ?? langs[0]}`, d: "" });
-  // «що входить» from the preset (= the site's price table), then the standard items it does not already say
-  const pinc = parseItems(P?.includes).map((x) => ({ t: x.d ? `${x.t} — ${x.d}` : x.t, d: "" }));
+  // from the preset (= the site's price table) — not what the page list already says («Кошик» page ↔ «Кошик» item)
+  const pageNames = new Set(pages.map((p) => p.name.toLowerCase()));
+  const pinc = parseItems(P?.includes).map((x) => ({ t: x.d ? `${x.t} — ${x.d}` : x.t, d: "" })).filter((x) => !pageNames.has(x.t.toLowerCase()));
   inc.push(...pinc);
   const said = pinc.map((x) => x.t.toLowerCase()).join(" ");
   for (const [txt, re] of [[t.incLeads, /telegram/], [t.incMobile, /телефон|mobil|phone/], [t.incSeo, /seo/]] as const) if (!re.test(said)) inc.push({ t: txt, d: "" });
+  inc.splice(D ? 8 : 9);
   if (D) inc.push({ t: `${t.incLaunch} ${lang === "pl" ? daysGen(lang, D) : daysTxt(D)}`, d: "" });
   out.push(sl("price", "price", { kicker: t.price, big: price, text: t.priceSub, items: inc }));
   const amount = Number(i.lead.amount), cur = curSign(i.lead.currency);
@@ -478,7 +500,11 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
     case "idea":
       return { dark: false, html: `${head}${h2("Фраза-концепція")}<div class="two"><div>${ed(r, id, "text", d.text, "p", "lead", "Абзац про аудиторію клієнта")}</div><ol class="nums">${items().map(({ x, j }) => `<li><b class="n">${pad2(j + 1)}</b><div>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Крок")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Пояснення")}</div></li>`).join("")}</ol></div>` };
     case "structure":
-      return { dark: false, html: `${head}${h2()}<div class="grid g4">${items().map(({ x, j }) => `<div class="card sm"><span class="no">${pad2(j + 1)}</span>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Блок")}</div>`).join("")}</div>` };
+    {
+      // no «Блоки детально» slides for this page → the descriptions go here
+      const detailed = !r.all.some((x) => x.type === "blocks" && x.on);
+      return { dark: false, html: `${head}${h2()}<div class="grid ${detailed ? "g3" : "g4"}">${items().map(({ x, j }) => `<div class="card${detailed ? "" : " sm"}"><span class="no">${pad2(j + 1)}</span>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Блок")}${detailed ? ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис блоку") : ""}</div>`).join("")}</div>` };
+    }
     case "blocks": {
       const st = r.all.find((x) => x.type === "structure" && !x.id.includes("~")) ?? r.all.find((x) => x.type === "structure");
       const list = blocksOf(s, r.all);

@@ -16,7 +16,11 @@ const base = (o: Partial<KpInput> = {}, facts: KpInput["facts"] = {}): KpInput =
 test("порожній слайд не показується; поле без значення не виводиться; «Хостинг» — лише з ціною в налаштуваннях", () => {
   const keys = buildSlides(base()).map((s) => s.key);
   for (const k of ["feature", "later", "hosting", "pages"]) assert.ok(!keys.includes(k as never), `no data → no «${k}»`);
-  assert.deepEqual(keys, ["cover", "idea", "structure", "blocks", "cases", "leads", "why", "timeline", "price", "payment", "start"]);
+  // 5 blocks → the structure slide describes them itself (no «Блоки детально» repeating the same names)
+  assert.deepEqual(keys, ["cover", "idea", "structure", "cases", "leads", "why", "timeline", "price", "payment", "start"]);
+  assert.ok(buildSlides(base()).find((s) => s.key === "structure")!.html.includes("Ціни одразу на сайті"), "descriptions on the structure slide");
+  const many = base({}, { pages: [{ name: "Головна", blocks: ["Перший екран", "Ціни", "Лікарі", "Відгуки", "Форма запису", "Питання", "Карта"] }] });
+  assert.deepEqual(buildSlides(many).filter((s) => s.key.startsWith("blocks")).length, 2, "7 blocks → names on «Структура», details on 2 slides (4 + 3)");
   // the hosting slide appears only when the owner set a price
   const withHosting = base({ settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, hostingPrice: "20" } } });
   const hs = buildSlides(withHosting);
@@ -174,7 +178,7 @@ test("терміни з ліда → дні й таймлайн; «Далі, з�
   assert.ok((later.foot ?? "").includes("Не входить у 450 €"), "«Не входить у {ціна}» in the footer, as in Q Bureau");
   const all = aiDeck(base());
   assert.ok(slideEmpty(all.find((s) => s.type === "feature")!, all));
-  assert.equal(visibleSlides(all).length, 11);
+  assert.equal(visibleSlides(all).length, 10);
 });
 
 test("заготовки «Шаблону КП»: тип за лідом, uk / pl, правки власника; розмова важливіша за заготовку", async () => {
@@ -217,6 +221,13 @@ test("заготовки «Шаблону КП»: тип за лідом, uk / p
   const talked = aiDeck(base({}, { kpDraft: { headline: "Свій заголовок з розмови", audience: "Пацієнти району" } }));
   assert.equal(talked.find((x) => x.type === "cover")!.data.title, "Свій заголовок з розмови");
   assert.equal(talked.find((x) => x.type === "idea")!.data.text, "Пацієнти району");
+  // «що входить» fits the slide: ≤ 9 lines, launch last, a page name is not repeated as an item
+  const shopPages = [{ name: "Головна", blocks: ["Перший екран", "Новинки", "Категорії"] }, { name: "Каталог", blocks: ["Фільтри"] }, { name: "Товар", blocks: ["Фото"] }, { name: "Кошик", blocks: ["Оформлення"] }, { name: "Доставка", blocks: [] }, { name: "Контакти", blocks: [] }, { name: "Блог", blocks: [] }];
+  const busy = aiDeck(base({ lead: { ...base().lead, service: "Інтернет-магазин" } }, { pages: shopPages, languages: ["uk", "en"] })).find((x) => x.type === "price")!.data.items!;
+  assert.ok(busy.length <= 9, `${busy.length} lines`);
+  assert.match(busy[busy.length - 1].t, /^Запуск за/);
+  assert.equal(busy.filter((x) => /^Кошик$/i.test(x.t)).length, 0, "«Кошик» is already in the page list");
+  assert.match(busy[1].t, /^Сторінки: Каталог · Товар · Кошик · Доставка \+ ще 2 сторінки$/);
   // pl preset in a pl КП
   const pl = aiDeck({ ...bare, lang: "pl" });
   assert.equal(pl.find((x) => x.type === "cover")!.data.title, DEFAULT_PRESETS.shop.pl.headline);

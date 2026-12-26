@@ -36,7 +36,7 @@ export const DEFAULT_PRESETS: Record<PresetType, Record<PresetLang, KpPreset>> =
   },
   card: {
     uk: {
-      headline: "Від враження до довіри — на одній сторінці",
+      headline: "Одна сторінка, після якої вам пишуть, а не гортають далі",
       audience: "Для тих, хто вже чув про вас від знайомих, побачив в Instagram чи на Google Картах і хоче перевірити: хто ви, що робите і як з вами зв'язатися. Сторінка відповідає на ці питання за пів хвилини.",
       steps: "Знайомиться — хто ви і що робите | Перевіряє — послуги, фото, відгуки | Пише — форма, телефон або Telegram в один дотик",
       blocks: "Перший екран — хто ви і чим корисні | Послуги — короткий перелік | Про вас — кілька речень і фото | Відгуки — слова клієнтів | Контакти — адреса, телефон, месенджери, карта | Форма заявки — заявка одразу в Telegram",
@@ -44,7 +44,7 @@ export const DEFAULT_PRESETS: Record<PresetType, Record<PresetLang, KpPreset>> =
       days: 3,
     },
     pl: {
-      headline: "Od pierwszego wrażenia do zaufania — na jednej stronie",
+      headline: "Jedna strona, po której klienci piszą, a nie przewijają dalej",
       audience: "Dla osób, które słyszały o Tobie od znajomych, zobaczyły Cię na Instagramie lub w Mapach Google i chcą sprawdzić: kim jesteś, co robisz i jak się skontaktować. Strona odpowiada na te pytania w pół minuty.",
       steps: "Poznaje — kim jesteś i co robisz | Sprawdza — usługi, zdjęcia, opinie | Pisze — formularz, telefon lub Telegram jednym dotknięciem",
       blocks: "Pierwszy ekran — kim jesteś i w czym pomagasz | Usługi — krótka lista | O Tobie — kilka zdań i zdjęcie | Opinie — słowa klientów | Kontakt — adres, telefon, komunikatory, mapa | Formularz — zgłoszenie od razu na Telegram",
