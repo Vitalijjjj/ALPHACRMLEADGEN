@@ -11,7 +11,7 @@ import { statusMatchValues, POTENTIAL_STATUSES } from "@/lib/leadOptions";
 import { getCrmSettings, funnelWhere } from "@/lib/crmSettingsServer";
 import { buildFilterWhere, parseFilterQuery, searchWhere } from "@/lib/leadFilterServer";
 import { asCurrency } from "@/lib/currency";
-import { cleanPhone } from "@/lib/leadFilter";
+import { normalizePhoneField } from "@/lib/phone";
 import { canLead, forbidden, requireAccess, visibleLeadsWhere } from "@/lib/accessServer";
 import { syncStageTasks } from "@/lib/taskAutomationServer";
 import { logCreation } from "@/lib/stageFlowServer";
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       closeReason: closeReason || null,
       instagram: cleanInstagram || null,
       telegram: cleanTelegram || null,
-      phone: phone ? cleanPhone(String(phone)) || null : null,
+      phone: phone ? normalizePhoneField(String(phone)) || null : null,
       email: email || null,
       comment: null, // «Коментар» goes to the comment feed (below)
       source: source || null,

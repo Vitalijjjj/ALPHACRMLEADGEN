@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { afterCrmStageChange, ensurePushTask } from "@/lib/ownerBotServer";
+import { afterKpStage } from "@/lib/kpServer";
 import { projectCloseBlockers } from "@/lib/projectClose";
-import { cleanPhone } from "@/lib/leadFilter";
+import { normalizePhoneField } from "@/lib/phone";
 import { asCurrency } from "@/lib/currency";
 import { db, ensureSchema } from "@/lib/db";
 import { getCrmSettings } from "@/lib/crmSettingsServer";
@@ -101,7 +102,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body.payer !== undefined) data.payer = typeof body.payer === "string" && body.payer.trim() ? body.payer.trim() : null;
     if (body.instagram   !== undefined) data.instagram   = body.instagram ? body.instagram.replace(/^@/, "").trim() : null;
     if (body.telegram    !== undefined) data.telegram    = body.telegram ? body.telegram.replace(/^@/, "").trim() : null;
-    if (body.phone       !== undefined) data.phone       = body.phone ? cleanPhone(String(body.phone)) || null : null;
+    if (body.phone       !== undefined) data.phone       = body.phone ? normalizePhoneField(String(body.phone)) || null : null;
     if (body.email       !== undefined) data.email       = body.email || null;
     if (body.comment     !== undefined) data.comment     = body.comment || null;
     if (body.source       !== undefined) data.source       = body.source || null;
@@ -177,6 +178,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       await syncStageTasks(db, settings, lead);
       await recordAction(id, "stage", access.userId);
       await afterCrmStageChange(lead); // owner bot: «Запушити» in N working days (only when the bot and its switch are on)
+      await afterKpStage(lead); // the КП stage → build + upload the КП presentation (or «КП не створено: бракує …»)
     }
     // the amount changed by hand → a history entry «Сума змінена: 500 € → 700 €» and an action
     if (body.amount !== undefined || body.currency !== undefined) {

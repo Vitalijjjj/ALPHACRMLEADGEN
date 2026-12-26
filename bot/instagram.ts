@@ -16,6 +16,8 @@ function randomDelay(min = 500, max = 1500) {
 
 export class InstagramBot {
   private browser: Browser | null = null;
+  /** the browser is launched (a session may still need a login) */
+  get running(): boolean { return this.browser !== null; }
   private context: BrowserContext | null = null;
   private page: Page | null = null;
 

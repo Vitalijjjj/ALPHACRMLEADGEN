@@ -147,6 +147,9 @@ model Activity {
   pinned    Boolean? // comments: true = pinned on top, false = unpinned; null = auto (the first comment is pinned)
   editedAt  DateTime?
   createdAt DateTime     @default(now())
+
+  // створюється й ліниво (ensureSchema, CREATE INDEX IF NOT EXISTS) — тут, щоб локальний db push його не прибрав
+  @@index([leadId, createdAt], map: "Activity_leadId_createdAt_idx")
 }
 
 enum ActivityType {
@@ -823,4 +826,145 @@ model LeadChannel {
   computedAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([channel, campaignType])
+}
+
+// ───────── Месенджери (messenger-kit): переписка Telegram / WhatsApp у картці ліда ─────────
+// Таблиці створюються ліниво (src/lib/messenger/schema.ts, CREATE TABLE IF NOT EXISTS) — деплой міграцій не запускає.
+// «Угода» каркаса = наш Lead (dealId = Lead.id, без зовнішнього ключа: переписка лишається, навіть якщо ліда видалили).
+// Окремих таблиць Contact / DealContact немає: контакти — поля ліда (phone, telegram; WhatsApp = phone).
+
+model ChatAccount {
+  id             String    @id @default(cuid())
+  // telegram | whatsapp (instagram — код лишився, у CHANNELS вимкнено)
+  channel        String
+  title          String
+  phone          String?
+  // new | pairing | code | password | qr | ready | error | disabled | removed
+  status         String    @default("new")
+  pairingData    String?
+  // код Telegram / пароль двоетапної перевірки: стирається в тому самому запиті, яким його забирає сервіс; старіше 2 хв — теж
+  pairingInput   String?
+  pairingInputAt DateTime?
+  error          String?
+  // JSON-масив id користувачів, які бачать акаунт і пишуть з нього; за замовчуванням ["owner"]
+  userIds        String    @default("[\"owner\"]")
+  wantLogout     Boolean   @default(false)
+  // незнайомі люди лід не створюють ніколи (рішення власника); поле лишено для сумісності з каркасом
+  createLeads    Boolean   @default(false)
+  // «Зберігати всі особисті чати»: особисті розмови 1:1 без ліда теж зберігаються («Без ліда», бачить лише власник). За замовчуванням вимкнено
+  saveAll        Boolean   @default(false)
+  saveGroups     Boolean   @default(false)
+  lastSeenAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  messages ChatMessage[]
+}
+
+model ChatMessage {
+  id            String    @id @default(cuid())
+  accountId     String
+  channel       String
+  peer          String
+  peerName      String?
+  peerUsername  String?
+  peerPhone     String?
+  // in | out
+  direction     String
+  text          String
+  externalId    String?
+  // queued | sending | sent | delivered | read | failed | received | scheduled
+  status        String    @default("received")
+  error         String?
+  // Lead.id
+  dealId        String?
+  contactId     String?
+  authorId      String?
+  readAt        DateTime?
+  sendAt        DateTime?
+  // коли сервіс забрав повідомлення з черги (queued → sending); без відповіді 2 хв — failed
+  takenAt       DateTime?
+  fileId        String?
+  fileName      String?
+  fileMime      String?
+  fileSize      Int?
+  editText      String?
+  editAskedAt   DateTime?
+  editedAt      DateTime?
+  mediaAskedAt  DateTime?
+  mediaError    String?
+  mediaGoneAt   DateTime?
+  reaction      String?
+  reactedAt     DateTime?
+  reactAskedAt  DateTime?
+  reactError    String?
+  deleteAskedAt DateTime?
+  deletedAt     DateTime?
+  deletedById   String?
+  replyToExt    String?
+  isGroup       Boolean   @default(false)
+  topicId       String?
+  topicTitle    String?
+  senderName    String?
+  createdAt     DateTime  @default(now())
+
+  account ChatAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, externalId])
+  @@index([dealId, createdAt])
+  @@index([externalId])
+  @@index([accountId, peer, createdAt])
+  @@index([status])
+  @@index([editAskedAt])
+  @@index([mediaAskedAt])
+  @@index([reactAskedAt])
+  @@index([deleteAskedAt])
+  @@index([contactId])
+}
+
+// Файли переписки — лише до 4 МБ, у базі (без Vercel Blob)
+model ChatFile {
+  id        String   @id @default(cuid())
+  accountId String?
+  name      String
+  mime      String
+  size      Int
+  data      Bytes?
+  createdAt DateTime @default(now())
+}
+
+model ChatRead {
+  id        String   @id @default(cuid())
+  userId    String
+  accountId String
+  peer      String
+  readAt    DateTime @default(now())
+
+  @@unique([userId, accountId, peer])
+}
+
+model ChatAvatar {
+  accountId String
+  peer      String
+  mime      String?
+  data      Bytes?
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@id([accountId, peer])
+}
+
+// Службові значення месенджерів (AppSetting каркаса): стан сервісу, ключі Telegram (зашифровані CHAT_SECRET_KEY), черги запитів chat.dq.*
+model ChatSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Лічильник запитів для обмеження частоти (історія чату, нові розмови)
+model ChatRateHit {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
 }

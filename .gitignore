@@ -55,3 +55,14 @@ night*/
 
 # local data exports (never commit)
 exports/
+
+# messenger worker & voice worker: login keys, sessions, queue, models — never in git (also blocked by .githooks/pre-commit)
+messenger-kit/worker/data/
+messenger-kit/worker/.env
+messenger-kit/worker/node_modules/
+messenger-kit/worker/ig-venv/
+voice-worker/data/
+voice-worker/models/
+voice-worker/.env
+*.session
+auth_info*/

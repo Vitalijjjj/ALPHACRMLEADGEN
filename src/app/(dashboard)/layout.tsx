@@ -5,6 +5,7 @@ import { Dialogs } from "@/components/ui/dialogs";
 import AccessGate from "@/components/layout/AccessGate";
 import MobileNav from "@/components/layout/MobileNav";
 import { SIDEBAR_BOOT } from "@/lib/sidebarMode";
+import TestEnvBanner from "@/components/layout/TestEnvBanner";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOT }} />
       <Sidebar />
       <div className="dashboard-content">
+        <TestEnvBanner />
         <Header />
         <main className="dashboard-main flex-1 overflow-y-auto min-h-0"><AccessGate>{children}</AccessGate></main>
       </div>

@@ -1,0 +1,20 @@
+# systemd: сервіс месенджерів CRM на VPS. Копія — /etc/systemd/system/crm-messenger.service (див. messenger-kit/README.md).
+[Unit]
+Description=CRM messenger worker (Telegram / WhatsApp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/crm-messenger
+ExecStart=/usr/bin/node --max-old-space-size=1536 worker.mjs
+Restart=always
+RestartSec=5
+User=messenger
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

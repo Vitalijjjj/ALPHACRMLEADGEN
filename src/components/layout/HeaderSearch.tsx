@@ -35,15 +35,19 @@ export default function HeaderSearch() {
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Введення: короткий запит одразу чистить результати, довший — показує «шукаю» (до дебаунсу, як і раніше)
+  const onInput = (v: string) => {
+    setQuery(v);
+    setOpen(true);
+    const long = v.trim().length >= 2;
+    if (!long) setResults([]);
+    setLoading(long);
+  };
+
   // Дебаунс запиту
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (q.length < 2) return;
     const t = setTimeout(async () => {
       try {
         const res = await fetch(`/api/leads?q=${encodeURIComponent(q)}`);
@@ -132,7 +136,7 @@ export default function HeaderSearch() {
       <input
         ref={inputRef}
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onChange={(e) => onInput(e.target.value)}
         onFocus={(e) => {
           setOpen(true);
           e.currentTarget.style.borderColor = "rgba(201,140,10,0.40)";

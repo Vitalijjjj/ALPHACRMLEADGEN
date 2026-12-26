@@ -8,6 +8,8 @@ export interface Milestones {
   tAt: Date | null; // became targeted (цільовий)
   qAt: Date | null; // «Кваліфіковано»
   pAt: Date | null; // commercial proposal (КП)
+  aAt: Date | null; // «Попередньо погоджено»
+  iAt: Date | null; // «Інвойс»
   wAt: Date | null; // sale (the day the deal was won)
   kind: "active" | "win" | "loss";
   stageId: string;
@@ -16,6 +18,8 @@ export interface Milestones {
 const TARGETED = new Set(TARGETED_STATUSES.map(canonicalStage));
 const QUALIFIED = new Set(statusMatchValues("QUALIFIED").map(canonicalStage));
 const PROPOSAL = new Set(statusMatchValues("PROPOSAL").map(canonicalStage));
+const AGREED = new Set(statusMatchValues("PRE_AGREED").map(canonicalStage));
+const INVOICE = new Set([...statusMatchValues("INVOICE"), ...statusMatchValues("PREPAYMENT")].map(canonicalStage));
 
 export function milestones(
   crm: CrmSettings,
@@ -31,5 +35,5 @@ export function milestones(
   const wAt = stage.kind === "win" ? lead.closedAt ?? (r.at.has(WIN_ID) ? new Date(r.at.get(WIN_ID)!) : lead.createdAt) : null;
   // a won lead was targeted / got a КП at the latest on the day of the sale
   const cap = (d: Date | null) => (d && wAt && d > wAt ? wAt : d);
-  return { tAt: cap(first(TARGETED)), qAt: cap(first(QUALIFIED)), pAt: cap(first(PROPOSAL)), wAt, kind: stage.kind, stageId: stage.id };
+  return { tAt: cap(first(TARGETED)), qAt: cap(first(QUALIFIED)), pAt: cap(first(PROPOSAL)), aAt: cap(first(AGREED)), iAt: cap(first(INVOICE)), wAt, kind: stage.kind, stageId: stage.id };
 }

@@ -32,13 +32,13 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function notify(text: string, opts?: Record<string, unknown>) {
   if (!adminChatId) { console.log("[notify no chatId]", text); return; }
-  try { await bot.api.sendMessage(adminChatId, text, opts as any); }
+  try { await bot.api.sendMessage(adminChatId, text, opts as Parameters<typeof bot.api.sendMessage>[2]); }
   catch (e) { console.error("notify:", (e as Error).message); }
 }
 
 // ── Instagram ─────────────────────────────────────────────────────────
 async function ensureInstagramReady(): Promise<boolean> {
-  if (!(ig as any).browser) {
+  if (!ig.running) {
     await notify("🚀 Запускаю браузер Instagram...");
     await ig.launch(true);
   }
@@ -186,7 +186,7 @@ const httpServer = createServer(async (req, res) => {
         return send(res, 200, { ok: true, chatId: adminChatId });
       }
       return send(res, 400, { error: "chatId required" });
-    } catch (e) {
+    } catch {
       return send(res, 400, { error: "Invalid JSON" });
     }
   }
@@ -280,7 +280,7 @@ bot.command("status", async (ctx) => {
 
 bot.command("login", async (ctx) => {
   if (!adminChatId) adminChatId = ctx.chat.id;
-  if (!(ig as any).browser) await ig.launch(false);
+  if (!ig.running) await ig.launch(false);
   await ctx.reply("🔐 Браузер запущено. Після логіну напиши /logindone");
 });
 bot.command("logindone", async (ctx) => {

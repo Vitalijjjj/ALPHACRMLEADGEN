@@ -1,0 +1,14 @@
+ДЛЯ AI-БОТА ВЛАСНИКА (CRM AlphaDigital) — нова подія transcript.ready
+Повний контракт: docs/10-bot-api.md, розділ «AI-розбір розмови», і GET /api/bot/openapi.json.
+
+1. Подія transcript.ready приходить у звичайному outbox (claim/ack, як інші). Що в data:
+   lead{ id, code, url, name }, fields{ поточні поля ліда }, call{ id, durationSec, language, segments[{start,end,text}], text },
+   answer{ method:"POST", path:"/api/bot/conversations/<call.id>/analysis" }.
+2. Що зробити: прочитати транскрипт + поля ліда, скласти JSON розбору і надіслати POST на answer.path (Bearer-токен CRM).
+   Поля JSON: summary (5–7 речень), needs[], niche, siteType, pages[{name, blocks[]}], languages[] (uk/en/pl/ru), budget, deadline,
+   objections[], competitors[], nextStep, kpDraft{ problem, solution, structure, timeline, price, paymentStages }.
+   Правила: нічого не вигадувати — лише сказане в розмові; ціна — «від …» з цін сайту; етапи оплати — як в оферті
+   (50 € на старті, зараховуються → 50% після перших 2 блоків мінус 50 € → 50% після готового сайту); без знижок і дедлайнів, яких не було.
+3. Після відповіді: ack події. У Telegram власнику — коротко: «Розібрав розмову з <ім'я> (<код>): <summary у 1–2 реченнях>. Підтвердь поля в картці → Розмови» + кнопка open.
+4. У лід бот НІЧОГО не пише сам: власник застосовує поля в картці. Не створювати задач і не міняти стадію через інші ендпоінти за цим розбором.
+5. Помилки: 409 — транскрипт ще не готовий (повтор пізніше); 400 — виправити JSON; 404 — розмову видалено (ack і забути).

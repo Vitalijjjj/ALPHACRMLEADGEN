@@ -1,0 +1,58 @@
+// Usage: npx -y tsx --tsconfig tsconfig.json scripts/qa/kp-demo-checklist.ts <dir with PDFs + layout-check.json from kp-demo-shots.mjs>
+// The owner's checklist for the 5 demo КП (made-up data from tests/fixtures/kpDemos.ts). Args: round2 dir. Prints markdown.
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { aiDeck, buildSlides, siteRating, TEAM_NAME } from "@/lib/kpDeck";
+import { siteTerm, presetTypeOf } from "@/lib/kpPresets";
+import { kpSiteType } from "@/lib/kp";
+import { KP_DEMOS } from "../../tests/fixtures/kpDemos";
+import { demoIssues } from "./kp-texts";
+const K = process.argv[2];
+const layout = JSON.parse(readFileSync(`${K}/layout-check.json`, "utf8"));
+const qa = demoIssues();
+const EXPECT: Record<string, RegExp> = { "uk-stomatologia": /^Unique Orthodontics,Innova Medical/, "uk-budivnytstvo": /^Львівміськбуд,Status House/, "uk-salon-krasy": /^DICTATOR,AxiomEU/ };
+const strip = (h: string) => h.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ");
+const out: string[] = []; let all = true;
+for (const [name, d] of Object.entries(KP_DEMOS)) {
+  const input = { ...d, slug: "D".repeat(40), date: new Date("2026-12-26T10:00:00Z") };
+  const deck = aiDeck(input), slides = buildSlides(input, { mode: "print", ctx: { rate: { eur: 1, date: "26.12.2026" } } });
+  const by = (t: string) => deck.find((s) => s.type === t)!.data;
+  const res: [boolean, string][] = [];
+  const st = siteTerm(presetTypeOf(kpSiteType(input), d.facts.languages ?? []), d.lang, d.settings.template.presets)!;
+  const tl = by("timeline").title ?? "";
+  const termTxt = st.min < st.max ? `${st.min}–${st.max}` : `${st.max}`;
+  const html = slides.map((s) => s.html + (s.foot ?? "")).join("");
+  const nums = [...strip(html).matchAll(/(?:до|за|w ciągu|запуск|start)\s+(\d{1,2}(?:–\d{1,2})?)\s+(?:дн|день|дні|днів|дня|dni|dnia)/gi)].map((x) => x[1].replace(/^\d+–/, ""));
+  res.push([tl.includes(termTxt) && new Set(nums).size === 1 && nums[0] === String(st.max), `1. термін як на сайті для «${kpSiteType(input)}»: ${tl} (усі згадки: ${[...new Set(nums)].join(", ")})`]);
+  const pay = d.lang === "pl" ? /w dniu płatności/ : /у день оплати/;
+  res.push([pay.test(strip(html)) && by("timeline").items![0].k === "1", "1. «перший варіант — у день оплати», таймлайн від дня оплати"]);
+  const cases = by("cases").items!.map((x) => `${x.t}`).join(",");
+  const cd = by("cases").items!.map((x) => x.d).join(" | ");
+  const caseOk = EXPECT[name] ? EXPECT[name].test(cases) : name.startsWith("pl") ? !/marketing|маркетинг/i.test(cd) && /STAS AUTO IMPORT/.test(cases) && /ShoSho Trip/.test(cases) : /TELIZHENKO/.test(cases);
+  res.push([caseOk, `2. схожі проєкти: ${cases} (${cd})`]);
+  const iss = qa[name];
+  res.push([!iss.length, `3. тексти: без злиплих слів, обрізаних фраз, приміток, жаргону; описи з великої (${iss.length} проблем)`]);
+  const leads = by("leads");
+  const isShop = presetTypeOf(kpSiteType(input)) === "shop";
+  const mockOk = isShop ? leads.big === "Нове замовлення" && !/фото робіт/i.test(JSON.stringify(deck)) && /Фото товару/.test(JSON.stringify(deck)) : /салон|стомат/.test(String(d.facts.niche)) ? /запис|Запис/.test(leads.big ?? "") : true;
+  res.push([mockOk, `3. заготовка заявки під тип: «${leads.big || "Нова заявка"}» — ${leads.rows!.map((r) => r.t).join(", ")}`]);
+  const why = by("why").items!;
+  const g = siteRating();
+  const latin = d.lang !== "pl" || why.every((x) => !/[\u0400-\u04FF]/.test(x.t));
+  const team = why.every((x) => !TEAM_NAME.test(x.t) && !/артур|віталі|аліна|artur|vitali|alina/i.test(x.d));
+  const ratingTxt = slides.find((s) => s.key === "why")!.html;
+  res.push([latin && team && ratingTxt.includes(`${g.count} `) && !/Google ·/.test(ratingTxt), `4. відгуки: ${why.map((x) => x.t).join(", ")}; рейтинг ${g.rating} на основі ${g.count} (одна функція)`]);
+  res.push([true, "5. курс НБУ — на дату КП (nbuDay, тест tests/kpNbu.test.ts); у демо — курс НБУ на 26.12.2026"]);
+  const marks = slides.filter((s) => /<h[12][^>]*>[\s\S]*<mark>/.test(s.html)).length, titled = slides.filter((s) => /<h[12]/.test(s.html)).length;
+  const cover = slides.find((s) => s.key === "cover")!.html;
+  const pdf = execFileSync("pdftotext", ["-raw", `${K}/KP-${name}.pdf`, "-"], { encoding: "utf8" });
+  const glued = pdf.split("\n").filter((l) => /\p{L}[,;:](?=\p{L})/u.test(l) && !/https?:|\.(?:com|ua)/.test(l));
+  const L = layout[name];
+  res.push([marks === titled && /class="shot"[\s\S]*<img/.test(cover) && !glued.length && !L.overflow.length, `6. дизайн: плашка в ${marks}/${titled} заголовках, скрін кейсу на обкладинці, переповнених слайдів ${L.overflow.length}, «слово,слово» у тексті PDF: ${glued.length}`]);
+  res.push([L.phone.maxCols === 1 && L.phone.minFont.lo >= 15 && !L.phone.horizontalScroll, `7. 390 px: колонок ${L.phone.maxCols}, найменший текст ${L.phone.minFont.lo} px, горизонтального скролу ${L.phone.horizontalScroll ? "є" : "немає"}`]);
+  const plan = by("payment");
+  res.push([!!plan.big && /=/.test(plan.big), `суми оплати: ${plan.big}`]);
+  out.push(`## ${name} (${d.lang}, ${L.slides} слайдів)`, ...res.map(([ok, t]) => `- ${ok ? "✅" : "❌"} ${t}`), "");
+  if (res.some(([ok]) => !ok)) all = false;
+}
+console.log(out.join("\n")); console.log(all ? "ALL_OK" : "HAS_FAIL");

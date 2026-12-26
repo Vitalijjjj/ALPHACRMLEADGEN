@@ -6,7 +6,7 @@ import { GROUPS, GROUP_TABS, ITEMS, searchSettings, groupOfTab, type SettingsTab
 const OLD_TABS: SettingsTab[] = ["stages", "fields", "close", "processes", "tasks", "access"];
 
 test("the 7 groups in the owner's order; every old tab in exactly one group", () => {
-  assert.deepEqual(GROUPS.map((g) => g.label), ["Воронки й стадії", "Поля картки", "Джерела й реклама", "Інтеграції", "Податки й гроші", "Команда і доступ", "Службове"]);
+  assert.deepEqual(GROUPS.map((g) => g.label), ["Воронки й стадії", "Поля картки", "Джерела й реклама", "Інтеграції", "Зв'язок і КП", "Податки й гроші", "Команда і доступ", "Службове"]);
   for (const t of OLD_TABS) assert.equal(Object.values(GROUP_TABS).filter((x) => x.includes(t)).length, 1, t);
   assert.equal(groupOfTab("access"), "team");
 });

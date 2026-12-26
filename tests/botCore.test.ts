@@ -85,3 +85,13 @@ test("OpenAPI 3.1 from the registry; every endpoint has its route file; errors a
   for (const f of ["src/lib/botApi.ts", "src/lib/botOutboxServer.ts", "src/lib/ownerBotServer.ts", "src/lib/botAuthServer.ts"]) assert.doesNotMatch(readFileSync(f, "utf8"), /api\.telegram\.org|setWebhook|OWNER_BOT_TOKEN/);
   assert.doesNotMatch(readFileSync("vercel.json", "utf8"), /\/api\/bot/);
 });
+
+test("digest: transcript.ready is never folded (the bot needs call.id + answer url); chat.message pushes are", () => {
+  const rows = [1, 2, 3, 4, 5, 6].map((i) => row(`c${i}`, "chat.message"));
+  rows.push(row("tr", "transcript.ready"));
+  const p = planClaim(rows, NOW, ctx(false));
+  const batch = p.create.find((r) => r.type === "digest.batch")!;
+  assert.equal(batch.payload.count, 6);
+  assert.deepEqual(p.serve.map((r) => r.type).sort(), ["digest.batch", "transcript.ready"]);
+  assert.ok(!p.close.some((c) => c.id === "tr"));
+});

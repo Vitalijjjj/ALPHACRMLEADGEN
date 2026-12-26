@@ -4,7 +4,8 @@ import { leadTimeLabel } from "@/lib/submittedAt";
 import { CertaintyChip, MismatchMark, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight, Users } from "lucide-react";
+import Link from "next/link";
 import LeadsKanban from "@/components/leads/LeadsKanban";
 import { Modal } from "@/components/ui/modal";
 import { LeadForm, type LeadFormData } from "@/components/leads/LeadForm";
@@ -38,6 +39,8 @@ import { buildGroups, groupLabels, type LeadGroup } from "@/lib/leadGroups";
 import { relLabel } from "@/lib/leadRelations";
 import { PrivacyButton } from "@/components/ui/Privacy";
 import { TaskFlag, useOpenTasksByLead } from "@/components/tasks/TaskFlag";
+import UnreadBadge from "@/components/chat/UnreadBadge";
+import { useChatUnread } from "@/components/chat/useChatUnread";
 
 // Convert UTC ISO string to Europe/Warsaw (UTC+2) for datetime-local input
 function toWarsawInput(utcStr: string): string {
@@ -195,6 +198,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
   const [doneFetch, setDoneFetch] = useState<unknown>(null);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const openTasks = useOpenTasksByLead();
+  const chatUnread = useChatUnread();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [closingLead, setClosingLead] = useState<{ lead: Lead; kind?: "win" | "loss" } | null>(null);
   const [view, setViewState] = useState<View>("list");
@@ -547,6 +551,7 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
                     <div data-private="name" title={leadDisplayName(lead)} className={`text-[13px] font-medium truncate max-w-[240px] leading-tight ${hasRealName(lead) ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
                       {leadDisplayName(lead)}
                     </div>
+                    <UnreadBadge n={chatUnread.deals[lead.id]} />
                   </div>
                   {lead.niche && <div data-private="niche" className="text-[11px] text-[var(--text-muted)] truncate max-w-[160px] leading-tight mt-0.5">{lead.niche}</div>}
                   {o.badge}{o.chip}
@@ -700,6 +705,12 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
             ))}
           </div>
         )}
+
+        {/* «Можливі дублі» — окремий розділ: групи за телефоном / Telegram, об'єднання вручну */}
+        <Link href="/leads/duplicates" title="Можливі дублі" className="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-sm rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] shrink-0">
+          <Users size={14} />
+          <span className="hidden lg:inline">Дублі</span>
+        </Link>
 
         {/* View: Канбан / Список */}
         <div className="flex items-center gap-0.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-0.5 shrink-0">

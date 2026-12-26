@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { logCreation } from "@/lib/stageFlowServer";
 import { syncStageTasks } from "@/lib/taskAutomationServer";
-import { cleanPhone } from "@/lib/leadFilter";
+import { normalizePhoneField } from "@/lib/phone";
 import { normPhone } from "@/lib/adsExport";
 import { FB_CAMPAIGN_MAP_KEY } from "@/lib/adsFeed";
 import { sendTelegram } from "@/lib/telegram";
@@ -229,7 +229,7 @@ const EXISTING = { id: true, name: true, number: true, phone: true, amount: true
 const SAME_REQUEST_MS = 2 * 86_400_000; // a lead typed in by hand around the same time = this request, not a repeat
 
 export async function intakeLead(x: IntakeInput, via: "webhook" | "sheet"): Promise<IntakeResult> {
-  const phone = x.phone ? cleanPhone(x.phone) : "";
+  const phone = x.phone ? normalizePhoneField(x.phone) : "";
   const pNorm = normPhone(phone);
   const email = x.email?.includes("@") ? x.email.trim().toLowerCase() : "";
   if (!pNorm && !email && !x.telegram && !x.instagram && !x.name) return { ok: false, error: "Немає ні телефону, ні email, ні імені" };

@@ -122,6 +122,12 @@ POLL_INTERVAL=20000
 
 ---
 
+## ⚠️ ПРОД-БАЗА: НІКОЛИ НЕ ЗАПУСКАТИ `prisma db push` / `prisma migrate reset`
+
+- **НА ПРОД-БАЗІ (NEON) НІКОЛИ НЕ ЗАПУСКАТИ `prisma db push` І `prisma migrate reset`.** `db push` видаляє таблиці, яких немає в `schema.prisma` («ліниві»: AuditLog, BotOutbox, LeadCall, CallAnalysis, Kp*, Chat* …) разом із даними; `migrate reset` стирає всю базу.
+- **НОВІ ТАБЛИЦІ — ЛИШЕ БЕЗПЕЧНИМ `CREATE TABLE IF NOT EXISTS`** (як зараз: `ensure…Schema()` при першому зверненні) **АБО МІГРАЦІЄЮ, ЯКУ СПЕРШУ ПЕРЕВІРИЛИ НА КОПІЇ БАЗИ** (гілка Neon / відновлений бекап).
+- `npx prisma migrate dev` / `db push` — лише на локальній порожній базі (Docker).
+
 ## Секрети
 
 - Токени й паролі живуть лише у **Vercel Env** (CRM), на **Hostinger** у `lead-config.php` поза `public_html` (сайт) і в **GitHub Secrets** (CI).

@@ -1,0 +1,9 @@
+{
+  "name": "crm-voice-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mac worker: takes call audio from the CRM card, transcribes with whisper.cpp, sends only the transcript to the CRM",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node --env-file-if-exists=.env worker.mjs", "bench": "node --env-file-if-exists=.env bench.mjs" }
+}
