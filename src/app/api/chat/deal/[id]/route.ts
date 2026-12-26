@@ -62,7 +62,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   const limit = Math.min(300, Math.max(1, Number(req.nextUrl.searchParams.get('limit')) || 50))
   const beforeRaw = req.nextUrl.searchParams.get('before')
   const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw) : null
-  const where = before ? { AND: [person.where, { createdAt: { lt: before } }] } : person.where
+  // курсор (час, id): повідомлення з однаковою секундою на межі сторінки (Telegram дає час до секунди) не губляться й не дублюються
+  const beforeId = req.nextUrl.searchParams.get('beforeId')?.slice(0, 64) || null
+  const older = before && beforeId ? { OR: [{ createdAt: { lt: before } }, { createdAt: before, id: { lt: beforeId } }] } : before ? { createdAt: { lt: before } } : null
+  const where = older ? { AND: [person.where, older] } : person.where
   const [page, accounts, online] = await Promise.all([
     prisma.chatMessage.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 }),
     prisma.chatAccount.findMany({ where: { status: 'ready' }, orderBy: { createdAt: 'asc' }, select: { id: true, channel: true, title: true, phone: true, userIds: true } }),

@@ -84,11 +84,12 @@ test("DB: all sources in one chronology; a personal account hidden from the view
   assert.ok(!all.some((i) => i.text === "особисте"), "a personal account closed to the viewer is not in the feed");
   assert.deepEqual((await leadFeed(access, lead.id, ["kp"])).items.map((i) => i.text), ["догорнув до слайда 1 з 3, з компʼютера"]);
   assert.deepEqual((await leadFeed(access, lead.id, ["contact"])).items.map((i) => i.text), ["«Обговорити»", "Написав у WhatsApp"]);
-  // pages: 2 newest, then older than the last shown — no gaps, no repeats
+  // pages: 2 newest, then at-or-older than the last shown (inclusive: same-second events are never skipped); the client drops repeats by id → no gaps, no repeats
   const p1 = await leadFeed(access, lead.id, [], { limit: 2 });
   assert.equal(p1.items.length, 2); assert.equal(p1.hasMore, true);
   const p2 = await leadFeed(access, lead.id, [], { limit: 2, before: new Date(p1.items[1].at) });
   const p3 = await leadFeed(access, lead.id, [], { limit: 10, before: new Date(p2.items[p2.items.length - 1].at) });
-  assert.deepEqual([...p1.items, ...p2.items, ...p3.items].map((i) => i.kind), all.map((i) => i.kind));
+  const pagedUniq = [...p1.items, ...p2.items, ...p3.items].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+  assert.deepEqual(pagedUniq.map((i) => i.id), all.map((i) => i.id));
   assert.equal(p3.hasMore, false);
 });

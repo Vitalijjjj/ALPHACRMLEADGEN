@@ -26,7 +26,8 @@ export default function LeadFeed({ leadId, stageName, onOpen }: {
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     },
-    getNextPageParam: (last) => (last.hasMore && last.items.length ? last.items[last.items.length - 1].at : undefined),
+    // межа включна (події з однаковою секундою не губляться); якщо сторінка не зрушила курсор — далі не йдемо
+    getNextPageParam: (last, _all, prev) => { const at = last.hasMore && last.items.length ? last.items[last.items.length - 1].at : undefined; return at && at !== prev ? at : undefined; },
     refetchInterval: 30_000,
   });
   const all = (q.data?.pages ?? []).flatMap((p) => p.items).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);

@@ -11,28 +11,28 @@ const LIMIT = 500; // the most items of one page (?limit=)
 export const FEED_PAGE = 50;
 const soft = async <T>(f: () => Promise<T[]>): Promise<T[]> => { try { return await f(); } catch (e) { console.error("lead feed:", e instanceof Error ? e.message : e); return []; } };
 
-/** one page of the feed, newest first: items older than `before` (none — the newest); hasMore — there is an older page */
+/** one page of the feed, newest first: items at or older than `before` (none — the newest; inclusive, so events sharing the boundary second are never skipped — the client drops the repeats by id); hasMore — there is an older page */
 export async function leadFeed(access: Access, leadId: string, kinds: FeedKind[] = [], opts: { before?: Date | null; limit?: number } = {}): Promise<{ items: FeedItem[]; hasMore: boolean }> {
   const want = (k: FeedKind) => !kinds.length || kinds.includes(k);
   const n = Math.min(LIMIT, Math.max(1, opts.limit ?? FEED_PAGE)), take = n + 1;
   const before = opts.before ?? new Date("9999-12-31T00:00:00Z");
   const [acts, calls, msgs, kp] = await Promise.all([
     want("stage") || want("contact") || want("note")
-      ? soft(() => db.activity.findMany({ where: { leadId, createdAt: { lt: before } }, orderBy: { createdAt: "desc" }, take, select: { id: true, type: true, content: true, createdAt: true } }))
+      ? soft(() => db.activity.findMany({ where: { leadId, createdAt: { lte: before } }, orderBy: { createdAt: "desc" }, take, select: { id: true, type: true, content: true, createdAt: true } }))
       : [],
     want("call")
-      ? soft(async () => { await ensureVoiceSchema(); return db.$queryRaw<CallRow[]>`SELECT "id","source","status","durationSec","text","createdAt" FROM "LeadCall" WHERE "leadId" = ${leadId} AND "createdAt" < ${before} ORDER BY "createdAt" DESC LIMIT ${take}`; })
+      ? soft(async () => { await ensureVoiceSchema(); return db.$queryRaw<CallRow[]>`SELECT "id","source","status","durationSec","text","createdAt" FROM "LeadCall" WHERE "leadId" = ${leadId} AND "createdAt" <= ${before} ORDER BY "createdAt" DESC LIMIT ${take}`; })
       : [],
     want("message") && !access.isBot
       ? soft(async () => db.chatMessage.findMany({
-          where: { AND: [await dealChatWhere(access, leadId), { status: { notIn: ["scheduled", "preparing"] } }, { createdAt: { lt: before } }] }, orderBy: { createdAt: "desc" }, take,
+          where: { AND: [await dealChatWhere(access, leadId), { status: { notIn: ["scheduled", "preparing"] } }, { createdAt: { lte: before } }] }, orderBy: { createdAt: "desc" }, take,
           select: { id: true, channel: true, direction: true, text: true, fileName: true, status: true, createdAt: true, deletedAt: true },
         }))
       : [],
     want("kp") || want("contact")
       ? soft(async () => {
           await ensureKpSchema();
-          const ev = await db.$queryRaw<KpEvRow[]>`SELECT "id","kind","slide","sec","target","device","sid","at" FROM "KpEvent" WHERE "leadId" = ${leadId} AND "at" < ${before} ORDER BY "at" DESC LIMIT ${take * 4}`;
+          const ev = await db.$queryRaw<KpEvRow[]>`SELECT "id","kind","slide","sec","target","device","sid","at" FROM "KpEvent" WHERE "leadId" = ${leadId} AND "at" <= ${before} ORDER BY "at" DESC LIMIT ${take * 4}`;
           const page = await db.$queryRaw<{ slides: string[] }[]>`SELECT "slides" FROM "KpPage" WHERE "leadId" = ${leadId}`;
           return kpItems(ev, page[0]?.slides?.length || 10);
         })

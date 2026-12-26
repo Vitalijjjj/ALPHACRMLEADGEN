@@ -129,7 +129,7 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
     if (!first || older.loading) return
     setOlder({ ...older, loading: true })
     const box = listRef.current, h = box?.scrollHeight ?? 0
-    const res = await fetch(`${url}?contact=${encodeURIComponent(person)}&before=${encodeURIComponent(first.createdAt)}`).catch(() => null)
+    const res = await fetch(`${url}?contact=${encodeURIComponent(person)}&before=${encodeURIComponent(first.createdAt)}&beforeId=${encodeURIComponent(first.id)}`).catch(() => null)
     if (!res?.ok) { setOlder({ ...older, loading: false }); setError(await failText(res, 'Попередні повідомлення не завантажено')); return }
     const page = await res.json() as Data
     setOlder({ key: olderKey, messages: [...page.messages, ...older.messages], hasMore: !!page.hasMore, loading: false })
