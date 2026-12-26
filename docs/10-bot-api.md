@@ -101,7 +101,7 @@
 | `task.auto_push` | Створено «Запушити» після КП, «Попередньо погоджено», «Інвойс», «Зустріч проведена» | власнику | `stage{ id, label }`, `task`, `lead` | `done`, `postpone_tomorrow`, `open` |
 | `morning.plan` | Пн–пт, за 30 хв до `workdayStart` (12:00) | власнику | `day`, `meetings[]`, `tasks[]`, `queue[]`, `prepayment[]`, `prepaymentDays` | `calls_next`, `open` |
 | `calls.next` | Пн–пт о `workdayStart`: перший контакт | власнику | `contact{ lead{…, phone}, stage, idleDays, agreedAt, template }`, `left` | `called`, `no_answer`, `skip`, `later`, `open` |
-| `transcript.ready` | Mac-воркер розпізнав розмову з картки ліда («Розмови») | власнику | `lead`, `fields{ name, projectName, niche, service, budget, amount, currency, siteStructure, languages, projectDeadline, siteWhen, geo, comment }`, `call{ id, source, durationSec, language, createdAt, segments[{ start, end, text }], text }`, `answer{ method, path, url }` | `open` |
+| `transcript.ready` | Mac-воркер розпізнав розмову з картки ліда («Розмови») | власнику | `lead`, `fields{ name, projectName, niche, service, budget, amount, currency, siteStructure, languages, projectDeadline, siteWhen, geo, comment }`, `call{ id, source, durationSec, language, createdAt, segments[{ start, end, text }], text }`, `answer{ method, path, url }`, `kpPreset{ type, lang, headline, audience, steps, blocks, includes, days }` або `null` | `open` |
 | `chat.message` | Клієнт написав у Telegram / WhatsApp (розмова привʼязана до ліда). Сплеск повідомлень — один пуш на 2 хв. Тихі години 22:00–08:00 (час власника): пушів немає, крім лідів на «Попередньо погоджено» та «Інвойс»; нічне повідомлення — один пуш на клієнта о 08:00 (`night: true`) | власнику | `lead`, `channel`, `text` — готовий рядок «Олена (Квіткова Лавка): текст…» (до 140 символів), `night` | `open` |
 | `kp.opened` | Клієнт уперше відкрив КП на сайті (`/kp/<slug>/`) | власнику | `lead`, `text` («КП відкрито вперше: Олена (#564)»), `first: true` | `open` |
 | `kp.returned` | Клієнт знову відкрив КП через 24 год+ після попереднього відкриття (не частіше разу на добу) | власнику | `lead`, `text`, `lastOpenAt` (UTC) | `open` |
@@ -188,6 +188,8 @@
 | `competitors` | рядки[] (назви або посилання) | лише в розборі |
 | `nextStep` | рядок | задача (дедлайн — завтра) |
 | `kpDraft` | обʼєкт рядків (див. нижче) | лише в КП; кожне поле стає чернеткою слайда, яку власник правка у вкладці «КП» |
+
+**`kpPreset`** — заготовка «Шаблону КП» для типу сайту ліда (`landing` / `card` / `corporate` / `shop` / `multilingual`) мовою КП (`uk` / `pl`; для `en` — `null`). Власник редагує її в налаштуваннях. AI бере заготовку за основу — тон, форму, 3 кроки, блоки — і підлаштовує під розмову: замінює загальне на конкретне з транскрипту. Нічого не вигадує і не дає гарантій. Що не підлаштовано, КП бере із заготовки сама, тож копіювати її в `kpDraft` дослівно не треба.
 
 Поля `kpDraft`. Усі рядкові, усі необовʼязкові. Списки — рядком `«пункт — опис | пункт — опис»`; масив рядків або `[{ t, d }]` CRM теж прийме і складе сама.
 

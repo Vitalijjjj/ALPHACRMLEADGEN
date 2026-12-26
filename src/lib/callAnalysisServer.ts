@@ -9,6 +9,9 @@ import { recordAction } from "@/lib/leadActionsServer";
 import { ensureVoiceSchema, getCall } from "@/lib/voiceServer";
 import { ANALYSIS_FIELDS, FIELD_LABEL, FIELD_TARGET, columnValue, confirmedFacts, parseAnalysis, type Analysis, type AnalysisField, type Decisions } from "@/lib/callAnalysis";
 import { TestEnvError, newTablesAllowed } from "@/lib/devDbGuard";
+import { readSetting } from "@/lib/settingJsonServer";
+import { KP_SETTING_KEY, kpLangOf, normalizeKp } from "@/lib/kp";
+import { presetFor, presetTypeOf } from "@/lib/kpPresets";
 
 let ready: Promise<void> | null = null;
 export function ensureAnalysisSchema(): Promise<void> {
@@ -38,9 +41,14 @@ export async function onTranscriptReady(callId: string, now = new Date()): Promi
   if (!lead) return null;
   const owner = ownerOf(await getPeople());
   const fields = Object.fromEntries(LEAD_CONTEXT.map((k) => [k, (lead as Record<string, unknown>)[k] ?? null]));
+  // the «Шаблон КП» preset for this lead's site type and КП language: the AI keeps its tone and shape and fits it to the conversation
+  const kpLang = kpLangOf(lead.customFields).lang;
+  const kpType = presetTypeOf(String(lead.service ?? ""), String(lead.languages ?? "").split(/[^a-z]+/i).filter(Boolean));
+  const preset = presetFor(kpType, kpLang, (await readSetting(KP_SETTING_KEY, normalizeKp)).template.presets);
+  const kpPreset = preset ? { type: kpType, lang: kpLang, ...preset } : null;
   return enqueue("transcript.ready", {
     recipients: [owner], chatId: null, buttons: ["open"],
-    lead: leadObj(lead, s), fields,
+    lead: leadObj(lead, s), fields, kpPreset,
     call: { id: call.id, source: call.source, durationSec: call.durationSec, language: call.language, createdAt: call.createdAt.toISOString(), segments: call.segments ?? [], text: call.text ?? "" },
     answer: { method: "POST", path: `/api/bot/conversations/${call.id}/analysis`, url: `${appUrl()}/api/bot/conversations/${call.id}/analysis` },
   }, { dueAt: now, key: `transcript:${call.id}` });

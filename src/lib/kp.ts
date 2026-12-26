@@ -3,6 +3,7 @@
 // no CRM field names. Facts come only from the lead's confirmed fields (AI analysis «Застосувати»), the lead itself and site data.
 import SITE from "@/lib/kpSiteData.json";
 import type { Analysis, KpDraft } from "@/lib/callAnalysis";
+import { normalizePresets, type PresetOverrides } from "@/lib/kpPresets";
 
 export type KpSettings = {
   stageId: string;           // the stage that publishes the КП (default «Комерційна пропозиція» = PROPOSAL)
@@ -13,8 +14,8 @@ export type KpSettings = {
   phone: string;
   template: KpTemplate;      // «Шаблон КП» for every lead: slides off by default, hosting price (empty → no slide), reviews for КП
 };
-export type KpTemplate = { off: string[]; hostingPrice: string; hostingItems: string[]; reviews: string[] };
-export const DEFAULT_TEMPLATE: KpTemplate = { off: [], hostingPrice: "", hostingItems: [], reviews: [] };
+export type KpTemplate = { off: string[]; hostingPrice: string; hostingItems: string[]; reviews: string[]; presets: PresetOverrides };
+export const DEFAULT_TEMPLATE: KpTemplate = { off: [], hostingPrice: "", hostingItems: [], reviews: [], presets: {} };
 export const KP_SETTING_KEY = "kp";
 export const DEFAULT_KP: KpSettings = {
   stageId: "PROPOSAL", ttlDays: 30, siteUrl: "https://www.alphadigitalua.com",
@@ -30,6 +31,7 @@ export function normalizeTemplate(raw: unknown): KpTemplate {
     hostingPrice: /^\d{1,4}(\.\d{1,2})?$/.test(hp) && Number(hp) > 0 ? hp : "",
     hostingItems: strs(r.hostingItems, 8, 160),
     reviews: strs(r.reviews, 10, 200),
+    presets: normalizePresets((r as { presets?: unknown }).presets),
   };
 }
 export function normalizeKp(raw: unknown): KpSettings {

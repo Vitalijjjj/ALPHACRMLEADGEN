@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Presentation, Save } from "lucide-react";
 import { toast, toastError } from "@/components/ui/toast";
 import { useCrmSettings } from "@/lib/useCrmSettings";
+import KpPresetsEditor from "@/components/settings/KpPresetsEditor";
 import type { KpSettings } from "@/lib/kp";
 
 const TEMPLATE_SLIDES: [string, string][] = [["idea", "Ідея"], ["structure", "Структура"], ["blocks", "Блоки детально"], ["pages", "Додаткові сторінки"], ["feature", "Фішка ніші"], ["cases", "Схожі проєкти"], ["leads", "Заявки в Telegram"], ["why", "Чому AlphaDigital"], ["timeline", "Терміни"], ["price", "Вартість"], ["payment", "Оплата"], ["hosting", "Хостинг і підтримка"], ["later", "Далі, за потреби"], ["start", "Старт"]];
@@ -87,6 +88,9 @@ export default function KpSetting() {
           </div>
           {!allReviews && (pool.data?.reviews.length ?? 0) > 12 && <button type="button" className="text-[11px] text-[var(--accent)] underline cursor-pointer" onClick={() => setAllReviews(true)}>Показати всі придатні ({pool.data?.reviews.length})</button>}
         </div>
+      </div>
+      <div className="rounded-lg border border-white/[0.06] p-2.5">
+        <KpPresetsEditor value={d.template.presets ?? {}} onChange={(presets) => setD({ ...d, template: { ...d.template, presets } })} />
       </div>
       <button type="button" disabled={JSON.stringify(d) === JSON.stringify(q.data)} onClick={save}
         className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-medium text-black disabled:opacity-40 cursor-pointer"><Save size={13} /> Зберегти</button>

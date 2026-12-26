@@ -21,9 +21,12 @@ test("порожній слайд не показується; поле без �
   const withHosting = base({ settings: { ...DEFAULT_KP, template: { ...DEFAULT_KP.template, hostingPrice: "20" } } });
   const hs = buildSlides(withHosting);
   assert.ok(hs.some((s) => s.key === "hosting" && s.html.includes("20 €")));
-  // no deadline at all → no «Терміни:» with an empty value, the timeline slide is not shown
+  // no deadline in the conversation → the preset's default (landing: 3 days, from the site's price table)
   const noDl = base({ lead: { ...base().lead, projectDeadline: null } }, { pages: base().facts.pages });
-  const html = renderKpHtml(noDl);
+  assert.ok(renderKpHtml(noDl).includes('data-key="timeline"') && /До 3 днів/.test(renderKpHtml(noDl)), "preset term");
+  // and no deadline anywhere (multilingual has no default; the owner can clear one) → no timeline, no empty «Терміни:»
+  const noAny = base({ lead: { ...base().lead, projectDeadline: null, service: "Багатомовний сайт" } }, { pages: base().facts.pages });
+  const html = renderKpHtml(noAny);
   assert.ok(!html.includes('data-key="timeline"'), "no timeline without a deadline");
   assert.ok(!/Терміни:\s*</.test(html));
   // an empty element is never printed outside the editor
@@ -172,4 +175,49 @@ test("терміни з ліда → дні й таймлайн; «Далі, з�
   const all = aiDeck(base());
   assert.ok(slideEmpty(all.find((s) => s.type === "feature")!, all));
   assert.equal(visibleSlides(all).length, 11);
+});
+
+test("заготовки «Шаблону КП»: тип за лідом, uk / pl, правки власника; розмова важливіша за заготовку", async () => {
+  const { presetTypeOf, presetFor, normalizePresets, DEFAULT_PRESETS, PRESET_TYPES } = await import("@/lib/kpPresets");
+  assert.equal(presetTypeOf("АІ лендос"), "landing");
+  assert.equal(presetTypeOf("Сайт-візитка"), "card");
+  assert.equal(presetTypeOf("АІ корпоративний"), "corporate");
+  assert.equal(presetTypeOf("Інтернет-магазин"), "shop");
+  assert.equal(presetTypeOf("Strona wielojęzyczna"), "multilingual");
+  assert.equal(presetTypeOf("Лендинг", ["uk", "pl"]), "landing", "the named type wins");
+  assert.equal(presetTypeOf("", ["pl", "en"]), "multilingual");
+  // every preset: 3 steps, blocks with descriptions, no prices or promises
+  for (const t of PRESET_TYPES) for (const l of ["uk", "pl"] as const) {
+    const p = DEFAULT_PRESETS[t][l];
+    assert.equal(p.steps.split("|").length, 3, `${t}/${l} steps`);
+    assert.ok(p.blocks.split("|").every((b) => b.includes(" — ")), `${t}/${l} blocks have descriptions`);
+    for (const x of [p.headline, p.audience, p.steps, p.blocks, p.includes]) assert.ok(!/\d+\s*(€|грн|zł|\$)|гарант|gwarant|100\s*%|№\s*1/i.test(x), `${t}/${l}: no prices / guarantees`);
+    if (l === "pl") assert.ok(!/[а-яіїєґ]/i.test(p.headline + p.audience + p.steps + p.blocks + p.includes), `${t}/pl is Polish`);
+  }
+  assert.equal(presetFor("landing", "en"), null);
+  assert.equal(presetFor("landing", "ru")?.headline, DEFAULT_PRESETS.landing.uk.headline);
+  // the owner's edits (normalized) win; an empty field keeps the standard text; days can be cleared
+  const over = normalizePresets({ landing: { uk: { headline: "  Свій заголовок ", audience: "", days: "" } }, bogus: { uk: { headline: "x" } } });
+  assert.deepEqual(over, { landing: { uk: { headline: "Свій заголовок", days: null } } });
+  assert.equal(presetFor("landing", "uk", over)?.headline, "Свій заголовок");
+  assert.equal(presetFor("landing", "uk", over)?.audience, DEFAULT_PRESETS.landing.uk.audience);
+  assert.equal(presetFor("landing", "uk", over)?.days, null);
+  // a lead without a conversation: the КП is built from the preset (cover, audience, 3 steps, blocks with descriptions, «що входить»)
+  const bare = base({ lead: { ...base().lead, service: "Інтернет-магазин", projectDeadline: null } }, { pages: undefined, kpDraft: undefined });
+  const deck = aiDeck(bare);
+  const by = (k: string) => deck.find((x) => x.type === k)!.data;
+  assert.equal(by("cover").title, DEFAULT_PRESETS.shop.uk.headline);
+  assert.equal(by("idea").text, DEFAULT_PRESETS.shop.uk.audience);
+  assert.equal(by("idea").items!.length, 3);
+  assert.ok(by("structure").items!.some((x) => x.t === "Каталог" && /фільтри/.test(x.d)));
+  assert.ok(by("price").items!.some((x) => x.t === "Доставка Новою поштою"));
+  assert.equal(by("price").items!.filter((x) => /telegram/i.test(x.t)).length, 1, "no duplicate of the standard Telegram item");
+  assert.match(by("timeline").title!, /7 днів/);
+  // the conversation wins over the preset
+  const talked = aiDeck(base({}, { kpDraft: { headline: "Свій заголовок з розмови", audience: "Пацієнти району" } }));
+  assert.equal(talked.find((x) => x.type === "cover")!.data.title, "Свій заголовок з розмови");
+  assert.equal(talked.find((x) => x.type === "idea")!.data.text, "Пацієнти району");
+  // pl preset in a pl КП
+  const pl = aiDeck({ ...bare, lang: "pl" });
+  assert.equal(pl.find((x) => x.type === "cover")!.data.title, DEFAULT_PRESETS.shop.pl.headline);
 });

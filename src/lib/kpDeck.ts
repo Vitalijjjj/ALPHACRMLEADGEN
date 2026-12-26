@@ -6,6 +6,7 @@
 // a slide without data is not shown; the page never contains the CRM address or the lead id.
 import SITE from "@/lib/kpSiteData.json";
 import { kpDeadline, kpPrice, kpSiteType, kpTitle, type KpInput, type KpLang, type KpSettings } from "@/lib/kp";
+import { presetFor, presetTypeOf } from "@/lib/kpPresets";
 
 // ── document ──
 export const SLIDE_TYPES = ["cover", "idea", "structure", "blocks", "pages", "feature", "cases", "leads", "why", "timeline", "price", "payment", "hosting", "later", "start"] as const;
@@ -36,7 +37,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Заявки з сайту", botSub: "бот · онлайн", newLead: "Нова заявка", fake: "Приклад повідомлення, дані вигадані.",
     why: "Чому AlphaDigital", whyTitle: "Робимо сайти, що приводять заявки", sites: "сайтів", since: "студія з", google: "у Google",
     timeline: "Терміни", upTo: "До", t1: "Перший варіант", t1d: "Стиль і перші блоки на показ.", t2: "Весь сайт", t2d: "Усі блоки й сторінки, тексти й фото.", t3: "Заявки", t3d: "Підключаємо Telegram і перевіряємо.", t4: "Запуск", t4d: "Правки, здача, сайт у мережі.", tNote: "Відлік іде від передоплати й матеріалів",
-    price: "Вартість", priceSub: "за сайт під ключ, разом", incLeads: "Заявки в Telegram", incMobile: "Зручно з телефона", incSeo: "SEO-база: структура, мета-теги, карта сайту", incLaunch: "Запуск за", incLangs: "Мови", more1: "ще",
+    price: "Вартість", priceSub: "за сайт під ключ, разом", incLeads: "Заявки в Telegram", incMobile: "Зручно з телефона", incSeo: "SEO-база: структура, мета-теги, карта сайту", incLaunch: "Запуск за", incLangs: "Мови", more1: "ще", homePage: "Головна",
     payment: "Оплата", payTitle: "Чотири кроки", pre: "Передоплата", preT: "Старт", preD: "за курсом НБУ на", preD2: "оплата — за курсом на день оплати.", show: "Показ", showT: "Перший варіант", showD: "Показуємо перші блоки сайту, ви бачите стиль.",
     half: "Половина", halfT: "До роботи", halfD: "З урахуванням 50 € передоплати: доплата", half2: "Друга половина", half2T: "Після здачі", half2D: "Робимо все, ви приймаєте сайт і оплачуєте решту.", halfPct: "50% мінус 50 € передоплати.", half2Pct: "50% після здачі сайту.",
     noHidden: "без прихованих доплат", mono: "Можна «Покупкою частинами» від monobank.",
@@ -51,7 +52,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Заявки с сайта", botSub: "бот · онлайн", newLead: "Новая заявка", fake: "Пример сообщения, данные вымышлены.",
     why: "Почему AlphaDigital", whyTitle: "Делаем сайты, которые приводят заявки", sites: "сайтов", since: "студия с", google: "в Google",
     timeline: "Сроки", upTo: "До", t1: "Первый вариант", t1d: "Стиль и первые блоки на показ.", t2: "Весь сайт", t2d: "Все блоки и страницы, тексты и фото.", t3: "Заявки", t3d: "Подключаем Telegram и проверяем.", t4: "Запуск", t4d: "Правки, сдача, сайт в сети.", tNote: "Отсчёт идёт от предоплаты и материалов",
-    price: "Стоимость", priceSub: "за сайт под ключ, всё вместе", incLeads: "Заявки в Telegram", incMobile: "Удобно с телефона", incSeo: "SEO-база: структура, мета-теги, карта сайта", incLaunch: "Запуск за", incLangs: "Языки", more1: "ещё",
+    price: "Стоимость", priceSub: "за сайт под ключ, всё вместе", incLeads: "Заявки в Telegram", incMobile: "Удобно с телефона", incSeo: "SEO-база: структура, мета-теги, карта сайта", incLaunch: "Запуск за", incLangs: "Языки", more1: "ещё", homePage: "Главная",
     payment: "Оплата", payTitle: "Четыре шага", pre: "Предоплата", preT: "Старт", preD: "по курсу НБУ на", preD2: "оплата — по курсу на день оплаты.", show: "Показ", showT: "Первый вариант", showD: "Показываем первые блоки сайта, вы видите стиль.",
     half: "Половина", halfT: "До работы", halfD: "С учётом 50 € предоплаты: доплата", half2: "Вторая половина", half2T: "После сдачи", half2D: "Делаем всё, вы принимаете сайт и оплачиваете остаток.", halfPct: "50% минус 50 € предоплаты.", half2Pct: "50% после сдачи сайта.",
     noHidden: "без скрытых доплат", mono: "Можно «Покупкой частями» от monobank.",
@@ -66,7 +67,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Zapytania ze strony", botSub: "bot · online", newLead: "Nowe zapytanie", fake: "Przykładowa wiadomość, dane zmyślone.",
     why: "Dlaczego AlphaDigital", whyTitle: "Robimy strony, które przynoszą zapytania", sites: "stron", since: "studio od", google: "w Google",
     timeline: "Terminy", upTo: "Do", t1: "Pierwsza wersja", t1d: "Styl i pierwsze bloki do wglądu.", t2: "Cała strona", t2d: "Wszystkie bloki i podstrony, teksty i zdjęcia.", t3: "Zapytania", t3d: "Podłączamy Telegram i sprawdzamy.", t4: "Start", t4d: "Poprawki, odbiór, strona w sieci.", tNote: "Odliczanie od przedpłaty i materiałów",
-    price: "Cena", priceSub: "za stronę pod klucz, łącznie", incLeads: "Zapytania na Telegram", incMobile: "Wygodna na telefonie", incSeo: "Podstawy SEO: struktura, meta tagi, mapa strony", incLaunch: "Start w ciągu", incLangs: "Języki", more1: "jeszcze",
+    price: "Cena", priceSub: "za stronę pod klucz, łącznie", incLeads: "Zapytania na Telegram", incMobile: "Wygodna na telefonie", incSeo: "Podstawy SEO: struktura, meta tagi, mapa strony", incLaunch: "Start w ciągu", incLangs: "Języki", more1: "jeszcze", homePage: "Strona główna",
     payment: "Płatność", payTitle: "Cztery kroki", pre: "Przedpłata", preT: "Start", preD: "po kursie NBU z", preD2: "płatność — po kursie z dnia płatności.", show: "Pokaz", showT: "Pierwsza wersja", showD: "Pokazujemy pierwsze bloki strony, widzisz styl.",
     half: "Połowa", halfT: "Przed pracą", halfD: "Po odliczeniu 50 € przedpłaty: dopłata", half2: "Druga połowa", half2T: "Po odbiorze", half2D: "Robimy wszystko, odbierasz stronę i płacisz resztę.", halfPct: "50% minus 50 € przedpłaty.", half2Pct: "50% po odbiorze strony.",
     noHidden: "bez ukrytych dopłat", mono: "Możliwe raty monobank.",
@@ -81,7 +82,7 @@ const L: Record<KpLang, Dict> = {
     botName: "Website enquiries", botSub: "bot · online", newLead: "New enquiry", fake: "Sample message, the data is made up.",
     why: "Why AlphaDigital", whyTitle: "We build websites that bring enquiries", sites: "websites", since: "studio since", google: "on Google",
     timeline: "Timeline", upTo: "Up to", t1: "First version", t1d: "The style and the first blocks to review.", t2: "Whole site", t2d: "All blocks and pages, texts and photos.", t3: "Enquiries", t3d: "We connect Telegram and test it.", t4: "Launch", t4d: "Revisions, handover, the site goes live.", tNote: "The countdown starts with the prepayment and materials",
-    price: "Price", priceSub: "for a turnkey website, all in", incLeads: "Enquiries in Telegram", incMobile: "Easy to use on phones", incSeo: "SEO basics: structure, meta tags, sitemap", incLaunch: "Launch in", incLangs: "Languages", more1: "more",
+    price: "Price", priceSub: "for a turnkey website, all in", incLeads: "Enquiries in Telegram", incMobile: "Easy to use on phones", incSeo: "SEO basics: structure, meta tags, sitemap", incLaunch: "Launch in", incLangs: "Languages", more1: "more", homePage: "Home",
     payment: "Payment", payTitle: "Four steps", pre: "Prepayment", preT: "Start", preD: "at the NBU rate of", preD2: "paid at the rate of the payment day.", show: "Preview", showT: "First version", showD: "We show the first blocks, you see the style.",
     half: "Half", halfT: "Before work", halfD: "Minus the €50 prepayment: you pay", half2: "Second half", half2T: "After handover", half2D: "We finish everything, you accept the site and pay the rest.", halfPct: "50% minus the €50 prepayment.", half2Pct: "50% after handover.",
     noHidden: "no hidden extras", mono: "monobank instalments are possible.",
@@ -270,18 +271,22 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const t = L[i.lang], lang = i.lang, f = i.facts, d = f.kpDraft ?? {};
   const client = kpTitle(i.lead);
   const price = kpPrice(i);
-  const D = deadlineDays(f.deadline, d.timeline, i.lead.projectDeadline);
+  // the «Шаблон КП» preset for this site type: the base where the conversation gave nothing (kpDraft always wins)
+  const P = presetFor(presetTypeOf(kpSiteType(i), f.languages ?? []), lang, i.settings.template.presets);
+  const D = deadlineDays(f.deadline, d.timeline, i.lead.projectDeadline) ?? P?.days ?? null;
   const daysTxt = (n: number) => `${n} ${plural(lang, n, DAYS)}`;
   const dl = kpDeadline(i);
   const out: DeckSlide[] = [];
-  const pages = f.pages ?? [];
+  const presetBlocks = parseItems(P?.blocks);
+  const pages = f.pages?.length ? f.pages : presetBlocks.length ? [{ name: t.homePage, blocks: presetBlocks.map((x) => x.t) }] : [];
   const main = pages[0];
-  const notes = new Map(parseItems(d.blockNotes).map((x) => [x.t.toLowerCase(), x.d]));
+  const notes = new Map([...presetBlocks, ...parseItems(d.blockNotes)].map((x) => [x.t.toLowerCase(), x.d]));
   const noteOf = (b: string) => notes.get(b.toLowerCase()) ?? blockNote(b, lang);
 
-  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || `${t.siteFor} ${client}`, chips: [price, D ? `${t.upTo.toLowerCase()} ${daysGen(lang, D)}` : dl, clean(d.hook)].filter(Boolean) }));
-  const steps = parseItems(d.steps);
-  out.push(sl("idea", "idea", { kicker: t.idea, title: clean(d.concept) || clean(d.solution), text: clean(d.audience) || clean(d.problem) || clean(f.summary), items: (steps.length ? steps : (f.needs ?? []).map((n) => ({ t: n, d: "" }))).slice(0, 4) }));
+  out.push(sl("cover", "cover", { kicker: `${t.forKp} ${client}`, title: clean(d.headline) || clean(P?.headline) || `${t.siteFor} ${client}`, chips: [price, D ? `${t.upTo.toLowerCase()} ${daysGen(lang, D)}` : dl, clean(d.hook)].filter(Boolean) }));
+  // the conversation first (kpDraft.steps, then the client's needs), the preset only when it said nothing
+  const steps = parseItems(d.steps).length ? parseItems(d.steps) : (f.needs ?? []).length ? (f.needs ?? []).map((n) => ({ t: n, d: "" })) : parseItems(P?.steps);
+  out.push(sl("idea", "idea", { kicker: t.idea, title: clean(d.concept) || clean(d.solution), text: clean(d.audience) || clean(d.problem) || clean(f.summary) || clean(P?.audience), items: steps.slice(0, 4) }));
   if (main) {
     const items = main.blocks.map((b) => ({ t: b, d: noteOf(b) }));
     out.push(sl("structure", "structure", { kicker: pages.length > 1 ? `${t.structurePage} 1` : t.structure, title: `${main.name}: ${items.length} ${plural(lang, items.length, BLOCKS)}`, items }));
@@ -313,7 +318,11 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   const langs = f.languages ?? [];
   if (langs.length > 1) inc.push({ t: `${t.incLangs}: ${langs.map((l) => LANG_SHORT[l] ?? l.toUpperCase()).join(" · ")}`, d: "" });
   else if (langs.length === 1) inc.push({ t: `${t.incLangs}: ${LANG_NAME[langs[0]] ?? langs[0]}`, d: "" });
-  inc.push({ t: t.incLeads, d: "" }, { t: t.incMobile, d: "" }, { t: t.incSeo, d: "" });
+  // «що входить» from the preset (= the site's price table), then the standard items it does not already say
+  const pinc = parseItems(P?.includes).map((x) => ({ t: x.d ? `${x.t} — ${x.d}` : x.t, d: "" }));
+  inc.push(...pinc);
+  const said = pinc.map((x) => x.t.toLowerCase()).join(" ");
+  for (const [txt, re] of [[t.incLeads, /telegram/], [t.incMobile, /телефон|mobil|phone/], [t.incSeo, /seo/]] as const) if (!re.test(said)) inc.push({ t: txt, d: "" });
   if (D) inc.push({ t: `${t.incLaunch} ${lang === "pl" ? daysGen(lang, D) : daysTxt(D)}`, d: "" });
   out.push(sl("price", "price", { kicker: t.price, big: price, text: t.priceSub, items: inc }));
   const amount = Number(i.lead.amount), cur = curSign(i.lead.currency);

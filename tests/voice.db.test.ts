@@ -85,6 +85,11 @@ test("Розмови: upload → queue → fake whisper → transcript in the CR
     assert.equal(ev[0].payload.call.segments.length, 3);
     assert.equal(ev[0].payload.answer.path, `/api/bot/conversations/${c.id}/analysis`);
     assert.ok("niche" in ev[0].payload.fields);
+    // the «Шаблон КП» preset goes along: no site type yet → landing, uk (the AI fits it to the conversation)
+    const kpPreset = (ev[0].payload as unknown as { kpPreset: { type: string; lang: string; headline: string; steps: string } }).kpPreset;
+    assert.equal(kpPreset.type, "landing");
+    assert.equal(kpPreset.lang, "uk");
+    assert.ok(kpPreset.headline.length > 10 && kpPreset.steps.split("|").length === 3);
 
     // a failed job → «Повторити» → the worker gets it back (it still has the audio) → done
     const c2 = (await V.createCall(lead.id, { source: "upload", fileName: "a.mp3" })) as { id: string; upload: { url: string; token: string } };
