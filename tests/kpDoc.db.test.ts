@@ -44,7 +44,7 @@ test("КП-редактор: правка в базі, новий розбір �
     assert.match((await K.kpHtml(lead.id, "print"))!.html, /print\(\)/, "«Скачати PDF» = the print view");
     // accept the AI version for that slide
     assert.equal((await K.editKp(lead.id, { op: "acceptAi", id: "idea" })).ok, true);
-    assert.ok((await K.kpHtml(lead.id, "preview"))!.html.includes("Новий AI-заголовок"));
+    assert.ok((await K.kpHtml(lead.id, "preview"))!.html.replace(/<\/?mark>/g, "").includes("Новий AI-заголовок"));
     // the editor works with the publish switch off; publishing itself stays off
     assert.equal((await K.publishKp(lead.id)).ok, false);
     assert.equal(await db.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM "KpPage"`.then((x) => Number(x[0].n)), 0);

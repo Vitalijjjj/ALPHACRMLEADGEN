@@ -27,7 +27,7 @@ test("порожній слайд не показується; поле без �
   assert.ok(hs.some((s) => s.key === "hosting" && s.html.includes("20 €")));
   // no deadline in the conversation → the preset's default (landing: 3 days, from the site's price table)
   const noDl = base({ lead: { ...base().lead, projectDeadline: null } }, { pages: base().facts.pages });
-  assert.ok(renderKpHtml(noDl).includes('data-key="timeline"') && /До 3 днів/.test(renderKpHtml(noDl)), "preset term");
+  assert.ok(renderKpHtml(noDl).includes('data-key="timeline"') && /До 3 днів/.test(renderKpHtml(noDl).replace(/<\/?mark>/g, "")), "preset term");
   // multilingual: 5–7 days by default (owner's decision 26.12.2026) — the range is shown as is, not «до 7»
   const multi = renderKpHtml(base({ lead: { ...base().lead, projectDeadline: null, service: "Багатомовний сайт" } }, { pages: base().facts.pages }));
   assert.ok(multi.includes('data-key="timeline"') && multi.includes("5–7 днів") && !multi.includes("До 7 днів"), "multilingual 5–7 days");
@@ -381,4 +381,21 @@ test("скрипт-перевірка текстів: 5 демо-КП без з�
   assert.equal(checkSentence("x", "окрема сторінка")[0]?.kind, "lowercase");
   assert.deepEqual(checkText("x", "Пишіть у WhatsApp о 14:02, сайт alphadigitalua.com"), []);
   assert.deepEqual(checkText("x", "Пропозиція для БудМайстер Груп", ["БудМайстер Груп"]), []);
+});
+
+test("дизайн: ключове слово заголовка — на плашці; обкладинка — скрін найближчого кейсу в рамці браузера", async () => {
+  const { markKey } = await import("@/lib/kpDeck");
+  assert.equal(markKey("Головна: 7 блоків"), "Головна: <mark>7 блоків</mark>");
+  assert.equal(markKey("До 5–7 днів"), "До <mark>5–7 днів</mark>");
+  assert.equal(markKey("Сайт, після якого записуються на консультацію"), "Сайт, після якого записуються <mark>на консультацію</mark>");
+  assert.equal(markKey("Магазин, де покупець сам знаходить розмір і оплачує"), "Магазин, де покупець сам знаходить розмір і <mark>оплачує</mark>", "a one-letter word stays outside");
+  assert.equal(markKey("Свій *ключ* тут"), "Свій <mark>ключ</mark> тут", "the owner marks the word with *…*");
+  assert.equal(markKey("<b>"), "&lt;b&gt;");
+  const i = base({ lead: { ...base().lead, service: "Корпоративний сайт", niche: "будівництво" } }, { niche: "будівництво" });
+  const cover = buildSlides(i, { mode: "print" }).find((s) => s.key === "cover")!.html;
+  assert.match(cover, /class="shot"[\s\S]*<img src="https:\/\/[^"]+\/images\//);
+  assert.ok(/Львівміськбуд/.test(cover), "the first similar case");
+  const css = renderKpHtml(i, { mode: "print" });
+  assert.ok(css.includes(".f.d:after") && css.includes("crispEdges"), "the site's pixel band on dark slides");
+  assert.ok(css.includes("@media screen and (max-width:760px)") && css.includes(".two,.g4,.g3,.g2,.stats,.row4,.cols,.form,.map,.map.m3,.cov.has{grid-template-columns:1fr}"), "phones: one column");
 });

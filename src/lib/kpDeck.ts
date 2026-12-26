@@ -325,7 +325,7 @@ export function reviewLang(text: string): KpLang {
   return ru > uk ? "ru" : "uk";
 }
 export function kpReviewPool() {
-  return SITE.reviews.filter((r) => reviewOk(r) && !TEAM_NAME.test(r.name.trim())).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
+  return SITE.reviews.filter((r) => reviewOk(r) && !TEAM_NAME.test(r.name.trim()) && !TEAM_IN_TEXT.test(r.text)).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
 }
 /**
  * 2–3 reviews for a КП (owner's rule 26.12.2026): the owner's choice (else all clean ones) → first those written in the КП's
@@ -355,6 +355,8 @@ export function siteRating() {
   const g = SITE.reviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
   return { count: g.length, rating: g.length ? Math.round((g.reduce((s, r) => s + (r.rating ?? 0), 0) / g.length) * 10) / 10 : 0 };
 }
+/** a review that names one of us («вдячність Артуру») — not in a КП either: it reads as our own words */
+const TEAM_IN_TEXT = /(?<!\p{L})(?:артур|віталі|виталий|витали|vitali|аліна|алин|alin[aey]|artur)\p{L}*/iu;
 /** the team's own names never sign a review in a КП (Артур, Віталій, Аліна — in any spelling) */
 export const TEAM_NAME = /^(?:артур|віталій|виталий|vitalii|vitaliy|witalij|аліна|алина|alina|artur|arthur)(?!\p{L})/iu;
 const PL_TR: Record<string, string> = { а: "a", б: "b", в: "w", г: "h", ґ: "g", д: "d", е: "e", є: "je", ж: "ż", з: "z", и: "y", і: "i", ї: "ji", й: "j", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "ch", ц: "c", ч: "cz", ш: "sz", щ: "szcz", ь: "", ю: "ju", я: "ja", ё: "jo", ы: "y", э: "e", ъ: "", "’": "", "'": "" };
@@ -634,10 +636,22 @@ type R = { mode: RenderMode; lang: KpLang; t: Dict; client: string; settings: Kp
 /** an editable text: in the editor contenteditable with a placeholder; elsewhere — nothing when empty */
 function ed(r: R, sid: string, f: string, v: string | undefined, tag = "span", cls = "", ph = ""): string {
   const val = (v ?? "").trim();
-  if (r.mode !== "edit") return val ? `<${tag}${cls ? ` class="${cls}"` : ""}>${esc(val)}</${tag}>` : "";
+  if (r.mode !== "edit") return val ? `<${tag}${cls ? ` class="${cls}"` : ""}>${tag === "h1" || tag === "h2" ? markKey(val) : esc(val)}</${tag}>` : "";
   return `<${tag} class="${cls}${val ? "" : " ph"}" data-s="${esc(sid)}" data-f="${esc(f)}" data-ph="${esc(ph || "…")}" contenteditable="plaintext-only" spellcheck="true">${esc(val)}</${tag}>`;
 }
 const pad2 = (n: number) => String(n).padStart(2, "0");
+/** the key word of a heading on a blue plaque, as on the site: «*слово*» (the owner's choice) → a number phrase («5–7 днів»,
+ *  «7 блоків», «50 €») → the last word (with the one before it when the last is short); the rest stays plain */
+export function markKey(title: string): string {
+  const m = /\*([^*]{1,40})\*/.exec(title);
+  if (m) return esc(title.slice(0, m.index)) + `<mark>${esc(m[1])}</mark>` + esc(title.slice(m.index + m[0].length).replace(/\*/g, ""));
+  const num = /\d[\d\s.,–-]*\s*(?:€|₴|zł|\$|%|[\p{L}’']+)/u.exec(title);
+  if (num && num[0].length <= 24) return esc(title.slice(0, num.index)) + `<mark>${esc(num[0].trim())}</mark>` + esc(title.slice(num.index + num[0].trimEnd().length));
+  const w = /(?:^|\s)((?:[\p{L}’'-]{2,3}\s)?[\p{L}’'-]{3,}[»"”]?)([.!?…]?)$/u.exec(title);
+  if (!w) return esc(title);
+  const at = title.length - w[1].length - w[2].length;
+  return esc(title.slice(0, at)) + `<mark>${esc(w[1])}</mark>` + esc(w[2]);
+}
 /** a site screenshot: on the site — a path of the same origin (CSP img-src 'self'); in the CRM preview / PDF — the full site address */
 const imgSrc = (r: R, p: string) => (/^https:\/\//.test(p) ? p : r.mode === "site" ? p : `${r.settings.siteUrl}${p}`);
 
@@ -648,26 +662,34 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
   const items = (key: "items" | "rows" = "items") => (d[key] ?? []).map((x, j) => ({ x, j })).filter(({ x }) => r.mode === "edit" || x.t.trim() || x.d.trim());
   const chips = (list?: string[]) => (list ?? []).map((c, j) => ({ c, j })).filter(({ c }) => r.mode === "edit" || c.trim()).map(({ c, j }) => ed(r, id, `chips.${j}`, c, "span", "chip", "чип")).join("");
   switch (s.type) {
-    case "cover":
-      return { dark: true, html: `${head}${ed(r, id, "title", d.title, "h1", "h1", "Заголовок-ідея")}<div class="chips">${chips(d.chips)}</div>` };
+    case "cover": {
+      const c = r.all.find((x) => x.type === "cases")?.data.items?.find((x) => x.img);
+      const shot = c?.img ? `<figure class="shot"><div class="bar3"><i></i><i></i><i></i></div><img src="${esc(imgSrc(r, c.img))}" alt="${esc(c.t)}" loading="eager" decoding="async" width="1200" height="750"><figcaption>${esc(c.t)}${c.d ? ` · ${esc(c.d)}` : ""}</figcaption></figure>` : "";
+      return { dark: true, html: `<div class="cov${shot ? " has" : ""}"><div class="cov-t">${head}${ed(r, id, "title", d.title, "h1", "h1", "Заголовок-ідея")}<div class="chips">${chips(d.chips)}</div></div>${shot}</div>` };
+    }
     case "idea":
       return { dark: false, html: `${head}${h2("Фраза-концепція")}<div class="two"><div>${ed(r, id, "text", d.text, "p", "lead", "Абзац про аудиторію клієнта")}</div><ol class="nums">${items().map(({ x, j }) => `<li><b class="n">${pad2(j + 1)}</b><div>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Крок")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Пояснення")}</div></li>`).join("")}</ol></div>` };
     case "structure":
     {
       // no «Блоки детально» slides for this page → the descriptions go here
       const detailed = !r.all.some((x) => x.type === "blocks" && x.on);
-      return { dark: false, html: `${head}${h2()}<div class="grid ${detailed ? "g3" : "g4"}">${items().map(({ x, j }) => `<div class="card${detailed ? "" : " sm"}"><span class="no">${pad2(j + 1)}</span>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Блок")}${detailed ? ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис блоку") : ""}</div>`).join("")}</div>` };
+      const list = items();
+      if (!detailed) return { dark: false, html: `${head}${h2()}<ol class="map${list.length > 8 ? " m3" : ""}">${list.map(({ x, j }) => `<li><b class="n">${pad2(j + 1)}</b>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Блок")}</li>`).join("")}</ol>` };
+      const g = list.length <= 4 ? "g2" : "g3";
+      return { dark: false, html: `${head}${h2()}<div class="grid ${g} fill">${list.map(({ x, j }) => `<div class="card"><span class="no">${pad2(j + 1)}</span><div>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Блок")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис блоку")}</div></div>`).join("")}</div>` };
     }
     case "blocks": {
       const st = r.all.find((x) => x.type === "structure" && !x.id.includes("~")) ?? r.all.find((x) => x.type === "structure");
       const list = blocksOf(s, r.all);
       const g = list.length === 4 ? "g2" : list.length <= 3 ? `g${Math.max(1, list.length)}` : "g3";
-      return { dark: false, html: `${head}${h2("Заголовок-хід")}<div class="grid ${g}">${list.map(({ item, n: j }) => `<div class="card"><span class="no">${pad2(j + 1)}</span>${ed(r, st?.id ?? "structure", `items.${j}.t`, item.t, "strong", "", "Блок")}${ed(r, st?.id ?? "structure", `items.${j}.d`, item.d, "span", "", "Що це і навіщо")}</div>`).join("")}</div>` };
+      return { dark: false, html: `${head}${h2("Заголовок-хід")}<div class="grid ${g} fill">${list.map(({ item, n: j }) => `<div class="card"><span class="no">${pad2(j + 1)}</span><div>${ed(r, st?.id ?? "structure", `items.${j}.t`, item.t, "strong", "", "Блок")}${ed(r, st?.id ?? "structure", `items.${j}.d`, item.d, "span", "", "Що це і навіщо")}</div></div>`).join("")}</div>` };
     }
     case "pages":
+      // up to 6 pages / blocks: big numbered cards; more — a two-column list
+      if (items().length <= 6) return { dark: false, html: `${head}${h2()}<div class="grid ${items().length <= 4 ? "g2" : "g3"} fill">${items().map(({ x, j }) => `<div class="card"><span class="no">${pad2(j + 1)}</span><div>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Що там")}</div></div>`).join("")}</div>` };
       return { dark: false, html: `${head}${h2()}<ol class="cols">${items().map(({ x, j }) => `<li><b class="n">${pad2(j + 1)}</b><div>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Що там")}</div></li>`).join("")}</ol>` };
     case "feature":
-      return { dark: false, html: `${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}<div class="grid g3">${items().map(({ x, j }) => `<div class="card">${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Пункт")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис")}</div>`).join("")}</div>` };
+      return { dark: false, html: `${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}<div class="grid g3 fill">${items().map(({ x, j }) => `<div class="card"><span class="no">${pad2(j + 1)}</span>${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Пункт")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Опис")}</div>`).join("")}</div>` };
     case "cases": {
       const url = `${r.settings.siteUrl}/cases?utm_source=kp&utm_medium=proposal`;
       return { dark: false, html: `${head}${h2()}<div class="grid g3 cases">${items().map(({ x, j }) => `<a class="case" ${x.href && r.mode !== "edit" ? `href="${esc(x.href)}" target="_blank" rel="noopener"` : ""} data-click="case">${x.img ? `<img src="${esc(imgSrc(r, x.img))}" alt="${esc(x.t)}" loading="${r.mode === "print" ? "eager" : "lazy"}" decoding="async" width="1200" height="750">` : ""}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Назва")}${ed(r, id, `items.${j}.d`, x.d, "span", "", "Ніша · місто")}</a>`).join("")}</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-click="more_projects">${esc(t.more)} →</a>` };
@@ -677,7 +699,7 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
     case "why": {
       const g = siteRating();
       const stats = `<div class="stats"><div><b>${esc(SITE.stats.sitesTotal)}</b><span>${esc(t.sites)} ${esc((SITE.stats.sitesPeriod as Record<string, string>)[r.lang] ?? SITE.stats.sitesPeriod.uk)}</span></div><div><b>${SITE.stats.since}</b><span>${esc(t.since)} ${SITE.stats.since}</span></div><div><b>${g.rating.toLocaleString(LOCALE[r.lang], { minimumFractionDigits: 1 })}</b><span>${esc(t.based)} ${g.count} ${esc(plural(r.lang, g.count, BASED_N))}</span></div></div>`;
-      return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${x.tr ? `<div class="tr"><small>Tłumaczenie</small>${ed(r, id, `items.${j}.tr`, x.tr, "p", "", "Переклад")}</div>` : ""}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
+      return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv fill">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${x.tr ? `<div class="tr"><small>Tłumaczenie</small>${ed(r, id, `items.${j}.tr`, x.tr, "p", "", "Переклад")}</div>` : ""}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
     }
     case "timeline":
       return { dark: false, foot: ed(r, id, "note", d.note, "span", "", "Підпис унизу"), html: `${head}${h2("До N днів")}<hr><div class="row4">${items().map(({ x, j }) => `<div>${x.k?.trim() || r.mode === "edit" ? ed(r, id, `items.${j}.k`, x.k, "b", "big", "1–2") : `<b class="big">${pad2(j + 1)}</b>`}${ed(r, id, `items.${j}.l`, x.l, "span", "unit", "дні")}${ed(r, id, `items.${j}.t`, x.t, "strong", "", "Етап")}${ed(r, id, `items.${j}.d`, x.d, "span", "ds", "Що робимо")}</div>`).join("")}</div>` };
@@ -712,33 +734,43 @@ function css(theme: KpTheme): string {
 .f{container-type:inline-size;position:relative;width:min(100%,calc((100dvh - 4vw) * 16 / 9));aspect-ratio:16/9;background:var(--bg);border-radius:14px;overflow:hidden;box-shadow:0 30px 80px -40px rgba(11,13,23,.35)}
 .in{position:absolute;inset:0;display:flex;flex-direction:column;padding:5.2cqw 5.6cqw 5.4cqw}
 .f.d{background:var(--ink);color:#fff;--mut:#A3AAC0;--line:rgba(255,255,255,.12)}
-.k{margin:0 0 1.2cqw;font:600 max(11px,1cqw)/1.2 Onest,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--ac)}.f.d .k{color:#8FA6FF}
-.h,.h1{font-family:var(--hf);font-weight:600;letter-spacing:-.025em;margin:0 0 2.4cqw;line-height:1.04}.h{font-size:max(24px,4.1cqw)}.h1{font-size:max(34px,6.6cqw);max-width:85%;line-height:1}
-.lead{font-size:max(15px,1.45cqw);line-height:1.5;color:var(--mut);margin:0;max-width:44ch}.lead.sm{font-size:max(14px,1.3cqw)}
-.two{display:grid;grid-template-columns:1fr 1.05fr;gap:5cqw;align-items:start;flex:1}.two.mid{align-items:center}
-.nums,.cols,.lines{list-style:none;margin:0;padding:0}.nums li,.cols li{display:grid;grid-template-columns:5.4cqw 1fr;gap:1.4cqw;padding:1.5cqw 0;border-top:1px solid var(--line)}.nums li:last-child,.cols li:last-child{border-bottom:1px solid var(--line)}
-.n{font:500 max(18px,2.4cqw)/1 var(--hf);color:var(--ac);letter-spacing:-.02em}
-.nums strong,.cols strong,.card strong,.lines strong,.row4 strong{display:block;font:600 max(14px,1.45cqw)/1.25 Onest,sans-serif;margin-bottom:.45cqw}.nums span,.cols span,.card span:not(.no),.lines span,.row4 .ds{display:block;font-size:max(12px,1.08cqw);line-height:1.45;color:var(--mut)}
+.k{margin:0 0 1.3cqw;font:600 max(12px,1.15cqw)/1.2 Onest,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--ac)}.f.d .k{color:#8FA6FF}
+.h,.h1{font-family:var(--hf);font-weight:600;letter-spacing:-.02em;word-spacing:.08em;margin:0 0 2.6cqw;line-height:1.06}.h{font-size:max(26px,4.7cqw);max-width:92%}.h1{font-size:max(34px,6.8cqw);max-width:88%;line-height:1.02}
+mark{white-space:nowrap;background:var(--ac);color:#fff;padding:0 .14em;border-radius:max(6px,.5cqw);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.lead{font-size:max(15px,1.8cqw);line-height:1.5;color:var(--mut);margin:0;max-width:40ch}.lead.sm{font-size:max(15px,1.55cqw)}
+.two{display:grid;grid-template-columns:1fr 1.05fr;gap:5cqw;align-items:start;flex:1;min-height:0}.two.mid{align-items:center}.two>.nums{display:flex;flex-direction:column;align-self:stretch}.two>.nums li{flex:1;align-content:center}
+.nums,.cols,.lines{list-style:none;margin:0;padding:0}.nums li,.cols li{display:grid;grid-template-columns:6cqw 1fr;gap:1.4cqw;padding:1.7cqw 0;border-top:1px solid var(--line)}.nums li:last-child,.cols li:last-child{border-bottom:1px solid var(--line)}
+.n{font:500 max(20px,3cqw)/1 var(--hf);color:var(--ac);letter-spacing:-.02em}
+.nums strong,.cols strong,.card strong,.lines strong,.row4 strong{display:block;font:600 max(16px,1.8cqw)/1.25 Onest,sans-serif;margin-bottom:.5cqw}.nums span,.cols span,.card span:not(.no),.lines span,.row4 .ds{display:block;font-size:max(15px,1.36cqw);line-height:1.45;color:var(--mut)}
 .cols{display:grid;grid-template-columns:1fr 1fr;column-gap:4.4cqw}.cols li{padding:1.1cqw 0}.cols li:nth-last-child(2):nth-child(odd){border-bottom:1px solid var(--line)}
 .grid{display:grid;gap:1.4cqw}.g4{grid-template-columns:repeat(4,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}.g1{grid-template-columns:1fr;max-width:60%}
-.card{background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.7cqw 1.8cqw}.card.sm{padding:1.4cqw 1.6cqw;min-height:6.6cqw}.no{display:block;font:600 max(10px,.95cqw) Onest,sans-serif;color:var(--ac);letter-spacing:.06em;margin-bottom:.7cqw}
-.chips{display:flex;flex-wrap:wrap;gap:.9cqw;margin-top:auto}.chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.75cqw 1.5cqw;font-size:max(12px,1.15cqw);background:rgba(255,255,255,.03)}.f.d .chip{border-color:rgba(255,255,255,.2)}.chip a{color:inherit;text-decoration:none}
-.cases .case{display:flex;flex-direction:column;gap:.5cqw;color:inherit;text-decoration:none;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1cqw 1cqw 1.4cqw}.case img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:max(8px,1.2cqw);background:#E9ECF3;margin-bottom:.6cqw}.case strong{font:600 max(14px,1.4cqw) Onest,sans-serif;padding:0 .4cqw}.case span{font-size:max(12px,1.05cqw);color:var(--mut);padding:0 .4cqw}
+.card{background:#fff;border:1px solid var(--line);border-radius:max(14px,1.9cqw);padding:2cqw 2.1cqw;display:flex;flex-direction:column}.no{display:block;font:500 max(13px,1.2cqw) Onest,sans-serif;color:var(--ac);letter-spacing:.06em;margin-bottom:.9cqw}
+.fill{flex:1;grid-auto-rows:1fr;align-content:stretch;min-height:0}.fill .card>:nth-child(2){margin-top:auto}.fill .card .no{font:500 max(22px,3cqw)/1 var(--hf);letter-spacing:-.02em}
+.map{list-style:none;margin:0;padding:0;flex:1;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;column-gap:4cqw}.map.m3{grid-template-columns:repeat(3,1fr)}.map li{display:flex;align-items:center;gap:1.8cqw;border-top:1px solid var(--line)}.map strong{font:600 max(17px,2.2cqw)/1.2 var(--hf);letter-spacing:-.01em}.map .n{min-width:4.4cqw}
+.chips{display:flex;flex-wrap:wrap;gap:.9cqw;margin-top:auto}.chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.8cqw 1.6cqw;font-size:max(14px,1.35cqw);background:rgba(255,255,255,.03)}.f.d .chip{border-color:rgba(255,255,255,.2)}.chip a{color:inherit;text-decoration:none}
+.cases .case{display:flex;flex-direction:column;gap:.5cqw;color:inherit;text-decoration:none;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1cqw 1cqw 1.4cqw}.case img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:max(8px,1.2cqw);background:#E9ECF3;margin-bottom:.6cqw}.case strong{font:600 max(16px,1.7cqw) Onest,sans-serif;padding:0 .4cqw}.case span{font-size:max(14px,1.3cqw);color:var(--mut);padding:0 .4cqw}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;margin-top:auto;padding:max(10px,1.1cqw) max(18px,2.2cqw);border-radius:999px;background:var(--ac);color:#fff;border:0;font:600 max(13px,1.2cqw) Onest,sans-serif;text-decoration:none;cursor:pointer}
-.tg{background:#E8ECF7;border-radius:max(14px,2.2cqw);padding:1.8cqw}.tg-h{display:flex;align-items:center;gap:1cqw;padding-bottom:1.3cqw;border-bottom:1px solid rgba(11,13,23,.08);margin-bottom:1.3cqw}.tg-h i{width:max(28px,3cqw);height:max(28px,3cqw);border-radius:50%;background:var(--ac)}.tg-h b{display:block;font-size:max(13px,1.3cqw)}.tg-h span{font-size:max(11px,.95cqw);color:var(--mut)}
-.tg-m{background:#fff;border-radius:max(10px,1.5cqw);padding:1.6cqw 1.8cqw;font-size:max(13px,1.2cqw);line-height:1.6;position:relative}.tg-m>b{display:block;margin-bottom:.6cqw}.tg-m p{margin:0}.tg-m .lb{color:var(--mut)}.tg-m time{display:block;text-align:right;font-size:max(10px,.9cqw);color:var(--dim)}.tg-n{margin:1.1cqw 0 0;font-size:max(11px,.98cqw);color:var(--mut)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4cqw;margin-bottom:1.6cqw}.stats div{background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.8cqw}.stats b{display:block;font:600 max(24px,3.2cqw)/1.05 var(--hf);color:var(--ac);letter-spacing:-.02em}.stats span{font-size:max(12px,1.05cqw);color:var(--mut)}
-.rv blockquote{margin:0;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.7cqw;display:flex;flex-direction:column;justify-content:space-between}.rv p{margin:0 0 .8cqw;font-size:max(12px,1.08cqw);line-height:1.5;color:#3A4152}.rv cite{font-style:normal;font-weight:600;font-size:max(12px,1.05cqw)}.rv .tr{border-top:1px dashed var(--line);padding-top:.6cqw;margin:0 0 auto;padding-bottom:.8cqw}.rv .tr small{display:block;font-size:max(10px,.8cqw);color:#8A90A0;margin-bottom:.2cqw}.rv .tr p{margin:0;color:#5B6273;font-size:max(11px,1cqw)}
+.tg{background:#E8ECF7;border-radius:max(14px,2.2cqw);padding:1.8cqw}.tg-h{display:flex;align-items:center;gap:1cqw;padding-bottom:1.3cqw;border-bottom:1px solid rgba(11,13,23,.08);margin-bottom:1.3cqw}.tg-h i{width:max(28px,3cqw);height:max(28px,3cqw);border-radius:50%;background:var(--ac)}.tg-h b{display:block;font-size:max(15px,1.55cqw)}.tg-h span{font-size:max(13px,1.15cqw);color:var(--mut)}
+.tg-m{background:#fff;border-radius:max(10px,1.5cqw);padding:1.8cqw 2cqw;font-size:max(15px,1.45cqw);line-height:1.6;position:relative}.tg-m>b{display:block;margin-bottom:.6cqw}.tg-m p{margin:0}.tg-m .lb{color:var(--mut)}.tg-m time{display:block;text-align:right;font-size:max(10px,.9cqw);color:var(--dim)}.tg-n{margin:1.1cqw 0 0;font-size:max(13px,1.1cqw);color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4cqw;margin-bottom:1.6cqw}.stats div{background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.8cqw}.stats b{display:block;font:600 max(28px,3.8cqw)/1.05 var(--hf);color:var(--ac);letter-spacing:-.02em}.stats span{font-size:max(14px,1.3cqw);color:var(--mut)}
+.rv blockquote{margin:0;background:#fff;border:1px solid var(--line);border-radius:max(12px,1.9cqw);padding:1.4cqw 1.7cqw;display:flex;flex-direction:column;justify-content:space-between}.rv p{margin:0 0 .8cqw;font-size:max(15px,1.2cqw);line-height:1.5;color:#3A4152}.rv cite{font-style:normal;font-weight:600;font-size:max(15px,1.25cqw)}.rv .tr{border-top:1px dashed var(--line);padding-top:.6cqw;margin:0 0 auto;padding-bottom:.8cqw}.rv .tr small{display:block;font-size:max(12px,.85cqw);color:#8A90A0;margin-bottom:.2cqw}.rv .tr p{margin:0;color:#5B6273;font-size:max(14px,1.08cqw)}
 hr{border:0;border-top:1px solid var(--line);margin:0 0 2.6cqw;width:100%}.f.d hr{border-color:rgba(255,255,255,.2)}
-.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.6cqw}.big{display:block;font:500 max(26px,4cqw)/1 var(--hf);color:var(--ac);letter-spacing:-.02em;margin-bottom:.5cqw}.unit{display:block;font:600 max(10px,.9cqw) Onest,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:1.4cqw}
-.sumline{margin-top:auto;border-top:1px solid var(--line);padding-top:1.6cqw;display:flex;align-items:baseline;gap:2cqw}.sumline b{font:500 max(18px,2.2cqw) var(--hf);letter-spacing:-.01em}.sumline span{font-size:max(12px,1.08cqw);color:var(--mut)}.fine{margin:.8cqw 0 0;font-size:max(11px,.95cqw);color:var(--dim)}
-.sum{font:500 max(44px,6.6cqw)/1 var(--hf);margin:0 0 1cqw;letter-spacing:-.03em}.sub{margin:0;font-size:max(14px,1.3cqw);color:var(--mut);max-width:34ch;line-height:1.5}
-.lines li{padding:1.4cqw 0;border-top:1px solid var(--line)}.lines li:last-child{border-bottom:1px solid var(--line)}.f.d .lines strong{font-size:max(14px,1.5cqw)}
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.6cqw;flex:1;align-content:start}.row4{align-content:stretch;margin-bottom:1.6cqw}.row4>div{display:flex;flex-direction:column;border-left:1px solid var(--line);padding-left:1.6cqw}.row4>div:first-child{border-left:0;padding-left:0}.row4>div>strong{margin-top:auto}.big{display:block;font:500 max(30px,5.4cqw)/1 var(--hf);color:var(--ac);letter-spacing:-.02em;word-spacing:.08em;margin-bottom:.6cqw}.unit{display:block;font:600 max(12px,1.05cqw) Onest,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:1.4cqw}
+.sumline{margin-top:auto;border-top:1px solid var(--line);padding-top:1.6cqw;display:flex;align-items:baseline;gap:2cqw}.sumline b{font:500 max(20px,2.6cqw) var(--hf);letter-spacing:-.01em;word-spacing:.08em}.sumline span{font-size:max(15px,1.3cqw);color:var(--mut)}.fine{margin:.8cqw 0 0;font-size:max(13px,1.05cqw);color:var(--dim)}
+.sum{font:500 max(48px,8.4cqw)/1 var(--hf);margin:0 0 1.2cqw;letter-spacing:-.03em;word-spacing:.1em}.sub{margin:0;font-size:max(15px,1.6cqw);color:var(--mut);max-width:34ch;line-height:1.5}
+.lines li{padding:1.5cqw 0;border-top:1px solid var(--line)}.lines li:last-child{border-bottom:1px solid var(--line)}.f.d .lines strong{font-size:max(16px,1.75cqw)}
 .form{display:grid;grid-template-columns:1fr 1fr auto;gap:1cqw;margin-top:1.6cqw;max-width:70%}.form input{padding:max(10px,1.05cqw) max(14px,1.4cqw);border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:max(13px,1.15cqw) Onest,sans-serif}.form input::placeholder{color:#A3AAC0}.form .btn{margin:0}.form .msg{grid-column:1/-1;margin:0;color:#8FA6FF;font-size:max(12px,1.05cqw)}
-.ft{position:absolute;left:5.6cqw;right:5.6cqw;bottom:2.4cqw;display:flex;justify-content:space-between;font-size:max(10px,.95cqw);color:var(--dim)}.f.d .ft{color:#6F7690}
+.ft{position:absolute;left:5.6cqw;right:5.6cqw;bottom:2.4cqw;display:flex;justify-content:space-between;font-size:max(12px,1.05cqw);color:var(--dim);z-index:1}.f.d .ft{color:#8A90A8}
+/* dark slides: the site's pixel band, dissolving upwards from the bottom edge */
+.f.d:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6cqw;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='96' shape-rendering='crispEdges'%3E%3Cpath fill='%232B54FF' d='M48 0h16v16h-16zM80 0h16v16h-16zM96 0h16v16h-16zM112 0h16v16h-16zM256 0h16v16h-16zM304 0h16v16h-16zM16 16h16v16h-16zM80 16h32v16h-32zM224 16h16v16h-16zM0 32h16v16h-16zM16 32h32v16h-32zM96 32h16v16h-16zM144 32h16v16h-16zM176 32h16v16h-16zM192 32h16v16h-16zM256 32h16v16h-16zM272 32h48v16h-48zM0 48h64v16h-64zM64 48h32v16h-32zM128 48h32v16h-32zM176 48h144v16h-144zM0 64h320v16h-320zM0 80h320v16h-320z'/%3E%3C/svg%3E") repeat-x left bottom/auto 100%;opacity:.13;pointer-events:none}
+.f.d .in{padding-bottom:7cqw}.f.d .lines li{padding:1.15cqw 0}.f.d .lines strong{margin:0}
+/* cover: the idea on the left, the closest case in a browser frame on the right */
+.cov{display:flex;flex-direction:column;flex:1;min-height:0}.cov-t{display:flex;flex-direction:column;flex:1}.cov.has{display:grid;grid-template-columns:1.12fr 1fr;gap:4cqw;align-items:stretch}.cov.has .h1{font-size:max(32px,5.4cqw);max-width:none}
+.shot{margin:0;align-self:center;background:#fff;border-radius:max(10px,1.2cqw);overflow:hidden;box-shadow:0 2.4cqw 5cqw -1.6cqw rgba(0,0,0,.55);transform:rotate(-1.2deg)}.bar3{display:flex;align-items:center;gap:.5cqw;padding:.9cqw 1.1cqw;background:#EEF0F5}.bar3 i{width:max(7px,.75cqw);height:max(7px,.75cqw);border-radius:50%;background:#D3D7E2}.bar3 i:first-child{background:#FF6159}.bar3 i:nth-child(2){background:#FFBD2E}.bar3 i:nth-child(3){background:#28C941}.bar3:after{content:"";margin-left:1cqw;height:max(12px,1.3cqw);background:#fff;border-radius:999px;flex:1}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:top}.shot figcaption{padding:.8cqw 1.2cqw;font-size:max(11px,.95cqw);color:#5A6072;background:#fff}
 .end{margin-top:auto;display:flex;flex-direction:column;gap:1.8cqw;align-items:flex-start}.end .chips{margin:0}.end .btn{margin:0}
 .bar{position:fixed;left:0;top:0;height:3px;background:var(--ac);width:0;z-index:5;transition:width .25s}
-@media screen and (max-width:760px){.s{display:block;min-height:auto;padding:10px}.deck{scroll-snap-type:none;height:auto}.f{aspect-ratio:auto;width:100%;min-height:0}.in{position:static;padding:28px 20px 52px}.two,.g4,.g3,.g2,.stats,.row4,.cols,.form{grid-template-columns:1fr}.g1{max-width:none}.g4{grid-template-columns:1fr 1fr}.form{max-width:none}.h1{max-width:none}.f>.chips{margin-top:24px}.btn{margin-top:18px}.nums li,.cols li{grid-template-columns:44px 1fr}.btn,.form input,a.chip{min-height:48px;font-size:16px}a.chip{padding:0 18px}.chip:has(>a[data-click="phone"]){padding-top:0;padding-bottom:0}a[data-click="phone"]{display:inline-flex;align-items:center;min-height:44px}}
+@media screen and (max-width:760px){.s{display:block;min-height:auto;padding:10px}.deck{scroll-snap-type:none;height:auto}.f{aspect-ratio:auto;width:100%;min-height:0}.in{position:static;padding:28px 20px 56px}.f.d .in{padding-bottom:84px}.f.d:after{height:56px}.two,.g4,.g3,.g2,.stats,.row4,.cols,.form,.map,.map.m3,.cov.has{grid-template-columns:1fr}.g1{max-width:none}.form{max-width:none}.h1,.h,.cov.has .h1{max-width:none}.h{font-size:30px}.h1,.cov.has .h1{font-size:38px}.fill,.map{grid-auto-rows:auto}.fill .card>:nth-child(2){margin-top:0}.fill .card .no{font-size:24px}.row4>div{border-left:0;padding-left:0}.row4>div>strong{margin-top:10px}.two>.nums li{flex:none}.tg-n,.fine,.tg-h span,.shot figcaption,.rv .tr small,.case span,.stats span,.rv .tr p{font-size:15px}.map .n{min-width:44px}.card{padding:18px 20px}.map li{padding:14px 0}.row4{gap:22px}.stats{gap:10px}.shot{transform:none;margin-top:24px}.cov-t .chips{margin-top:24px}body{font-size:16px}.lead,.lead.sm,.nums span,.cols span,.card span:not(.no),.lines span,.row4 .ds,.rv p,.tg-m,.sub,.sumline span{font-size:16px}.nums strong,.cols strong,.card strong,.lines strong,.row4 strong,.map strong{font-size:18px}.chip{font-size:15px}.ft{position:static;padding:0 20px 18px}.f.d .ft{position:relative}.f>.chips{margin-top:24px}.btn{margin-top:18px}.nums li,.cols li{grid-template-columns:44px 1fr}.btn,.form input,a.chip{min-height:48px;font-size:16px}a.chip{padding:0 18px}.chip:has(>a[data-click="phone"]){padding-top:0;padding-bottom:0}a[data-click="phone"]{display:inline-flex;align-items:center;min-height:44px}}
 @media print{@page{size:1280px 720px;margin:0}body{background:#fff}.deck{height:auto;overflow:visible}.s{display:block;min-height:0;padding:0;break-after:page;page-break-after:always}.f{width:1280px;height:720px;border-radius:0;box-shadow:none;break-inside:avoid}.bar{display:none}}
 ${""}`;
 }

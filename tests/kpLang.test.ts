@@ -39,13 +39,13 @@ test("КП v2: the slides and the buttons exist in all 4 languages; no Ukrainian
     const i = base(lang);
     const keys = buildSlides(i).map((s) => s.key);
     assert.deepEqual(keys, ["cover", "idea", "structure", "cases", "leads", "why", "timeline", "price", "payment", "start"], lang);
-    const html = renderKpHtml(i);
+    const html = renderKpHtml(i).replace(/<\/?mark>/g, "");
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     for (const w of want[lang]) assert.ok(html.includes(w.replace("'", "&#39;")) || html.includes(w), `${lang}: ${w}`);
   }
   for (const lang of ["pl", "en"] as const) {
     const html = renderKpHtml(base(lang));
-    const ui = html.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, "").replace(/<a class="case"[\s\S]*?<\/a>/g, "");
+    const ui = html.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, "").replace(/<a class="case"[\s\S]*?<\/a>/g, "").replace(/<figure class="shot">[\s\S]*?<\/figure>/g, "");
     // the reviews and case names are real site content (kept verbatim); everything else is in the КП language
     assert.ok(!/[\u0400-\u04FF]/.test(ui.replace(/<script>[\s\S]*<\/script>/, "")), `${lang}: Cyrillic outside reviews / cases`);
   }

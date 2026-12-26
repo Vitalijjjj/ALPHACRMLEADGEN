@@ -11,7 +11,7 @@ const JARGON = /\b(?:hero|CTA|footer|USP|lead ?magnet|above the fold)\b/i;
 
 /** the visible text pieces of slide HTML (each text node separately: a tag between two words is not «glued») */
 export function textNodes(html: string): string[] {
-  return html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").split(/<[^>]+>/).map((s) => s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim()).filter(Boolean);
+  return html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<\/?mark>/g, "").split(/<[^>]+>/).map((s) => s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim()).filter(Boolean);
 }
 
 /** allow: the client's own names (a brand like «БудМайстер» is CamelCase on purpose) */
