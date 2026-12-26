@@ -1,13 +1,14 @@
 "use client";
 
-import { BarChart3, Globe, Briefcase, Handshake, LayoutGrid, Megaphone, PiggyBank, SearchCheck, Table2, Trophy, Smartphone } from "lucide-react";
+import { BarChart3, Filter as FunnelIcon, Globe, Briefcase, Handshake, LayoutGrid, Megaphone, PiggyBank, SearchCheck, Table2, Trophy, Smartphone } from "lucide-react";
 import type { PageKey } from "@/lib/access";
 
-export type DashTab = "overview" | "leads" | "sales" | "ads" | "seo" | "site" | "projects" | "finance" | "pnl" | "story" | "partners";
+export type DashTab = "overview" | "leads" | "analytics" | "sales" | "ads" | "seo" | "site" | "projects" | "finance" | "pnl" | "story" | "partners";
 // «Дашборд» group of the sidebar: every report of the company in one place.
 export const DASH_TABS: { key: DashTab; label: string; href: string; icon: typeof LayoutGrid; page: PageKey }[] = [
   { key: "overview", label: "Огляд", href: "/", icon: LayoutGrid, page: "dash_overview" },
   { key: "leads", label: "Ліди і конверсії", href: "/conversions", icon: BarChart3, page: "dash_leads" },
+  { key: "analytics", label: "Аналітика", href: "/analytics", icon: FunnelIcon, page: "dash_leads" },
   { key: "sales", label: "Продажі", href: "/sales", icon: Trophy, page: "dash_sales" },
   { key: "ads", label: "Трафік", href: "/ads", icon: Megaphone, page: "ads" },
   { key: "seo", label: "SEO", href: "/seo", icon: SearchCheck, page: "dash_seo" },

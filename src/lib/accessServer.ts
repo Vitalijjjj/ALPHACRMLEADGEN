@@ -6,8 +6,16 @@ import { getCrmSettings } from "@/lib/crmSettingsServer";
 import { NOTIFY, PAGES, can, canPage, withImplied, type Access, type FunnelAction, type PageKey } from "@/lib/access";
 import type { CrmSettings } from "@/lib/crmSettings";
 
+// tests only (NODE_ENV=test): who is «logged in» without NextAuth — null = nobody
+let testAccess: (() => Access | null) | null = null;
+export function setAccessForTests(fn: (() => Access | null) | null) {
+  if (process.env.NODE_ENV !== "test") throw new Error("setAccessForTests: tests only");
+  testAccess = fn;
+}
+
 // Who is calling and what they may do. Read fresh on every request, so role changes apply at once.
 export async function getAccess(settings?: CrmSettings): Promise<Access | null> {
+  if (testAccess && process.env.NODE_ENV === "test") return testAccess();
   const session = await auth();
   if (!session?.user) return null;
   const id = session.user.id ?? OWNER_ID;
