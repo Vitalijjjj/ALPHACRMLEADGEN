@@ -26,7 +26,7 @@ export type KpDoc = { v: 2; theme: KpTheme; slides: DeckSlide[] };
 export const ALPHA_ACCENT = "#2B54FF";
 export const DEFAULT_THEME: KpTheme = { kind: "alpha", accent: ALPHA_ACCENT, font: "" };
 /** extra context of a deck: the NBU rate on the day it was built (for «≈ X ₴») */
-export type DeckCtx = { rate?: { eur: number; date: string } | null };
+export type DeckCtx = { rate?: { eur: number; date: string } | null; approved?: { rating: number }[] };
 
 // ── texts of the deck (the client's language) ──
 type Dict = Record<string, string>;
@@ -97,7 +97,7 @@ const LANG_SHORT: Record<string, string> = { uk: "UA", ru: "RU", pl: "PL", en: "
 const LANG_NAME: Record<string, string> = { uk: "Українська", ru: "Русский", pl: "Polski", en: "English", de: "Deutsch" };
 
 /** 1 / few / many: «1 день, 2 дні, 5 днів»; «1 dzień, 2 dni, 5 dni» */
-// «на основі 55 відгуків» — як у блоці відгуків на сайті
+// «на основі N відгуків» — як у блоці відгуків на сайті
 const BASED_N: Record<KpLang, [string, string, string]> = { uk: ["відгуку", "відгуків", "відгуків"], ru: ["отзыва", "отзывов", "отзывов"], pl: ["opinii", "opinii", "opinii"], en: ["review", "reviews", "reviews"] };
 function plural(lang: KpLang, n: number, forms: Record<KpLang, [string, string, string]>) {
   const [one, few, many] = forms[lang];
@@ -350,10 +350,16 @@ export function pickReviewsV2(o: { chosen: string[]; niche: string; lang: KpLang
   return [...list].map((r, i) => ({ r, s: score(r), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3)
     .map(({ r }) => { const tr = o.lang === "pl" && r.lang !== "pl" ? reviewPl(r) : null; const t = o.lang === "pl" || o.lang === "en" ? latinName(r.name) : r.name; return tr ? { t, d: r.text, tr } : { t, d: r.text }; });
 }
-/** the rating as the site shows it: the average of ALL reviews that have a rating (any source), and their count — one function for every КП */
-export function siteRating() {
-  const g = SITE.reviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
-  return { count: g.length, rating: g.length ? Math.round((g.reduce((s, r) => s + (r.rating ?? 0), 0) / g.length) * 10) / 10 : 0 };
+/**
+ * the rating exactly as the site's «Відгуки клієнтів» block shows it (website src/data/reviews-ui.js GOOGLE + reviews-block.js merge):
+ * every review of the site's data with a 1–5 rating (source site / google; messenger reviews have none) plus the reviews approved
+ * on the site (GET /api/reviews) — the average and the count; one function for every КП, nothing fixed
+ */
+export function siteRating(approved: { rating: number }[] = []) {
+  const ok = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5;
+  const base = SITE.reviews.filter((r) => ["site", "google"].includes(String(r.source)) && ok(r.rating)).map((r) => r.rating as number);
+  const all = [...base, ...approved.map((r) => r.rating).filter(ok)];
+  return { count: all.length, rating: all.length ? Math.round((all.reduce((a, b) => a + b, 0) / all.length) * 10) / 10 : 0 };
 }
 /** a review that names one of us («вдячність Артуру») — not in a КП either: it reads as our own words */
 const TEAM_IN_TEXT = /(?<!\p{L})(?:артур|віталі|виталий|витали|vitali|аліна|алин|alin[aey]|artur)\p{L}*/iu;
@@ -370,7 +376,7 @@ const NICHE_WORDS: [string, RegExp][] = [
   ["Будівництво й ремонт", /буд(ів|ов)|ремонт|budow|remont|construct|renovat|покрів|кровл|дах|фасад|підлог|floor|epox|сонячн|solar|бригад/],
   ["Медицина", /стомат|dental|dentyst|stomat|ортодон|клінік|клиник|klinik|clinic|медиц|medyc|medic|лікар|врач|lekarz|гінек/],
   ["Б’юті", /салон|красот|краси|beauty|urod|kosmet|косметол|манік|маник|nail|перукар|парикмах|fryzjer|barber|барбер|spa\b|брів|бров|вій|ресниц|skin|епіляц/],
-  ["Авто", /авто|auto|samoch|car\b|cars\b|шиномонт|детейл|логіст|логист|logist|transport|перевез|вантаж|груз|spedy/],
+  ["Авто", /авто|auto|samoch|car\b|cars\b|шиномонт|детейл/],
   ["Магазини та виробництво", /магазин|одяг|одежд|sklep|odzież|odzie|shop|store|товар|виробн|производ|produkc|меблі|мебел|meble/],
   ["Туризм та івенти", /тур(изм|из)|подорож|путешеств|podróż|travel|event|івент|ивент|весіл|свадьб|wesel/],
   ["Нерухомість", /нерухом|недвиж|nieruchom|real estate|realty|котедж|коттедж|апартамент|apartament/],
@@ -390,10 +396,20 @@ const caseType = (t: string) => /магазин|shop|sklep|каталог|e-?com
  * niche, e.g. «Будівництво» before «Сонячні електростанції») → the same site type → the КП's country / language → the newest
  * (the site lists them newest first).
  */
-export function pickCasesV2(siteType: string, niche: string, n = 3, lang: KpLang = "uk"): Item[] {
+// a niche with no cases of its own → the adjacent one, weaker than «the same type» for a multilingual lead
+const NEAR_NICHE: [RegExp, string][] = [[/логіст|логист|logist|transport|перевез|вантаж|груз|spedy/, "Авто"]];
+// a case site with language versions: its address has a language part (stasautoimport.com/ua, commongroup.es/en/)
+const MULTI_PATH = /^\/(?:ua|uk|en|pl|ru|de|cs|es|it|fr)(?:\/|$)/i;
+export function caseIsMulti(href: string): boolean { try { return MULTI_PATH.test(new URL(href).pathname); } catch { return false; } }
+/**
+ * multi — a multilingual lead (owner's rule 26.12.2026): with no cases of its own niche, multilingual cases come first,
+ * before an adjacent industry (logistics → not «Авто»)
+ */
+export function pickCasesV2(siteType: string, niche: string, n = 3, lang: KpLang = "uk", multi = false): Item[] {
   const t = siteType.toLowerCase(), ni = niche.toLowerCase();
   const wantNiche = NICHE_WORDS.find(([, re]) => re.test(ni))?.[0] ?? "";
   const wantType = caseType(t);
+  const near = wantNiche ? "" : NEAR_NICHE.find(([re]) => re.test(ni))?.[1] ?? "";
   const stem = (w: string) => w.toLowerCase().replace(/[^\p{L}]/gu, "").slice(0, 5);
   const words = ni.split(/[^\p{L}]+/u).filter((w) => w.length >= 4).map(stem);
   const score = (c: (typeof SITE.cases)[number]) => {
@@ -407,7 +423,7 @@ export function pickCasesV2(siteType: string, niche: string, n = 3, lang: KpLang
     const descOther = NICHE_WORDS.some(([k, re]) => k !== wantNiche && k !== c.niche && re.test(desc));
     const inNiche = !!wantNiche && c.niche === wantNiche;
     return (inNiche ? 100 : descHit ? 60 : 0) + (inNiche && descHit ? 30 : 0) + (inNiche && descOther && !descHit ? -15 : 0)
-      + (narrow ? 50 : 0) + (wantType && c.type === wantType ? 10 : 0) + (CASE_PLACE[lang]?.test(c.label) ? 3 : 0);
+      + (narrow ? 50 : 0) + (near && c.niche === near ? 40 : 0) + (multi && caseIsMulti(c.href) ? 80 : 0) + (wantType && c.type === wantType ? 10 : 0) + (CASE_PLACE[lang]?.test(c.label) ? 3 : 0);
   };
   return SITE.cases.filter((c) => c.img).map((c, i) => ({ c, s: score(c), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n)
     .map(({ c }) => ({ t: c.name, d: (lang !== "uk" ? (c.labels as Record<string, string> | undefined)?.[lang] : "") || c.label, img: c.img, href: c.href }));
@@ -471,7 +487,7 @@ export function aiDeck(i: KpInput, ctx: DeckCtx = {}): DeckSlide[] {
   if (small.length) out.push(sl("pages", "pages", { kicker: t.pages, title: t.pagesTitle, items: small.map((p) => ({ t: p.name, d: p.blocks.length ? txt(p.blocks.join(", ")) : noteOf(p.name) })) }));
   const feat = parseHeaded(d.feature);
   out.push(sl("feature", "feature", { kicker: t.feature, title: ttl(feat.title), text: txt(feat.text), items: items2(feat.items) }));
-  out.push(sl("cases", "cases", { kicker: t.cases, title: t.casesTitle, items: pickCasesV2(kpSiteType(i), String(f.niche ?? i.lead.niche ?? ""), 3, lang) }));
+  out.push(sl("cases", "cases", { kicker: t.cases, title: t.casesTitle, items: pickCasesV2(kpSiteType(i), String(f.niche ?? i.lead.niche ?? ""), 3, lang, presetTypeOf(kpSiteType(i), f.languages ?? []) === "multilingual" || (f.languages?.length ?? 0) > 1) }));
   const nicheText = `${f.niche ?? ""} ${i.lead.niche ?? ""} ${kpSiteType(i)} ${client}`;
   const mock = MOCKS.find(([re]) => re.test(nicheText))?.[1] ?? MOCK_GENERIC;
   const [lS, lN, lP, lC] = MOCK_LABELS[lang], [pn, pp] = MOCK_PERSON[lang];
@@ -632,7 +648,7 @@ export function visibleSlides(slides: DeckSlide[]) { return slides.filter((s) =>
 // ── HTML ──
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export type RenderMode = "site" | "preview" | "print" | "edit";
-type R = { mode: RenderMode; lang: KpLang; t: Dict; client: string; settings: KpSettings; all: DeckSlide[]; slug: string };
+type R = { mode: RenderMode; lang: KpLang; t: Dict; client: string; settings: KpSettings; all: DeckSlide[]; slug: string; approved?: { rating: number }[] };
 /** an editable text: in the editor contenteditable with a placeholder; elsewhere — nothing when empty */
 function ed(r: R, sid: string, f: string, v: string | undefined, tag = "span", cls = "", ph = ""): string {
   const val = (v ?? "").trim();
@@ -697,7 +713,7 @@ function slideHtml(s: DeckSlide, r: R, n: number): { dark: boolean; html: string
     case "leads":
       return { dark: false, html: `<div class="two mid"><div>${head}${h2()}${ed(r, id, "text", d.text, "p", "lead sm", "Пояснення")}</div><div class="tg"><div class="tg-h"><i></i><div><b>${esc(t.botName)}</b><span>${esc(t.botSub)}</span></div></div><div class="tg-m">${r.mode === "edit" ? ed(r, id, "big", d.big, "b", "", t.newLead) : `<b>${esc(d.big?.trim() || t.newLead)}</b>`}${items("rows").map(({ x, j }) => `<p>${ed(r, id, `rows.${j}.t`, x.t, "span", "lb", "Поле")}: ${ed(r, id, `rows.${j}.d`, x.d, "span", "", "значення")}</p>`).join("")}<time>14:02</time></div>${ed(r, id, "note", d.note, "p", "tg-n", "Підпис")}</div></div>` };
     case "why": {
-      const g = siteRating();
+      const g = siteRating(r.approved);
       const stats = `<div class="stats"><div><b>${esc(SITE.stats.sitesTotal)}</b><span>${esc(t.sites)} ${esc((SITE.stats.sitesPeriod as Record<string, string>)[r.lang] ?? SITE.stats.sitesPeriod.uk)}</span></div><div><b>${SITE.stats.since}</b><span>${esc(t.since)} ${SITE.stats.since}</span></div><div><b>${g.rating.toLocaleString(LOCALE[r.lang], { minimumFractionDigits: 1 })}</b><span>${esc(t.based)} ${g.count} ${esc(plural(r.lang, g.count, BASED_N))}</span></div></div>`;
       return { dark: false, html: `${head}${h2()}${stats}<div class="grid g3 rv fill">${items().slice(0, 3).map(({ x, j }) => `<blockquote>${ed(r, id, `items.${j}.d`, x.d, "p", "", "Відгук")}${x.tr ? `<div class="tr"><small>Tłumaczenie</small>${ed(r, id, `items.${j}.tr`, x.tr, "p", "", "Переклад")}</div>` : ""}${ed(r, id, `items.${j}.t`, x.t, "cite", "", "Ім'я")}</blockquote>`).join("")}</div>` };
     }
@@ -802,7 +818,7 @@ export function deckOf(i: KpInput, o: { doc?: KpDoc | null; ctx?: DeckCtx } = {}
 /** the slides that go to the page (keys = tracking keys: «price» stays «price» for kp.price_viewed) */
 export function buildSlides(i: KpInput, o: RenderOpts = {}): { key: SlideType; id: string; dark: boolean; html: string; foot?: string }[] {
   const m = deckOf(i, o);
-  const r: R = { mode: o.mode ?? "site", lang: i.lang, t: L[i.lang], client: kpTitle(i.lead), settings: i.settings, all: m.slides, slug: i.slug };
+  const r: R = { mode: o.mode ?? "site", lang: i.lang, t: L[i.lang], client: kpTitle(i.lead), settings: i.settings, all: m.slides, slug: i.slug, approved: o.ctx?.approved };
   // one slide (the editor) — also an empty / switched-off one; never on the site
   const list = o.only && o.mode !== "site" ? m.slides.filter((s) => s.id === o.only) : visibleSlides(m.slides);
   return list.map((s, n) => ({ key: s.type, id: s.id, ...slideHtml(s, r, n) }));

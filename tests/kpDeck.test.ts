@@ -322,13 +322,34 @@ test("схожі проєкти: та сама ніша → тип сайту �
   for (const n of names("Strona firmowa", "logistyka", "pl")) assert.ok(!/marketing/i.test(pickCasesV2("Strona firmowa", "logistyka", 3, "pl").find((x) => x.t === n)!.d), `${n}: marketing for logistics`);
 });
 
+test("кейси: багатомовний лід без кейсів своєї ніші — спершу багатомовні кейси, не суміжна галузь", async () => {
+  const { caseIsMulti, pickCasesV2 } = await import("@/lib/kpDeck");
+  const SITE = (await import("@/lib/kpSiteData.json")).default as { cases: { name: string; href: string; img?: string }[] };
+  const multi = new Set(SITE.cases.filter((c) => c.img && caseIsMulti(c.href)).map((c) => c.name));
+  assert.ok(multi.size >= 3);
+  assert.ok(caseIsMulti("https://stasautoimport.com/ua") && !caseIsMulti("https://www.epoxmax.pl/"));
+  const got = pickCasesV2("Strona firmowa (wielojęzyczna)", "logistyka", 3, "pl", true).map((x) => x.t);
+  for (const n of got) assert.ok(multi.has(n), `${n}: not a multilingual case`);
+  // the lead's own niche still comes first
+  assert.deepEqual(pickCasesV2("Багатомовний сайт", "будівництво", 2, "uk", true).map((x) => x.t), ["Львівміськбуд", "Status House"]);
+  // the deck passes «multilingual» on its own
+  const deck = aiDeck({ ...base(), lang: "pl", facts: { ...base().facts, niche: "logistyka", siteType: "Strona firmowa (wielojęzyczna)", languages: ["pl", "en", "uk"] } });
+  for (const x of deck.find((d) => d.type === "cases")!.data.items ?? []) assert.ok(multi.has(x.t), `${x.t}: deck case not multilingual`);
+});
+
 test("відгуки: рейтинг — одна функція по всіх оцінках; без імен команди; pl — латиницею", async () => {
   const { siteRating } = await import("@/lib/kpDeck");
-  const SITE = (await import("@/lib/kpSiteData.json")).default as { reviews: { rating?: number }[] };
-  const rated = SITE.reviews.filter((r) => typeof r.rating === "number" && r.rating > 0);
+  const SITE = (await import("@/lib/kpSiteData.json")).default as { reviews: { rating?: number | null; source?: string }[] };
+  // as the site: site / google reviews with a 1–5 rating (+ the ones approved on the site), never a fixed number
+  const rated = SITE.reviews.filter((r) => ["site", "google"].includes(String(r.source)) && Number.isInteger(r.rating) && r.rating! >= 1 && r.rating! <= 5);
   const g = siteRating();
   assert.equal(g.count, rated.length);
   assert.ok(g.rating > 4 && g.rating <= 5);
+  const g2 = siteRating([{ rating: 5 }, { rating: 1 }, { rating: 0 }, { rating: 4.5 }]);
+  assert.equal(g2.count, rated.length + 2, "approved reviews count; invalid ratings do not");
+  assert.equal(g2.rating, Math.round(((rated.reduce((a, r) => a + r.rating!, 0) + 6) / (rated.length + 2)) * 10) / 10);
+  const why2 = buildSlides(base(), { ctx: { approved: [{ rating: 5 }] } }).find((s) => s.key === "why")!.html;
+  assert.ok(why2.includes(`на основі ${rated.length + 1} відгук`), "the approved site reviews reach the КП");
   const why = buildSlides(base()).find((s) => s.key === "why")!.html;
   assert.ok(why.includes(`на основі ${g.count} відгук`), "«на основі N відгуків», not «у Google · N»");
   assert.ok(!/Google ·/.test(why));

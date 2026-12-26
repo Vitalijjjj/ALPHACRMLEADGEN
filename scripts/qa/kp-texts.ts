@@ -4,13 +4,16 @@
 import { buildSlides, deckOf } from "@/lib/kpDeck";
 import { checkSentence, checkText, textNodes, type TextIssue } from "@/lib/kpTextQa";
 import { KP_DEMOS } from "../../tests/fixtures/kpDemos";
+import SITE from "@/lib/kpSiteData.json";
+// the site's case names are brands as the client wrote them («ShoSho Trip»)
+const CASE_NAMES = SITE.cases.map((c) => c.name);
 
 export function demoIssues(): Record<string, TextIssue[]> {
   const res: Record<string, TextIssue[]> = {};
   for (const [name, d] of Object.entries(KP_DEMOS)) {
     const input = { ...d, slug: "D".repeat(40), date: new Date("2026-12-26T10:00:00Z") };
     const issues: TextIssue[] = [];
-    for (const s of buildSlides(input, { mode: "site" })) for (const t of textNodes(s.html + (s.foot ?? ""))) issues.push(...checkText(s.id, t, [d.lead.projectName ?? "", d.lead.name ?? ""]));
+    for (const s of buildSlides(input, { mode: "site" })) for (const t of textNodes(s.html + (s.foot ?? ""))) issues.push(...checkText(s.id, t, [d.lead.projectName ?? "", d.lead.name ?? "", ...CASE_NAMES]));
     for (const s of deckOf(input).slides) {
       if (!["idea", "structure", "pages", "feature", "later"].includes(s.type)) continue;
       if (s.data.text) issues.push(...checkSentence(s.id, s.data.text));

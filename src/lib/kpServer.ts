@@ -70,11 +70,13 @@ export async function kpInput(leadId: string, slug: string, now = new Date(), se
   const lead = await db.lead.findUnique({ where: { id: leadId } });
   if (!lead) return null;
   const facts = (await leadFacts(leadId)) as KpFacts;
+  const st = settings ?? (await getKpSettings());
+  const [rate, approved] = await Promise.all([nbuEur(now), siteApproved(st.siteUrl)]);
   return {
-    input: { slug, lead, facts, lang: kpLangOf(lead.customFields).lang, date: now, settings: settings ?? (await getKpSettings()) },
+    input: { slug, lead, facts, lang: kpLangOf(lead.customFields).lang, date: now, settings: st },
     confirmed: Object.keys(facts).length,
     doc: await getKpDoc(leadId),
-    ctx: { rate: await nbuEur(now) },
+    ctx: { rate, approved },
   };
 }
 
@@ -141,6 +143,21 @@ export async function nbuEur(now = new Date()): Promise<{ eur: number; date: str
     nbuCache = { day, v: Number.isFinite(rate) && rate > 0 ? { eur: rate, date: String(j[0].exchangedate ?? "") } : null };
   } catch { nbuCache = { day, v: null }; }
   return nbuCache.v;
+}
+
+// the reviews approved on the site (its public GET /api/reviews, the same list the site's block adds to the Google ones):
+// once an hour, never blocks — no answer → only the site's data snapshot counts
+let approvedCache: { at: number; v: { rating: number }[] } | null = null;
+export async function siteApproved(siteUrl = "https://www.alphadigitalua.com"): Promise<{ rating: number }[]> {
+  if (process.env.TEST_DB === "1" || process.env.KP_SITE_OFF === "1") return [];
+  if (approvedCache && Date.now() - approvedCache.at < 3600_000) return approvedCache.v;
+  try {
+    const r = await fetch(`${siteUrl}/api/reviews`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3000), cache: "no-store" });
+    const j = (await r.json()) as { reviews?: { rating?: unknown }[] };
+    const v = (Array.isArray(j?.reviews) ? j.reviews : []).map((x) => ({ rating: Number(x?.rating) })).filter((x) => Number.isInteger(x.rating) && x.rating >= 1 && x.rating <= 5);
+    approvedCache = { at: Date.now(), v };
+  } catch { approvedCache = { at: Date.now(), v: [] }; }
+  return approvedCache.v;
 }
 
 async function notifyOwner(type: string, leadId: string, extra: Record<string, unknown>, key: string, now: Date) {

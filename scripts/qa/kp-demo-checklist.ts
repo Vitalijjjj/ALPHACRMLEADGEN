@@ -28,7 +28,7 @@ for (const [name, d] of Object.entries(KP_DEMOS)) {
   res.push([pay.test(strip(html)) && by("timeline").items![0].k === "1", "1. «перший варіант — у день оплати», таймлайн від дня оплати"]);
   const cases = by("cases").items!.map((x) => `${x.t}`).join(",");
   const cd = by("cases").items!.map((x) => x.d).join(" | ");
-  const caseOk = EXPECT[name] ? EXPECT[name].test(cases) : name.startsWith("pl") ? !/marketing|маркетинг/i.test(cd) : /TELIZHENKO/.test(cases);
+  const caseOk = EXPECT[name] ? EXPECT[name].test(cases) : name.startsWith("pl") ? !/marketing|маркетинг/i.test(cd) && /STAS AUTO IMPORT/.test(cases) && /ShoSho Trip/.test(cases) : /TELIZHENKO/.test(cases);
   res.push([caseOk, `2. схожі проєкти: ${cases} (${cd})`]);
   const iss = qa[name];
   res.push([!iss.length, `3. тексти: без злиплих слів, обрізаних фраз, приміток, жаргону; описи з великої (${iss.length} проблем)`]);
