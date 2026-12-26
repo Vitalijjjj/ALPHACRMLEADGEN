@@ -21,7 +21,7 @@ test("аналітика: 401 / 403, воронка, гроші лише з до
   const settings = await getCrmSettings();
   const route = await import("@/app/api/dashboard/analytics/route");
   const { NextRequest } = await import("next/server");
-  const get = (qs: string) => route.GET(new NextRequest(`http://x/api/dashboard/analytics?${qs}`));
+  const get = async (qs: string): Promise<Response> => (await route.GET(new NextRequest(`http://x/api/dashboard/analytics?${qs}`)))!;
   const base = { email: "x@example.com", roleId: "r", roleName: "Роль", notify: [] as never[] };
   const all = { [settings.funnels[0].id]: { view: true, create: false, edit: false, delete: false } };
 
