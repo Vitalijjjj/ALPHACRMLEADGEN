@@ -225,17 +225,27 @@ export function shortReview(text: string, max = 220): string | null {
 }
 export const reviewKey = (r: { name: string; date: string }) => `${r.name}|${r.date}`;
 /** reviews the owner may choose for КП (Settings → «Шаблон КП»): clean, shortened properly */
-export function kpReviewPool() {
-  return SITE.reviews.filter(reviewOk).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source }] : []; });
+/** the language a review is written in (the site has no field for it): Polish letters / words, Ukrainian і ї є ґ, Russian ы э ъ ё */
+export function reviewLang(text: string): KpLang {
+  if (/[ąćęłńśźż]/i.test(text) || /(?<!\p{L})(jest|bardzo|się|polecam|strona|stronę|dla|współpracy|dziękuję)(?!\p{L})/iu.test(text)) return "pl";
+  if (/[іїєґ]/i.test(text)) return "uk";
+  if (/[ыэъё]/i.test(text)) return "ru";
+  return /[а-я]/i.test(text) ? "uk" : "en";
 }
-/** 2–3 reviews for a КП: the owner's choice (else all clean ones), the same niche first; pl / en — reviews written in Latin script */
+export function kpReviewPool() {
+  return SITE.reviews.filter(reviewOk).flatMap((r) => { const text = shortReview(r.text); return text ? [{ key: reviewKey(r), name: r.name, text, date: r.date, source: r.source, lang: reviewLang(r.text) }] : []; });
+}
+/**
+ * 2–3 reviews for a КП (owner's rule 26.12.2026): the owner's choice (else all clean ones) → first those written in the КП's
+ * language (pl → Polish), then the same niche; names exactly as in the review. A pl / en КП never gets reviews in Cyrillic.
+ */
 export function pickReviewsV2(o: { chosen: string[]; niche: string; lang: KpLang; n?: number }): Item[] {
   const pool = kpReviewPool();
   let list = o.chosen.length ? pool.filter((r) => o.chosen.includes(r.key)) : pool;
   if (o.lang === "pl" || o.lang === "en") list = list.filter((r) => !/[\u0400-\u04FF]/.test(r.text));
   const words = clean(o.niche).toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 4).map((w) => w.slice(0, 5));
-  const score = (t: string) => (words.some((w) => t.toLowerCase().includes(w)) ? 1 : 0);
-  return [...list].map((r, i) => ({ r, s: score(r.text), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3).map(({ r }) => ({ t: r.name, d: r.text }));
+  const score = (r: { text: string; lang: KpLang }) => (r.lang === o.lang ? 2 : 0) + (words.some((w) => r.text.toLowerCase().includes(w)) ? 1 : 0);
+  return [...list].map((r, i) => ({ r, s: score(r), i })).sort((a, b) => b.s - a.s || b.r.text.length - a.r.text.length || a.i - b.i).slice(0, o.n ?? 3).map(({ r }) => ({ t: r.name, d: r.text }));
 }
 export function googleRating() {
   const g = SITE.reviews.filter((r) => r.source === "google");

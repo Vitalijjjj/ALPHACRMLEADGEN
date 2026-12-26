@@ -8,7 +8,7 @@ import { useCrmSettings } from "@/lib/useCrmSettings";
 import type { KpSettings } from "@/lib/kp";
 
 const TEMPLATE_SLIDES: [string, string][] = [["idea", "Ідея"], ["structure", "Структура"], ["blocks", "Блоки детально"], ["pages", "Додаткові сторінки"], ["feature", "Фішка ніші"], ["cases", "Схожі проєкти"], ["leads", "Заявки в Telegram"], ["why", "Чому AlphaDigital"], ["timeline", "Терміни"], ["price", "Вартість"], ["payment", "Оплата"], ["hosting", "Хостинг і підтримка"], ["later", "Далі, за потреби"], ["start", "Старт"]];
-type PoolReview = { key: string; name: string; text: string; date: string; source: string };
+type PoolReview = { key: string; name: string; text: string; date: string; source: string; lang?: string };
 
 const inp = "px-2 py-1.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[13px] text-[var(--text)] outline-none focus:border-[var(--accent)]";
 
@@ -71,7 +71,7 @@ export default function KpSetting() {
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span>Відгуки для КП: вибрано {d.template.reviews.length} з 10 (КП бере 2–3, бажано з тієї ж ніші; не вибрано — бере з усіх придатних)</span>
+            <span>Відгуки для КП: вибрано {d.template.reviews.length} з 10 (КП бере 2–3: спершу мовою КП, далі з тієї ж ніші; не вибрано — бере з усіх придатних)</span>
           </div>
           <p className="text-[11px] text-[var(--text-dim)]">Тут лише придатні: без цін, «шаблону», конкурентів і зауважень; довгі — обрізані по кінцю речення.</p>
           <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
@@ -80,7 +80,7 @@ export default function KpSetting() {
               return (
                 <label key={r.key} className={`flex gap-2 rounded-md border px-2 py-1.5 text-[11px] cursor-pointer ${on ? "border-[var(--accent)]/50 bg-[var(--accent)]/[0.06]" : "border-white/[0.06]"}`}>
                   <input type="checkbox" checked={on} disabled={!on && d.template.reviews.length >= 10} onChange={(e) => setD({ ...d, template: { ...d.template, reviews: e.target.checked ? [...d.template.reviews, r.key] : d.template.reviews.filter((x) => x !== r.key) } })} className="mt-0.5 accent-[var(--accent)]" />
-                  <span className="text-[var(--text-muted)]"><b className="text-[var(--text)]">{r.name}</b> · {r.source === "google" ? "Google" : "месенджер"} — {r.text}</span>
+                  <span className="text-[var(--text-muted)]"><b className="text-[var(--text)]">{r.name}</b> · {r.source === "google" ? "Google" : "месенджер"}{r.lang ? ` · ${r.lang.toUpperCase()}` : ""} — {r.text}</span>
                 </label>
               );
             })}

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KP, type KpInput } from "@/lib/kp";
-import { aiDeck, applyOp, buildSlides, deadlineDays, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
+import { aiDeck, applyOp, buildSlides, deadlineDays, kpReviewPool, mergeDeck, parseHeaded, paymentPlan, pickReviewsV2, renderKpHtml, reviewLang, reviewOk, shortReview, slideEmpty, timelinePhases, toStored, visibleSlides } from "@/lib/kpDeck";
 
 const LEAD_ID = "cmz9leadid0000000000000a";
 const base = (o: Partial<KpInput> = {}, facts: KpInput["facts"] = {}): KpInput => ({
@@ -71,6 +71,16 @@ test("відгуки: не обрізані посеред речення; бе�
   // the owner's choice wins
   const chosen = pickReviewsV2({ chosen: [pool[5].key, pool[7].key], niche: "", lang: "uk" });
   assert.deepEqual(chosen.map((x) => x.d).sort(), [pool[5].text, pool[7].text].sort());
+  // the КП's language first (pl → Polish reviews), names as in the review; never Cyrillic in a pl КП
+  assert.equal(reviewLang("Bardzo polecam, strona działa świetnie."), "pl");
+  assert.equal(reviewLang("Дякую за сайт, усе зроблено швидко."), "uk");
+  assert.equal(reviewLang("Great team, fast and clear."), "en");
+  const pl = pickReviewsV2({ chosen: [], niche: "", lang: "pl" });
+  const polishInPool = pool.filter((r) => r.lang === "pl");
+  assert.ok(polishInPool.length >= 1, "the site has Polish reviews");
+  assert.equal(pl[0] && reviewLang(pl[0].d), "pl", "a Polish review comes first");
+  assert.equal(pl.filter((x) => reviewLang(x.d) === "pl").length, Math.min(3, polishInPool.length), "all Polish ones before others");
+  for (const x of pl) { assert.ok(!/[\u0400-\u04FF]/.test(x.d)); assert.ok(pool.some((r) => r.name === x.t && r.text === x.d), "name as in the review"); }
 });
 
 test("у HTML і в PDF-версії немає домену CRM, id ліда і назв полів CRM; кейси — лише зі справжніми скрінами сайту", () => {
