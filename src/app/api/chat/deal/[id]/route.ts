@@ -3,9 +3,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db as prisma } from '@/lib/db'
 import { requireAccess, touchDeal, onManagerReply, userNames, type Access } from '@/lib/messenger/adapter'
 import { NEW_CHATS_PER_DAY, newChatsToday } from '@/lib/messenger/send'
-import { CHANNELS, awaitingReply, canUseAccount, workerOnline, cleanFileName, MAX_FILE_BYTES, unreadForDeal, markRead, canSeeDealChat, dealChatWhere, canEditSent, editChannels, canDeleteSent, deleteChannels, workerCanMedia, canReact, reactChannels, reactGoesOut, hiddenAccountIds } from '@/lib/messenger/chat'
+import { CHANNELS, awaitingReply, canUseAccount, workerOnline, cleanFileName, blockedFileName, MAX_FILE_BYTES, unreadForDeal, markRead, canSeeDealChat, dealChatWhere, canEditSent, editChannels, canDeleteSent, deleteChannels, workerCanMedia, canReact, reactChannels, reactGoesOut, hiddenAccountIds } from '@/lib/messenger/chat'
 import { normPhone, normTelegram, normInstagram } from '@/lib/messenger/contacts'
 import { shareUrl } from '@/lib/messenger/files'
+import { limited } from '@/lib/messenger/rate-limit'
 import { threadView, resolveReply } from '@/lib/messenger/thread'
 import { dealPeople, peopleStatus, type PersonView } from '@/lib/messenger/people'
 
@@ -131,6 +132,10 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!text && !upload) return NextResponse.json({ error: 'Порожнє повідомлення' }, { status: 400 })
   if (upload && upload.size > MAX_FILE_BYTES) return NextResponse.json({ error: `Файл завеликий (${(upload.size / 1048576).toFixed(1)} МБ). Можна до 4 МБ` }, { status: 413 })
   if (text.length > 4000) return NextResponse.json({ error: 'Повідомлення задовге (до 4000 символів)' }, { status: 400 })
+  if (upload && blockedFileName(upload.name)) return NextResponse.json({ error: 'Програми й скрипти (.exe, .js, .apk …) надсилати не можна — запакуйте в архів або дайте посилання' }, { status: 415 })
+  // частота: 30 повідомлень за хвилину і 60 файлів за годину на менеджера — захист від зациклення й випадкових масових розсилок
+  if (await limited(`send:${access!.userId}`, 30, 60_000)) return NextResponse.json({ error: 'Забагато повідомлень за хвилину — зачекайте трохи' }, { status: 429 })
+  if (upload && (await limited(`upload:${access!.userId}`, 60, 3600_000))) return NextResponse.json({ error: 'Забагато файлів за годину — зачекайте трохи' }, { status: 429 })
   const account = await prisma.chatAccount.findUnique({ where: { id: String(b.accountId ?? '') } })
   if (!account || account.status !== 'ready' || !(CHANNELS as readonly string[]).includes(account.channel)) return NextResponse.json({ error: 'Акаунт не підключено' }, { status: 400 })
   if (!canUseAccount(account, access!.userId)) return NextResponse.json({ error: 'Немає доступу до цього акаунта' }, { status: 403 })

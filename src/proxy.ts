@@ -1,7 +1,8 @@
 import { auth } from "@/lib/auth";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { appHosts, crossSiteWrite } from "@/lib/csrf";
 
-export const proxy = auth(function (request) {
+const pages = auth(function (request) {
   const { pathname } = request.nextUrl;
   const isLoggedIn = !!request.auth;
 
@@ -17,6 +18,18 @@ export const proxy = auth(function (request) {
   return NextResponse.next();
 });
 
+// API: every handler checks the session / secret itself; here — only the CSRF lock for writes from other sites
+export function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    const h = request.headers;
+    if (crossSiteWrite({ method: request.method, origin: h.get("origin"), secFetchSite: h.get("sec-fetch-site"), host: h.get("x-forwarded-host") ?? h.get("host") }, appHosts())) {
+      return NextResponse.json({ error: "Запит з іншого сайту відхилено" }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
+  return (pages as unknown as (r: NextRequest, e: NextFetchEvent) => ReturnType<typeof NextResponse.next>)(request, event);
+}
+
 export const config = {
-  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

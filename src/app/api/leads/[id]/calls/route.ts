@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/lib/db";
 import { canLead, forbidden, requireAccess } from "@/lib/accessServer";
 import { createCall, listCalls, workerState } from "@/lib/voiceServer";
+import { limited } from "@/lib/messenger/rate-limit";
 
 async function gateLead(id: string, action: "view" | "edit") {
   const gate = await requireAccess();
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const g = await gateLead(id, "edit");
   if ("error" in g) return g.error;
+  // 40 записів за годину на людину: більше — це вже не дзвінки, а помилка або зловживання
+  if (await limited(`call:${g.access.userId}`, 40, 3600_000)) return NextResponse.json({ error: "Забагато записів за годину — зачекайте трохи" }, { status: 429 });
   const b = (await req.json().catch(() => ({}))) as { source?: string; fileName?: string; durationSec?: number };
   const r = await createCall(id, { source: b.source === "record" ? "record" : "upload", fileName: b.fileName ?? null, durationSec: Number(b.durationSec) || null, userId: g.access.userId });
   if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });

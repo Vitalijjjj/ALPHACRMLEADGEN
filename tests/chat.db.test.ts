@@ -224,3 +224,8 @@ test("worker.mjs: журнал без секретів, пароль стира�
   assert.doesNotMatch(src, /viber|vercel\/blob|upload-token/i);
   assert.match(src, /async function uploadBigToCrm\(\) \{\n\s+throw new Error\('Файл понад 4 МБ/);
 });
+
+test("безпека чату: програми не надсилаються, ім'я з пробілами/крапками в кінці теж ловиться", () => import("@/lib/messenger/chat").then(({ blockedFileName }) => {
+  for (const n of ["setup.exe", "run.BAT", "x.js", "app.apk", "a.exe.", "b.ps1 ", "c.lnk"]) assert.equal(blockedFileName(n), true, n);
+  for (const n of ["КП.pdf", "фото.jpg", "архів.zip", "doc.docx", "exe.txt"]) assert.equal(blockedFileName(n), false, n);
+}));

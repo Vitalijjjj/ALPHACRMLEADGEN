@@ -553,6 +553,10 @@ export function cleanFileName(raw: string | null | undefined) {
   return n || 'файл'
 }
 
+// Програми й скрипти клієнтам не надсилаємо: месенджери їх часто блокують, а з CRM-акаунта це виглядає як злам
+const BLOCKED_EXT = /\.(exe|com|bat|cmd|scr|pif|msi|msp|dll|vbs|vbe|js|jse|wsf|wsh|hta|ps1|psm1|jar|apk|app|sh|lnk|reg|cpl|iso|img)$/i
+export function blockedFileName(name: string) { return BLOCKED_EXT.test(name.trim().replace(/[.\s]+$/, '')) }
+
 export function workerAuthorized(header: string | null) {
   const secret = process.env.CHAT_WORKER_SECRET
   if (!secret || secret.length < 16) return false

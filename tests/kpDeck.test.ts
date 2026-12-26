@@ -232,3 +232,16 @@ test("заготовки «Шаблону КП»: тип за лідом, uk / p
   const pl = aiDeck({ ...bare, lang: "pl" });
   assert.equal(pl.find((x) => x.type === "cover")!.data.title, DEFAULT_PRESETS.shop.pl.headline);
 });
+
+test("XSS: текст клієнта / AI (назва, потреби, сторінки) не стає HTML у КП", () => {
+  const X = `<script>alert(1)</script><img src=x onerror=alert(2)>"'`;
+  const evil = base({ lead: { ...base().lead, name: X, projectName: `Клініка ${X}`, niche: X } },
+    { niche: X, pages: [{ name: `Головна ${X}`, blocks: [`Блок ${X}`, "Ціни"] }], kpDraft: { problem: X, concept: `Ідея ${X}`, steps: X } } as unknown as KpInput["facts"]);
+  for (const mode of [undefined, { preview: true }] as const) {
+    const html = renderKpHtml(evil, mode ?? {});
+    const body = html.replace(/<script>[\s\S]*?<\/script>/g, ""); // the page's own tracking script
+    assert.ok(!/<script/i.test(body), "no injected <script>");
+    assert.ok(!/<img[^>]+onerror/i.test(html), "no injected handler");
+    assert.ok(body.includes("&lt;script&gt;"), "shown as text");
+  }
+});
