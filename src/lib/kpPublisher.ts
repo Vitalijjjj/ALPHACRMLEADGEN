@@ -2,11 +2,12 @@
 //   index.php — `define('KP_SLUG', …); require ../gate.php` (the site's kp/gate.php checks expiry → 410, PIN, sends noindex headers);
 //   page.php / meta.php — the page and its rules; requested directly they answer 404 (the first line exits), gate.php reads them
 //   as text. So /kp/<slug>/ works WITHOUT any .htaccess change; directory listing is impossible (every folder has index.php).
-// Publishers: KP_LOCAL_DIR (a local folder imitating public_html — dev / tests) or SFTP (KP_SFTP_* in Vercel env, a separate
-// SFTP user limited to public_html/kp). Nothing is uploaded while KP_PUBLISH_ENABLED is off (kpServer checks it first).
+// Publishers: KP_LOCAL_DIR (a local folder imitating public_html — dev / tests) or FTPS (KP_FTP_* in Vercel env, a separate
+// Hostinger FTP account limited to public_html/kp, explicit TLS). Nothing is uploaded while KP_PUBLISH_ENABLED is off (kpServer checks it first).
 import { mkdir, rm, writeFile, rename } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
-import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import { isIP } from "node:net";
 
 export interface KpPublisher { put(slug: string, files: Record<string, string>): Promise<void>; remove(slug: string): Promise<void> }
 
@@ -48,37 +49,35 @@ function order(files: Record<string, string>): string[] {
   return KP_FILES.filter((n) => n in files);
 }
 
-/** SFTP settings from the environment (names only in docs; values live in Vercel env) */
-export type SftpEnv = { host: string; port: number; username: string; privateKey?: string; password?: string; root: string; hostKey?: string };
-export function sftpEnv(env: NodeJS.ProcessEnv = process.env): SftpEnv | null {
-  const host = (env.KP_SFTP_HOST ?? "").trim();
-  const username = (env.KP_SFTP_USER ?? "").trim();
-  if (!host || !username) return null;
-  const keyRaw = (env.KP_SFTP_KEY ?? "").trim();
-  // the key may be stored base64-encoded (one line in Vercel env) or as PEM with \n
-  const privateKey = keyRaw ? (keyRaw.includes("BEGIN") ? keyRaw.replace(/\\n/g, "\n") : Buffer.from(keyRaw, "base64").toString("utf8")) : undefined;
-  const password = env.KP_SFTP_PASSWORD || undefined;
-  if (!privateKey && !password) return null;
-  return { host, port: Number(env.KP_SFTP_PORT) || 22, username, privateKey, password, root: (env.KP_SFTP_ROOT ?? "kp").replace(/\/+$/, "") || "kp", hostKey: (env.KP_SFTP_HOSTKEY ?? "").trim() || undefined };
+/**
+ * FTPS settings (owner's decision 26.12.2026: a separate Hostinger FTP account limited to public_html/kp, explicit TLS; no SFTP —
+ * that would need the main SSH user with access to the whole hosting). Names only in docs; values live in Vercel env.
+ */
+export type FtpsEnv = { host: string; port: number; user: string; password: string; root: string; servername?: string; ca?: string };
+export function ftpsEnv(env: Record<string, string | undefined> = process.env): FtpsEnv | null {
+  const host = (env.KP_FTP_HOST ?? "").trim(), user = (env.KP_FTP_USER ?? "").trim(), password = env.KP_FTP_PASSWORD ?? "";
+  if (!host || !user || !password) return null;
+  const caRaw = (env.KP_FTP_CA ?? "").trim();
+  // KP_FTP_CA — only for a self-signed server certificate (PEM, or base64 of it as one line); Hostinger's is checked against system CAs
+  const ca = caRaw ? (caRaw.includes("BEGIN") ? caRaw.replace(/\\n/g, "\n") : Buffer.from(caRaw, "base64").toString("utf8")) : undefined;
+  return { host, port: Number(env.KP_FTP_PORT) || 21, user, password, root: (env.KP_FTP_ROOT ?? "/").trim().replace(/\/+$/, "") || "/", servername: (env.KP_FTP_SERVERNAME ?? "").trim() || undefined, ca };
 }
 
-type SftpClient = {
-  connect(o: Record<string, unknown>): Promise<unknown>; end(): Promise<unknown>; mkdir(p: string, rec?: boolean): Promise<unknown>;
-  put(src: Buffer, dst: string, o?: Record<string, unknown>): Promise<unknown>; rename(a: string, b: string): Promise<unknown>; posixRename?(a: string, b: string): Promise<unknown>;
-  delete(p: string, noErr?: boolean): Promise<unknown>; rmdir(p: string, rec?: boolean): Promise<unknown>; exists(p: string): Promise<false | string>;
+type FtpClient = {
+  access(o: Record<string, unknown>): Promise<unknown>; close(): void; ensureDir(p: string): Promise<void>; cd(p: string): Promise<unknown>;
+  uploadFrom(src: NodeJS.ReadableStream, dst: string): Promise<unknown>; rename(a: string, b: string): Promise<unknown>;
+  remove(p: string, ignoreErrors?: boolean): Promise<unknown>; removeDir(p: string): Promise<void>;
 };
 /**
- * SFTP to the hosting. The host key is pinned (KP_SFTP_HOSTKEY = «SHA256:…» as `ssh-keyscan | ssh-keygen -lf -` prints it):
- * without a match the connection is refused — no silent man-in-the-middle. Files go to <root>/<slug>/ via a temp name + rename.
+ * FTPS (explicit TLS, AUTH TLS on port 21) to the hosting. The certificate is ALWAYS verified (system CAs, or KP_FTP_CA for a
+ * self-signed one; host name = KP_FTP_SERVERNAME or the host) — the login is never sent over an unverified connection; data
+ * connections are TLS too. Files go to <root>/<slug>/ via a temp name + rename (the page appears only when complete).
  */
-export function sftpPublisher(cfg: SftpEnv, make?: () => Promise<SftpClient>): KpPublisher {
+export function ftpsPublisher(cfg: FtpsEnv, make?: () => Promise<FtpClient>): KpPublisher {
   const connect = async () => {
-    if (!cfg.hostKey) throw new Error("KP_SFTP_HOSTKEY не задано — без відбитка ключа сервера публікація по SFTP вимкнена");
-    const c = make ? await make() : (new ((await import("ssh2-sftp-client")).default)() as unknown as SftpClient);
-    await c.connect({
-      host: cfg.host, port: cfg.port, username: cfg.username, privateKey: cfg.privateKey, password: cfg.password, readyTimeout: 15_000, retries: 1,
-      hostVerifier: (key: Buffer) => `SHA256:${createHash("sha256").update(key).digest("base64").replace(/=+$/, "")}` === cfg.hostKey,
-    });
+    const c = make ? await make() : (new (await import("basic-ftp")).Client(20_000) as unknown as FtpClient);
+    await c.access({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, secure: true,
+      secureOptions: { rejectUnauthorized: true, servername: cfg.servername ?? (isIP(cfg.host) ? undefined : cfg.host), ca: cfg.ca, minVersion: "TLSv1.2" } });
     return c;
   };
   const dir = (slug: string) => { if (!SAFE.test(slug)) throw new Error("bad slug"); return posix.join(cfg.root, slug); };
@@ -87,17 +86,18 @@ export function sftpPublisher(cfg: SftpEnv, make?: () => Promise<SftpClient>): K
       const c = await connect();
       try {
         const d = dir(slug);
-        await c.mkdir(d, true);
+        await c.ensureDir(d); // creates and enters the folder
         for (const name of order(files)) {
-          const tmp = posix.join(d, `.${name}.tmp`), dst = posix.join(d, name);
-          await c.put(Buffer.from(files[name], "utf8"), tmp, { mode: 0o644 });
-          if (c.posixRename) await c.posixRename(tmp, dst); else { if (await c.exists(dst)) await c.delete(dst, true); await c.rename(tmp, dst); }
+          const tmp = `.${name}.tmp`;
+          await c.uploadFrom(Readable.from([Buffer.from(files[name], "utf8")]), tmp);
+          await c.remove(name, true);
+          await c.rename(tmp, name);
         }
-      } finally { await c.end().catch(() => {}); }
+      } finally { c.close(); }
     },
     async remove(slug) {
       const c = await connect();
-      try { const d = dir(slug); if (await c.exists(d)) await c.rmdir(d, true); } finally { await c.end().catch(() => {}); }
+      try { await c.removeDir(dir(slug)).catch((e: { code?: number }) => { if (e?.code !== 550) throw e; }); } finally { c.close(); }
     },
   };
 }
@@ -109,10 +109,10 @@ export function kpPublisher(): KpPublisher {
   if (override) return override;
   const local = process.env.KP_LOCAL_DIR;
   if (local) return localPublisher(local);
-  const sftp = sftpEnv();
-  if (sftp) return sftpPublisher(sftp);
+  const ftps = ftpsEnv();
+  if (ftps) return ftpsPublisher(ftps);
   return {
-    put: async () => { throw new Error("Хостинг для КП не налаштовано (KP_SFTP_HOST / KP_SFTP_USER / KP_SFTP_KEY у Vercel env)"); },
+    put: async () => { throw new Error("Хостинг для КП не налаштовано (KP_FTP_HOST / KP_FTP_USER / KP_FTP_PASSWORD у Vercel env)"); },
     remove: async () => { throw new Error("Хостинг для КП не налаштовано"); },
   };
 }

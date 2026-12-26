@@ -1,4 +1,4 @@
-// КП — наскрізна перевірка в Docker (запускає scripts/kp-e2e-docker.sh, KP_E2E=1): локальний SFTP-контейнер замість Hostinger →
+// КП — наскрізна перевірка в Docker (запускає scripts/kp-e2e-docker.sh, KP_E2E=1): локальний FTPS-контейнер (vsftpd, явний TLS) замість FTP-акаунта Hostinger →
 // «Опублікувати» в CRM → файли на «хостингу» → сторінку віддає справжній kp/gate.php (php:8.3-apache) → перегляд іде в
 // api/kp-track.php → сервер-сервер у CRM (/api/kp/track, тут — тимчасовий HTTP-сервер з тим самим обробником) → push
 // kp.opened у черзі бота. Плюс PIN, 410 після терміну, зняття з публікації. База — локальна *_test (TRUNCATE).
@@ -17,7 +17,7 @@ const HOSTING = process.env.KP_E2E_HOSTING ?? "";
 const CRM_PORT = Number(process.env.KP_E2E_CRM_PORT ?? 8093);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-test("КП через SFTP → сайт (gate.php) → трекінг у CRM → push; PIN; 410; зняття", { skip, timeout: 120_000 }, async () => {
+test("КП через FTPS → сайт (gate.php) → трекінг у CRM → push; PIN; 410; зняття", { skip, timeout: 120_000 }, async () => {
   process.env.KP_PUBLISH_ENABLED = "1";
   process.env.KP_TRACK_SECRET = "e2e-kp-track-secret";
   process.env.APP_URL = "https://alphacrmleadgen.vercel.app";
@@ -27,7 +27,7 @@ test("КП через SFTP → сайт (gate.php) → трекінг у CRM →
   const K = await import("@/lib/kpServer");
   const A = await import("@/lib/callAnalysisServer");
   const { ensureOutbox } = await import("@/lib/botOutboxServer");
-  const { kpPublisher, sftpEnv } = await import("@/lib/kpPublisher");
+  const { kpPublisher, ftpsEnv, ftpsPublisher } = await import("@/lib/kpPublisher");
   const route = await import("@/app/api/kp/track/route");
   const { NextRequest } = await import("next/server");
   await K.ensureKpSchema();
@@ -35,8 +35,12 @@ test("КП через SFTP → сайт (gate.php) → трекінг у CRM →
   K.setNbuRate(null);
   await db.$executeRawUnsafe(`TRUNCATE "Lead", "Setting", "Task", "Activity", "BotOutbox", "LeadCall", "CallAnalysis", "KpPage", "KpEvent", "KpDoc" CASCADE`);
   await db.setting.create({ data: { key: "ownerBot", value: { enabled: true } } });
-  assert.ok(sftpEnv(), "KP_SFTP_* set by the script");
-  assert.ok(kpPublisher(), "the SFTP publisher (no KP_LOCAL_DIR)");
+  const ftp = ftpsEnv();
+  assert.ok(ftp, "KP_FTP_* set by the script");
+  assert.ok(kpPublisher(), "the FTPS publisher (no KP_LOCAL_DIR)");
+  // the certificate is always verified: without the trusted CA the upload is refused before the login is sent
+  await assert.rejects(ftpsPublisher({ ...ftp!, ca: undefined }).put("A".repeat(40), { "index.php": "x" }), /self[- ]signed|certificate/i);
+  await assert.rejects(ftpsPublisher({ ...ftp!, password: "wrong-password" }).put("A".repeat(40), { "index.php": "x" }), /530|Login|incorrect/i);
 
   // the CRM side of the tracking: the real route handler behind a temporary HTTP server (kp-track.php → here)
   const got: string[] = [];
@@ -56,11 +60,11 @@ test("КП через SFTP → сайт (gate.php) → трекінг у CRM →
     assert.equal(an.status, 200);
     if (an.status === 200) for (const f of ["niche", "pages", "kpDraft"]) await A.decide(an.id, f, "apply", undefined, "owner");
 
-    // 1. «Опублікувати» → SFTP
+    // 1. «Опублікувати» → FTPS
     const pub = await K.publishKp(lead.id, { reason: "manual" });
     assert.ok(pub.ok, JSON.stringify(pub));
     if (!pub.ok) return;
-    for (const f of ["index.php", "page.php", "meta.php"]) assert.ok(existsSync(join(HOSTING, "kp", pub.slug, f)), `${f} uploaded via SFTP`);
+    for (const f of ["index.php", "page.php", "meta.php"]) assert.ok(existsSync(join(HOSTING, "kp", pub.slug, f)), `${f} uploaded via FTPS`);
     const onDisk = readFileSync(join(HOSTING, "kp", pub.slug, "page.php"), "utf8");
     for (const bad of ["alphacrmleadgen", "vercel", lead.id, "/api/leads", "customFields"]) assert.equal(onDisk.includes(bad), false, `no «${bad}» in the uploaded page`);
 
@@ -94,8 +98,9 @@ test("КП через SFTP → сайт (gate.php) → трекінг у CRM →
     const card = await K.kpCard(lead.id);
     assert.equal(card?.stats.opens, 1);
 
-    // 4. PIN: re-uploaded via SFTP; 401 → wrong 401 → right 303 + cookie → 200
-    assert.ok((await K.setKpOptions(lead.id, { pin: "4821" })).ok);
+    // 4. PIN: re-uploaded via FTPS; 401 → wrong 401 → right 303 + cookie → 200
+    const withPin = await K.setKpOptions(lead.id, { pin: "4821" });
+    assert.ok(withPin.ok, JSON.stringify(withPin));
     assert.equal((await fetch(`${SITE}/kp/${pub.slug}/`)).status, 401);
     const bad = await fetch(`${SITE}/kp/${pub.slug}/`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "pin=1111", redirect: "manual" });
     assert.equal(bad.status, 401);
@@ -110,7 +115,7 @@ test("КП через SFTP → сайт (gate.php) → трекінг у CRM →
     assert.ok((await K.publishKp(lead.id, { now: new Date(Date.now() - 2 * 86_400_000) })).ok);
     assert.equal((await fetch(`${SITE}/kp/${pub.slug}/`)).status, 410);
 
-    // 6. unpublish → the folder is removed via SFTP → 404
+    // 6. unpublish → the folder is removed via FTPS → 404
     assert.ok(await K.unpublishKp(lead.id));
     assert.equal(existsSync(join(HOSTING, "kp", pub.slug)), false);
     assert.equal((await fetch(`${SITE}/kp/${pub.slug}/`)).status, 404);
