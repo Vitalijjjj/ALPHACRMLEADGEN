@@ -17,7 +17,7 @@ const SESSION = [
   "chat/file/[id]", "chat/me", "chat/media", "chat/message/[id]", "chat/message/[id]/reaction", "chat/telegram-app",
   "chat/unlinked", "chat/unread", "dashboard/analytics",
   "leads/[id]/analysis", "leads/[id]/analysis/[aid]", "leads/[id]/calls", "leads/[id]/calls/[callId]", "leads/[id]/contact",
-  "leads/[id]/feed", "leads/[id]/kp", "leads/[id]/kp/doc", "leads/[id]/kp/preview", "leads/[id]", "leads/[id]/wipe", "leads",
+  "leads/[id]/feed", "leads/possible-duplicates", "leads/possible-duplicates/merge", "leads/possible-duplicates/dismiss", "leads/[id]/kp", "leads/[id]/kp/doc", "leads/[id]/kp/preview", "leads/[id]", "leads/[id]/wipe", "leads",
   "settings/contact-templates", "settings/kp",
 ];
 // server to server: their own secret / token, never the session
@@ -71,7 +71,7 @@ test("нові маршрути: 401 без входу, 403 чужому, 401 б
     // «Без ліда» / «Повідомлення» / me / unread — personal views: a stranger gets an empty answer (200) with nothing of others
     // GET /api/leads — filtered by the funnels the user sees (checked below: empty); contact templates — read by every
     // logged-in user to write to clients (changing them is owner-only)
-    const empty = ["chat/me", "chat/unread", "chat/unlinked", "chat/telegram-app", "leads", "settings/contact-templates"].includes(r) && m === "GET" && s === 200;
+    const empty = ["chat/me", "chat/unread", "chat/unlinked", "chat/telegram-app", "leads", "settings/contact-templates", "leads/possible-duplicates"].includes(r) && m === "GET" && s === 200;
     // chat/media answers the service state (409 / 503) before it looks at any message — nothing about leads
     const service = r === "chat/media" && (s === 409 || s === 503);
     if (!(s === 403 || s === 404 || empty || service)) bad.push(`чужому ${m} /api/${r} → ${s}`);

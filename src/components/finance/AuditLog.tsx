@@ -10,7 +10,7 @@ import { ACTION_LABEL, type AuditEntry } from "@/lib/auditLog";
 
 const AUDIT_KEY = ["audit"];
 const when = (iso: string) => new Date(iso).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Kyiv" });
-const ACTION_COLOR: Record<AuditEntry["action"], string> = { create: "#4ade80", update: "#60a5fa", delete: "#f87171", link: "#C98C0A" };
+const ACTION_COLOR: Record<AuditEntry["action"], string> = { create: "#4ade80", update: "#60a5fa", delete: "#f87171", link: "#C98C0A", merge: "#a78bfa" };
 
 async function load(params: Record<string, string>): Promise<AuditEntry[]> {
   const res = await fetch(`/api/finance/log?${new URLSearchParams(params)}`);

@@ -4,14 +4,14 @@ import { TX_META, fmtMoney, type TxKind } from "@/lib/finance";
 import type { CrmSettings } from "@/lib/crmSettings";
 
 export type AuditEntity = "tx" | "lead" | "stages" | "chat";
-export type AuditAction = "create" | "update" | "delete" | "link";
+export type AuditAction = "create" | "update" | "delete" | "link" | "merge";
 export interface AuditChange { label: string; from: string; to: string }
 export interface AuditEntry {
   id: string; at: string; actor: string; entity: AuditEntity; entityId: string; leadId: string | null;
   action: AuditAction; summary: string; changes: AuditChange[];
 }
 
-export const ACTION_LABEL: Record<AuditAction, string> = { create: "створив", update: "змінив", delete: "видалив", link: "прив’язав" };
+export const ACTION_LABEL: Record<AuditAction, string> = { create: "створив", update: "змінив", delete: "видалив", link: "прив’язав", merge: "об’єднав" };
 
 const money = (v: number, cur: string) => fmtMoney(v, cur, Math.round(v * 100) % 100 ? 2 : 0);
 const day = (d: Date | string | null | undefined) => {

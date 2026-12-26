@@ -4,7 +4,8 @@ import { leadTimeLabel } from "@/lib/submittedAt";
 import { CertaintyChip, MismatchMark, channelTitle } from "@/components/leads/ChannelBlock";
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Phone, Mail, Trash2, CalendarPlus, Columns3, List, ChevronDown, ChevronRight, Users } from "lucide-react";
+import Link from "next/link";
 import LeadsKanban from "@/components/leads/LeadsKanban";
 import { Modal } from "@/components/ui/modal";
 import { LeadForm, type LeadFormData } from "@/components/leads/LeadForm";
@@ -704,6 +705,12 @@ function LeadsViewInner({ potential = false, openNumber }: { potential?: boolean
             ))}
           </div>
         )}
+
+        {/* «Можливі дублі» — окремий розділ: групи за телефоном / Telegram, об'єднання вручну */}
+        <Link href="/leads/duplicates" title="Можливі дублі" className="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-sm rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] shrink-0">
+          <Users size={14} />
+          <span className="hidden lg:inline">Дублі</span>
+        </Link>
 
         {/* View: Канбан / Список */}
         <div className="flex items-center gap-0.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg p-0.5 shrink-0">
