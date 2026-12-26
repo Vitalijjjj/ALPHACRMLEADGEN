@@ -147,6 +147,9 @@ model Activity {
   pinned    Boolean? // comments: true = pinned on top, false = unpinned; null = auto (the first comment is pinned)
   editedAt  DateTime?
   createdAt DateTime     @default(now())
+
+  // створюється й ліниво (ensureSchema, CREATE INDEX IF NOT EXISTS) — тут, щоб локальний db push його не прибрав
+  @@index([leadId, createdAt], map: "Activity_leadId_createdAt_idx")
 }
 
 enum ActivityType {

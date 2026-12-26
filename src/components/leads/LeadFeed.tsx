@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRight, ArrowDownLeft, ArrowUpRight, Mic, MessageCircle, Presentation, MousePointerClick, GitCommitHorizontal, StickyNote, Rows3 } from "lucide-react";
 import { FEED_KINDS, FEED_LABEL, type FeedItem, type FeedKind } from "@/lib/leadFeed";
@@ -17,12 +17,19 @@ export default function LeadFeed({ leadId, stageName, onOpen }: {
   onOpen: (tab: "calls" | "chat" | "kp") => void;
 }) {
   const [kinds, setKinds] = useState<FeedKind[]>([]);
-  const q = useQuery({
+  // сторінками по 50: старіші — кнопкою «Показати ще» (before = час найстаршої показаної події)
+  const q = useInfiniteQuery({
     queryKey: ["lead-feed", leadId],
-    queryFn: async (): Promise<{ items: FeedItem[] }> => { const r = await fetch(`/api/leads/${leadId}/feed`); if (!r.ok) throw new Error(String(r.status)); return r.json(); },
+    initialPageParam: "",
+    queryFn: async ({ pageParam }): Promise<{ items: FeedItem[]; hasMore: boolean }> => {
+      const r = await fetch(`/api/leads/${leadId}/feed${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`);
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    },
+    getNextPageParam: (last) => (last.hasMore && last.items.length ? last.items[last.items.length - 1].at : undefined),
     refetchInterval: 30_000,
   });
-  const all = q.data?.items ?? [];
+  const all = (q.data?.pages ?? []).flatMap((p) => p.items).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
   const count = (k: FeedKind) => all.filter((i) => i.kind === k).length;
   const items = kinds.length ? all.filter((i) => kinds.includes(i.kind)) : all;
   const toggle = (k: FeedKind) => setKinds((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
@@ -84,6 +91,12 @@ export default function LeadFeed({ leadId, stageName, onOpen }: {
           </div>
         ))}
       </div>
+      {q.hasNextPage && (
+        <button type="button" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}
+          className="ml-10 rounded-full border border-white/[0.08] px-3 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors duration-150 cursor-pointer disabled:opacity-50">
+          {q.isFetchingNextPage ? "Завантажую…" : "Показати ще"}
+        </button>
+      )}
     </div>
   );
 }

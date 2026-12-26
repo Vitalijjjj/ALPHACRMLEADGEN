@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CHAT_UNREAD_KEY } from '@/components/chat/useChatUnread'
 import { AlertTriangle, AlarmClock, Check, CheckCheck, Clock, CornerUpLeft, History, Paperclip, Pencil, SendHorizontal, Smile, SmilePlus, Trash2, X } from 'lucide-react'
@@ -26,7 +26,7 @@ interface Msg {
 }
 interface Account { id: string; channel: string; title: string; phone: string | null }
 interface Data {
-  workerOnline: boolean; recommended: string | null; accounts: Account[]; messages: Msg[]; vars: TemplateVars
+  workerOnline: boolean; hasMore?: boolean; recommended: string | null; accounts: Account[]; messages: Msg[]; vars: TemplateVars
   targets: Record<string, string | null>
   people: { id: string; name: string; sub: string; primary: boolean; waiting: boolean }[]; person: string
 }
@@ -84,6 +84,8 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
   const { me } = useChatUser()
   const draftKey = `chat-draft:${dealId}`
   const [data, setData] = useState<Data | null>(null)
+  // старші сторінки переписки («Показати попередні»): опитування кожні 4 с бере лише свіжі 50
+  const [olderRaw, setOlder] = useState<{ key: string; messages: Msg[]; hasMore: boolean; loading: boolean }>({ key: '', messages: [], hasMore: true, loading: false })
   const [person, setPerson] = useState('')
   const [picked, setAccountId] = useState('')
   const [allAcc, setAllAcc] = useState(false)
@@ -112,6 +114,28 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
     if (!res?.ok) { if (res) setError(await failText(res, 'Переписку не завантажено')); return }
     setData(await res.json())
   }, [url, person])
+  // інша угода / інша людина — старші сторінки попередньої розмови не показуємо
+  const olderKey = `${url}|${person}`
+  const older = olderRaw.key === olderKey ? olderRaw : { key: olderKey, messages: [] as Msg[], hasMore: true, loading: false }
+  const msgs = useMemo(() => {
+    if (!data) return [] as Msg[]
+    if (!older.messages.length) return data.messages
+    const fresh = new Set(data.messages.map(m => m.id))
+    return [...older.messages.filter(m => !fresh.has(m.id)), ...data.messages]
+  }, [data, older.messages])
+  const moreAvailable = older.messages.length ? older.hasMore : !!data?.hasMore
+  async function loadOlder() {
+    const first = msgs[0]
+    if (!first || older.loading) return
+    setOlder({ ...older, loading: true })
+    const box = listRef.current, h = box?.scrollHeight ?? 0
+    const res = await fetch(`${url}?contact=${encodeURIComponent(person)}&before=${encodeURIComponent(first.createdAt)}`).catch(() => null)
+    if (!res?.ok) { setOlder({ ...older, loading: false }); setError(await failText(res, 'Попередні повідомлення не завантажено')); return }
+    const page = await res.json() as Data
+    setOlder({ key: olderKey, messages: [...page.messages, ...older.messages], hasMore: !!page.hasMore, loading: false })
+    // лишаємось на тому ж повідомленні, а не стрибаємо вгору
+    requestAnimationFrame(() => { if (box) box.scrollTop += box.scrollHeight - h })
+  }
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0)
@@ -204,9 +228,9 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
 
   const account = data.accounts.find(a => a.id === accountId)
   const target = account ? data.targets[account.channel] : null
-  const hasThread = data.messages.some(m => m.accountId === accountId)
-  const several = new Set(data.messages.map(m => m.accountId)).size > 1
-  const shown = several && !allAcc && hasThread ? data.messages.filter(m => m.accountId === accountId) : data.messages
+  const hasThread = msgs.some(m => m.accountId === accountId)
+  const several = new Set(msgs.map(m => m.accountId)).size > 1
+  const shown = several && !allAcc && hasThread ? msgs.filter(m => m.accountId === accountId) : msgs
   const waiting = shown.filter(m => m.media && m.media.state !== 'loading')
 
   return (
@@ -236,6 +260,12 @@ export function ChatPanel({ dealId, title }: { dealId: string; title?: string })
       {waiting.length > 1 && <p className="border-b border-white/[0.06] px-3 py-1.5 text-xs text-[var(--text-muted)]">Незавантажених файлів: {waiting.length}. <button type="button" onClick={() => askMedia(waiting.slice(-40).map(m => m.id))} className="text-[var(--accent)] underline cursor-pointer">Завантажити</button></p>}
 
       <div ref={listRef} className="flex-1 overflow-y-auto px-3 pb-2 pt-1" onClick={() => { setActive(null); setReactFor(null) }}>
+        {moreAvailable && shown.length > 0 && (
+          <button type="button" onClick={e => { e.stopPropagation(); void loadOlder() }} disabled={older.loading}
+            className="mx-auto my-2 block rounded-full border border-white/[0.08] px-3 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors duration-150 cursor-pointer disabled:opacity-50">
+            {older.loading ? 'Завантажую…' : 'Показати попередні'}
+          </button>
+        )}
         {!shown.length && <p className="mx-auto mt-10 w-fit rounded-xl bg-white/[0.04] px-4 py-2 text-sm text-[var(--text-muted)]">Повідомлень ще немає. Напишіть перше.</p>}
         {shown.map((m, i) => {
           const out = m.direction === 'out', prev = shown[i - 1]

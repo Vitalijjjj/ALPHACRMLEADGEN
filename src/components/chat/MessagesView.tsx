@@ -19,6 +19,9 @@ const when = (iso: string) => {
 export default function MessagesView() {
   const router = useRouter()
   const [threads, setThreads] = useState<Thread[] | null>(null)
+  // сторінками по 50: список не тягне сотні розмов кожні 8 с; пошук іде сервером по всіх
+  const [limit, setLimit] = useState(50)
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState('')
   const [current, setCurrent] = useState<Thread | null>(null)
   const [q, setQ] = useState('')
@@ -33,10 +36,10 @@ export default function MessagesView() {
   useEffect(() => {
     const load = () => {
       if (document.hidden) return
-      fetch('/api/chat/conversations').then(async r => { if (r.ok) { setThreads((await r.json()).threads); setError('') } else setError(r.status === 403 ? 'Немає доступу до повідомлень' : 'Не вдалося завантажити розмови') }).catch(() => {})
+      fetch(`/api/chat/conversations?limit=${limit}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`).then(async r => { if (r.ok) { const j = await r.json(); setThreads(j.threads); setTotal(j.total ?? j.threads.length); setError('') } else setError(r.status === 403 ? 'Немає доступу до повідомлень' : 'Не вдалося завантажити розмови') }).catch(() => {})
     }
-    load(); const t = setInterval(load, 8000); return () => clearInterval(t)
-  }, [])
+    const first = setTimeout(load, q ? 250 : 0); const t = setInterval(load, 8000); return () => { clearTimeout(first); clearInterval(t) }
+  }, [limit, q])
   const shown = threads?.filter(t => `${t.client} ${t.dealName} ${t.lastText}`.toLowerCase().includes(q.trim().toLowerCase()))
   const shownU = unlinked?.filter(t => `${t.name ?? ''} ${t.username ?? ''} ${t.phone ?? ''} ${t.lastText}`.toLowerCase().includes(q.trim().toLowerCase())) ?? []
   const open = tab === 'leads' ? !!current : !!curU
@@ -46,7 +49,7 @@ export default function MessagesView() {
         <div className="p-2.5 border-b border-[var(--border)] space-y-2">
           {unlinked !== null && (
             <div role="tablist" className="flex gap-1 text-xs">
-              {([['leads', 'Ліди', threads?.length ?? 0], ['unlinked', 'Без ліда', unlinked.length]] as const).map(([k, l, n]) => (
+              {([['leads', 'Ліди', total], ['unlinked', 'Без ліда', unlinked.length]] as const).map(([k, l, n]) => (
                 <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
                   className={`flex-1 rounded-lg px-2 py-1 cursor-pointer transition-colors ${tab === k ? 'bg-[var(--accent-subtle)] text-[var(--text)]' : 'text-[var(--text-muted)] hover:bg-white/[0.04]'}`}>{l} <span className="opacity-60">{n}</span></button>
               ))}
@@ -69,6 +72,11 @@ export default function MessagesView() {
               {t.unread > 0 && <span className="h-5 min-w-5 self-center rounded-full bg-[var(--accent)] px-1.5 text-center text-xs font-semibold text-black">{t.unread}</span>}
             </button>
           ))}
+          {tab === 'leads' && threads && total > threads.length && (
+            <button type="button" onClick={() => setLimit(l => l + 50)} className="mx-auto my-2 block rounded-full border border-white/[0.08] px-3 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors duration-150 cursor-pointer">
+              Показати ще ({total - threads.length})
+            </button>
+          )}
           {tab === 'leads' && (error || shown?.length === 0) && <p className="p-6 text-center text-sm text-[var(--text-muted)]">{error || 'Розмов немає. Тут з’являться переписки з лідами з підключених Telegram і WhatsApp.'}</p>}
           {tab === 'leads' && !threads && !error && <p className="p-6 text-center text-sm text-[var(--text-muted)]">Завантажую…</p>}
         </div>

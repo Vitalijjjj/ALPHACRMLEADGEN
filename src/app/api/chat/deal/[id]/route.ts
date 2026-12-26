@@ -58,12 +58,18 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (req.nextUrl.searchParams.get('people')) return NextResponse.json({ people: crowd.list.length > 1 ? await peopleStatus(crowd.list) : [] })
   // Людини вже немає серед розмов угоди (контакт прибрали) — показуємо основного, панель чату це помітить за полем person
   const person = crowd.pick(req.nextUrl.searchParams.get('contact')) ?? crowd.list[0]
-  const where = person.where
-  const [messages, accounts, online] = await Promise.all([
-    prisma.chatMessage.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 }),
+  // Сторінками по 50 (опитування кожні 4 с бере лише свіжі 50); ?before=<ISO> — попередні 50 для «Показати попередні»
+  const limit = Math.min(300, Math.max(1, Number(req.nextUrl.searchParams.get('limit')) || 50))
+  const beforeRaw = req.nextUrl.searchParams.get('before')
+  const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw) : null
+  const where = before ? { AND: [person.where, { createdAt: { lt: before } }] } : person.where
+  const [page, accounts, online] = await Promise.all([
+    prisma.chatMessage.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 }),
     prisma.chatAccount.findMany({ where: { status: 'ready' }, orderBy: { createdAt: 'asc' }, select: { id: true, channel: true, title: true, phone: true, userIds: true } }),
     workerOnline(),
   ])
+  const hasMore = page.length > limit
+  const messages = page.slice(0, limit)
   // Прочитано — лише для того, хто відкрив: відповідальний побачить розмову непрочитаною, доки не відкриє сам
   const authorIds = [...new Set(messages.map(m => m.authorId).filter(Boolean))] as string[]
   // Незалежні довідкові запити йдуть разом, а не один за одним (панель чату оновлюється кожні кілька секунд)
@@ -83,7 +89,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const recommended = lastOk?.accountId ?? first?.id ?? null
   return NextResponse.json({
     recommended, recommendedWhy: lastOk ? 'тут уже йде розмова з клієнтом' : recommended ? 'є контакт у картці' : null,
-    workerOnline: online,
+    workerOnline: online, hasMore,
     // Контакти угоди для перемикача «з ким розмова» (лише коли їх кілька) і той, чия розмова зараз відкрита
     people, person: person.id,
     vars: { name: person.name, manager: access!.name, service: '' },
